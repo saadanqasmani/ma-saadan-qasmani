@@ -974,11 +974,11 @@ export const deContent: ContentOverlay = {
 
   research: {
     "structural-marginalization-turkish-universities": {
-      title: "Strukturelle Marginalisierung internationaler Studierender an türkischen Universitäten",
-      subtitle: "Tokenismus und Hope Trafficking als Mechanismen institutionellen Versagens",
+      title: "Marginalisierung und Inklusion internationaler Studierender an türkischen Universitäten",
+      subtitle: "Tokenismus, Hope Trafficking und die Erosion der Soft Power",
       area: "Erfahrung internationaler Studierender",
       type: "Zeitschriftenartikel",
-      date: "Demnächst — bei JUMP eingereicht",
+      date: "Erschienen im Dezember 2026, Journal of Underrepresented & Minority Progress 10(2)",
       abstract:
         "Universitäten im Globalen Süden haben die Anwerbung internationaler Studierender erheblich schneller ausgeweitet als die institutionelle Infrastruktur, die sie tragen müsste; Marginalisierung bleibt in diesen Kontexten jedoch weitgehend undefiniert und ungemessen. Diese Studie untersucht die mehrdimensionalen Erfahrungen internationaler Studierender an türkischen Universitäten, mit Blick auf strukturelle Marginalisierung, diskriminierende Praktiken und die Lücke zwischen institutionellen Versprechen und gelebter Wirklichkeit. Auf Grundlage einer Querschnittsbefragung von 580 internationalen Studierenden aus 70 Nationen bewertet die Untersuchung sieben thematische Dimensionen: Marginalisierung, Diskriminierung, interkulturelle Kompetenz, Tokenismus, die Übereinstimmung von Erwartung und Wirklichkeit (hier operationalisiert als Hope Trafficking), psychische Auswirkungen und institutionelles Vertrauen. Die Ergebnisse zeigen schwache institutionelle Unterstützungssysteme, verbreitete Stereotypisierung, emotionale Erschöpfung und soziale Isolation. Marginalisierung und Hope Trafficking hängen jeweils signifikant mit psychischer Belastung zusammen, und interkulturelle Kompetenz weist den stärksten Zusammenhang mit Marginalisierung auf. Gestützt auf Deardorffs (2006) Pyramidenmodell interkultureller Kompetenz, Gültekins (2020a) Rahmenwerk zur bildungsbezogenen Soft Power und Pham und Trans (2015) Modell des interkulturellen Kapitals argumentiert der Beitrag, dass Marginalisierung am besten als systemisches und nicht als individuelles Versagen zu verstehen ist, und führt Tokenismus und Hope Trafficking als theoretische Werkzeuge mittlerer Reichweite ein, die institutionelle Praxis mit makropolitischen Folgen verbinden. Da das Design im Querschnitt angelegt ist und auf Selbstauskunft beruht, beschreiben die berichteten Zusammenhänge Muster des gemeinsamen Auftretens und keine kausalen Effekte; die beiden vorgeschlagenen Rahmenwerke bedürfen der Validierung in anderen Aufnahmeländern.",
       keywords: [

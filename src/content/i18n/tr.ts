@@ -982,11 +982,11 @@ export const trContent: ContentOverlay = {
 
   research: {
     "structural-marginalization-turkish-universities": {
-      title: "Türk Üniversitelerinde Uluslararası Öğrencilerin Yapısal Ötekileştirilmesi",
-      subtitle: "Kurumsal Başarısızlığın İki Mekanizması: Göstermelik Temsil ve Umut Tacirliği",
+      title: "Türk Üniversitelerinde Uluslararası Öğrencilerin Ötekileştirilmesi ve Kapsayıcılığı",
+      subtitle: "Göstermelik Temsil, Umut Tacirliği ve Yumuşak Gücün Aşınması",
       area: "Uluslararası öğrenci deneyimi",
       type: "Dergi makalesi",
-      date: "Yakında — JUMP'a sunuldu",
+      date: "Aralık 2026'da yayımlandı, Journal of Underrepresented & Minority Progress 10(2)",
       abstract:
         "Küresel Güney'deki üniversiteler uluslararası öğrenci kazanımını, onu taşıyacak kurumsal altyapıdan çok daha hızlı büyüttü; buna karşın bu ortamlarda ötekileştirme büyük ölçüde tanımsız ve ölçülmemiş durumda. Bu çalışma, Türk üniversitelerindeki uluslararası öğrencilerin çok boyutlu deneyimlerini inceliyor; odağında yapısal ötekileştirme, ayrımcı uygulamalar ve kurumsal vaatlerle yaşanan gerçeklik arasındaki açık var. Yetmiş uyruktan 580 uluslararası öğrenciyle yapılan kesitsel anket verilerine dayanan araştırma yedi tematik boyutu değerlendiriyor: ötekileştirme, ayrımcılık, kültürlerarası yetkinlik, göstermelik temsil, beklenti ile gerçekliğin örtüşmesi (burada umut tacirliği olarak işletimselleştirildi), psikolojik etki ve kuruma duyulan güven. Bulgular zayıf kurumsal destek sistemlerine, yaygın kalıp yargılara, duygusal tükenmeye ve toplumsal yalıtılmışlığa işaret ediyor. Ötekileştirme ve umut tacirliğinin her biri psikolojik baskıyla anlamlı biçimde ilişkili; kültürlerarası yetkinlik ise ötekileştirmeyle en güçlü ilişkiyi gösteriyor. Deardorff'un (2006) Kültürlerarası Yetkinlik Piramidi, Gültekin'in (2020a) eğitimsel yumuşak güç çerçevesi ve Pham ile Tran'ın (2015) kültürlerarası sermaye modeline dayanan makale, ötekileştirmenin bireysel değil sistemik bir başarısızlık olarak anlaşılmasının daha doğru olduğunu savunuyor; göstermelik temsil ile umut tacirliğini de kurumsal uygulamayı makro-siyasal sonuca bağlayan orta düzeyli kuramsal araçlar olarak öneriyor. Tasarım kesitsel olduğu ve kendi beyanına dayandığı için burada bildirilen ilişkiler nedensel etkileri değil birlikte görülme örüntülerini tarif ediyor; önerilen iki çerçevenin başka ev sahibi ülke bağlamlarında da sınanması gerekiyor.",
       keywords: [
