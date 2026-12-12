@@ -10,7 +10,7 @@ export default function robots(): MetadataRoute.Robots {
         allow: "/",
         // Belt as well as braces: the middleware already answers 404 to
         // Naming it here keeps a well-behaved crawler from asking at all.
-        disallow: ["/admin", "/ops"],
+        disallow: ["/admin", "/ops", "/play"],
       },
     ],
     sitemap: `${siteUrl}/sitemap.xml`,

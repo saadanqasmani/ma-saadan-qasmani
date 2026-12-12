@@ -1,0 +1,364 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { GAMES, MAX_PLAYERS, type GameId, type RoomView } from "./types";
+import { hashToken, newPlayerToken, nudge } from "./util";
+import * as who from "./games/who";
+import * as cards from "./games/cards";
+import * as never from "./games/never";
+import * as truth from "./games/truth";
+
+/*
+ * The one place the game state is read and written.
+ *
+ * Every phone sends its own secret token with every call, and gets back a
+ * view built for it alone: its own hand, never anyone else's; everyone's
+ * character but its own. The tables have no public policy, so this filter
+ * is not a courtesy of the interface; it is the only door.
+ */
+
+export type RoomRow = {
+  id: string;
+  code: string;
+  game: GameId;
+  phase: string;
+  state: Record<string, unknown>;
+  round: number;
+  host_id: string | null;
+  turn_player_id: string | null;
+  updated_at: string;
+};
+
+export type PlayerRow = {
+  id: string;
+  room_id: string;
+  name: string;
+  token_hash: string;
+  color: number;
+  seat: number;
+  written: string | null;
+  assigned: string | null;
+  assigned_from: string | null;
+  finished_at: string | null;
+  place: number | null;
+  round_points: number;
+  score: number;
+  hand: number[];
+  joined_at: string;
+};
+
+export type Ctx = {
+  db: SupabaseClient;
+  room: RoomRow;
+  players: PlayerRow[];
+  me: PlayerRow;
+};
+
+export class PlayError extends Error {
+  constructor(public code: string, public status = 400) {
+    super(code);
+  }
+}
+
+export function fail(code: string, status = 400): never {
+  throw new PlayError(code, status);
+}
+
+function db(): SupabaseClient {
+  const client = getSupabaseServerClient();
+  if (!client) fail("offline", 503);
+  return client;
+}
+
+export function check<T>(result: { data: T; error: { message: string } | null }): T {
+  if (result.error) fail(`db: ${result.error.message}`, 500);
+  return result.data;
+}
+
+function cleanName(raw: unknown): string {
+  const name = String(raw ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 16);
+  if (!name) fail("name");
+  return name;
+}
+
+async function loadRoom(client: SupabaseClient, code: string): Promise<RoomRow> {
+  const room = check(await client.from("play_rooms").select("*").eq("code", code).maybeSingle()) as RoomRow | null;
+  if (!room) fail("no-room", 404);
+  return room;
+}
+
+async function loadPlayers(client: SupabaseClient, roomId: string): Promise<PlayerRow[]> {
+  const rows = check(
+    await client.from("play_players").select("*").eq("room_id", roomId).order("joined_at", { ascending: true }),
+  ) as PlayerRow[];
+  return rows ?? [];
+}
+
+async function context(code: string, token: string): Promise<Ctx> {
+  const client = db();
+  const room = await loadRoom(client, String(code ?? "").toLowerCase());
+  const players = await loadPlayers(client, room.id);
+  const hash = await hashToken(String(token ?? ""));
+  const me = players.find((p) => p.token_hash === hash);
+  if (!me) fail("not-in-room", 403);
+  return { db: client, room, players, me };
+}
+
+export async function saveRoom(ctx: Ctx, patch: Partial<RoomRow>) {
+  check(
+    await ctx.db
+      .from("play_rooms")
+      .update({ ...patch, updated_at: new Date().toISOString() })
+      .eq("id", ctx.room.id),
+  );
+  Object.assign(ctx.room, patch);
+}
+
+export async function savePlayer(ctx: Ctx, id: string, patch: Partial<PlayerRow>) {
+  check(await ctx.db.from("play_players").update(patch).eq("id", id));
+  const row = ctx.players.find((p) => p.id === id);
+  if (row) Object.assign(row, patch);
+}
+
+export function isHost(ctx: Ctx): boolean {
+  return ctx.room.host_id === ctx.me.id;
+}
+
+export function requireHost(ctx: Ctx) {
+  if (!isHost(ctx)) fail("host-only", 403);
+}
+
+/** Players in seat order, for turns. */
+export function bySeat(players: PlayerRow[]): PlayerRow[] {
+  return [...players].sort((a, b) => a.seat - b.seat || a.joined_at.localeCompare(b.joined_at));
+}
+
+function freeColor(players: PlayerRow[]): number {
+  const used = new Set(players.map((p) => p.color));
+  for (let i = 0; i < MAX_PLAYERS; i += 1) if (!used.has(i)) return i;
+  return players.length % MAX_PLAYERS;
+}
+
+function joinableMidGame(game: GameId): boolean {
+  return game === "cards" || game === "truth";
+}
+
+/* --- views -------------------------------------------------------------- */
+
+async function view(ctx: Ctx): Promise<RoomView> {
+  const base: RoomView = {
+    room: {
+      id: ctx.room.id,
+      code: ctx.room.code,
+      game: ctx.room.game,
+      phase: ctx.room.phase,
+      round: ctx.room.round,
+      hostId: ctx.room.host_id,
+    },
+    meId: ctx.me.id,
+    players: ctx.players.map((p) => ({
+      id: p.id,
+      name: p.name,
+      color: p.color,
+      score: p.score,
+      isHost: p.id === ctx.room.host_id,
+    })),
+  };
+  if (ctx.room.phase === "lobby") return base;
+  switch (ctx.room.game) {
+    case "who":
+      base.who = await who.view(ctx);
+      break;
+    case "cards":
+      base.cards = await cards.view(ctx);
+      break;
+    case "never":
+      base.never = await never.view(ctx);
+      break;
+    case "truth":
+      base.truth = await truth.view(ctx);
+      break;
+  }
+  return base;
+}
+
+/* --- the calls ---------------------------------------------------------- */
+
+type Body = Record<string, unknown>;
+type Result = { view?: RoomView; token?: string; code?: string };
+
+/**
+ * One standing room per game. Walking in creates it if it is not there, and
+ * a room nobody has touched for six hours is swept clean on the way in, so
+ * last weekend's players are not still sitting in it.
+ */
+async function openRoom(client: SupabaseClient, game: GameId): Promise<RoomRow> {
+  const existing = check(await client.from("play_rooms").select("*").eq("code", game).maybeSingle()) as RoomRow | null;
+  const stale = Date.now() - 6 * 3600 * 1000;
+  if (existing && new Date(existing.updated_at).getTime() >= stale) return existing;
+  if (existing) await client.from("play_rooms").delete().eq("id", existing.id);
+  const made = await client.from("play_rooms").insert({ code: game, game }).select("*").maybeSingle();
+  if (made.error) {
+    // Two people walked in at once; the other one made it.
+    return loadRoom(client, game);
+  }
+  return made.data as RoomRow;
+}
+
+async function join(body: Body): Promise<Result> {
+  const client = db();
+  const game = String(body.game ?? body.code ?? "").toLowerCase() as GameId;
+  if (!GAMES.some((g) => g.id === game)) fail("game");
+  const room = await openRoom(client, game);
+  const players = await loadPlayers(client, room.id);
+  const name = cleanName(body.name);
+  const token = String(body.token ?? "");
+
+  // Already in: same phone, or the same name on a new phone. Friends only,
+  // so a name is enough to take your seat back.
+  const hash = token ? await hashToken(token) : "";
+  let me = players.find((p) => hash && p.token_hash === hash) ?? null;
+  let issued: string | undefined;
+  if (!me) {
+    const byName = players.find((p) => p.name.toLowerCase() === name.toLowerCase());
+    issued = newPlayerToken();
+    if (byName) {
+      check(await client.from("play_players").update({ token_hash: await hashToken(issued) }).eq("id", byName.id));
+      me = byName;
+    } else {
+      if (players.length >= MAX_PLAYERS) fail("full");
+      if (room.phase !== "lobby" && !joinableMidGame(room.game)) fail("started");
+      const seat = players.reduce((max, p) => Math.max(max, p.seat), -1) + 1;
+      me = check(
+        await client
+          .from("play_players")
+          .insert({ room_id: room.id, name, token_hash: await hashToken(issued), color: freeColor(players), seat })
+          .select("*")
+          .single(),
+      ) as PlayerRow;
+      players.push(me);
+      if (room.phase !== "lobby") {
+        const ctx: Ctx = { db: client, room, players, me };
+        if (room.game === "cards") await cards.joined(ctx);
+      }
+    }
+  }
+  if (!room.host_id || !players.some((p) => p.id === room.host_id)) {
+    check(await client.from("play_rooms").update({ host_id: me.id }).eq("id", room.id));
+    room.host_id = me.id;
+  }
+  check(await client.from("play_rooms").update({ updated_at: new Date().toISOString() }).eq("id", room.id));
+
+  const ctx: Ctx = { db: client, room, players, me };
+  await nudge(room.id);
+  return { view: await view(ctx), token: issued ?? token, code: room.code };
+}
+
+/** Who is sitting in each room, for the lobby. Names only. */
+async function rooms(): Promise<Result & { rooms: Record<string, { phase: string; players: string[] }> }> {
+  const client = db();
+  const rows = check(await client.from("play_rooms").select("id,code,phase,updated_at")) as RoomRow[];
+  const stale = Date.now() - 6 * 3600 * 1000;
+  const live = (rows ?? []).filter((r) => new Date(r.updated_at).getTime() >= stale);
+  const out: Record<string, { phase: string; players: string[] }> = {};
+  if (!live.length) return { rooms: out };
+  const people = check(
+    await client.from("play_players").select("room_id,name").in("room_id", live.map((r) => r.id)),
+  ) as { room_id: string; name: string }[];
+  for (const r of live) {
+    out[r.code] = { phase: r.phase, players: (people ?? []).filter((p) => p.room_id === r.id).map((p) => p.name) };
+  }
+  return { rooms: out };
+}
+
+async function leave(ctx: Ctx, playerId: string) {
+  check(await ctx.db.from("play_players").delete().eq("id", playerId));
+  ctx.players = ctx.players.filter((p) => p.id !== playerId);
+  if (ctx.room.host_id === playerId) {
+    await saveRoom(ctx, { host_id: ctx.players[0]?.id ?? null });
+  }
+  if (!ctx.players.length) {
+    await ctx.db.from("play_rooms").delete().eq("id", ctx.room.id);
+    return;
+  }
+  if (ctx.room.phase !== "lobby") {
+    if (ctx.room.game === "who") await who.left(ctx, playerId);
+    if (ctx.room.game === "cards") await cards.left(ctx, playerId);
+    if (ctx.room.game === "never") await never.left(ctx, playerId);
+    if (ctx.room.game === "truth") await truth.left(ctx, playerId);
+  }
+}
+
+async function roomOp(op: string, body: Body): Promise<Result> {
+  const ctx = await context(String(body.code ?? ""), String(body.token ?? ""));
+
+  if (op === "view") return { view: await view(ctx) };
+
+  if (op === "leave") {
+    await leave(ctx, ctx.me.id);
+    await nudge(ctx.room.id);
+    return {};
+  }
+
+  if (op === "kick") {
+    requireHost(ctx);
+    const target = String(body.playerId ?? "");
+    if (target === ctx.me.id || !ctx.players.some((p) => p.id === target)) fail("kick");
+    await leave(ctx, target);
+  } else if (op === "start") {
+    requireHost(ctx);
+    const min = GAMES.find((g) => g.id === ctx.room.game)?.min ?? 2;
+    if (ctx.players.length < min) fail(`need-${min}`);
+    await startGame(ctx);
+  } else if (op === "again") {
+    // Restart: same players, scores back to zero.
+    requireHost(ctx);
+    await startGame(ctx);
+  } else if (op === "lobby") {
+    // End game: everyone back to the room, still sitting together.
+    requireHost(ctx);
+    await saveRoom(ctx, { phase: "lobby", state: {}, turn_player_id: null });
+  } else {
+    if (ctx.room.phase === "lobby") fail("not-started");
+    switch (ctx.room.game) {
+      case "who":
+        await who.act(ctx, op, body);
+        break;
+      case "cards":
+        await cards.act(ctx, op, body);
+        break;
+      case "never":
+        await never.act(ctx, op, body);
+        break;
+      case "truth":
+        await truth.act(ctx, op, body);
+        break;
+    }
+  }
+
+  await nudge(ctx.room.id);
+  return { view: await view(ctx) };
+}
+
+async function startGame(ctx: Ctx, again = false) {
+  switch (ctx.room.game) {
+    case "who":
+      return who.start(ctx, again);
+    case "cards":
+      return cards.start(ctx);
+    case "never":
+      return never.start(ctx);
+    case "truth":
+      return truth.start(ctx);
+  }
+}
+
+export async function handle(body: Body): Promise<Result> {
+  const op = String(body.op ?? "");
+  if (op === "join") return join(body);
+  if (op === "rooms") return rooms();
+  return roomOp(op, body);
+}
