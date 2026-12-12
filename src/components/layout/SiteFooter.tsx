@@ -1,4 +1,5 @@
 import { navLinks, novelLink } from "@/content/nav";
+import { Dice } from "@/components/egg/Dice";
 import { Osman } from "@/components/egg/Osman";
 import { NewsletterForm } from "@/components/forms/NewsletterForm";
 import { LocaleLink } from "@/components/i18n/LocaleLink";
@@ -108,6 +109,7 @@ export function SiteFooter({
             <p className="font-serif italic">{footer.positioning}</p>
             <LocaleSwitcher />
             <Osman />
+            <Dice />
           </div>
         </div>
       </div>

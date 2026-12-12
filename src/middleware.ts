@@ -46,6 +46,9 @@ export async function middleware(request: NextRequest) {
   if (pathname === "/iris-explainer.html") return irisGate(request);
   if (pathname.startsWith("/admin")) return adminGate(request);
   if (pathname.startsWith("/ops")) return opsGate(request);
+  // Game night has its own root layout outside the language tree. The page
+  // asks for the word itself, so it only needs to skip the language rewrite.
+  if (pathname === "/play" || pathname.startsWith("/play/")) return NextResponse.next();
 
   return languageRewrite(request);
 }
