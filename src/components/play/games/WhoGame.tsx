@@ -205,8 +205,9 @@ export function WhoGame({ view, run, busy, isHost }: GameProps) {
 function CardGrid({ view, reveal }: { view: GameProps["view"]; reveal?: boolean }) {
   const who = view.who!;
   const find = playerMap(view);
+  const big = who.cards.length > 8;
   return (
-    <div className="grid grid-cols-2 gap-3">
+    <div className={`grid gap-3 ${big ? "grid-cols-3" : "grid-cols-2"}`}>
       {who.cards.map((c, i) => {
         const p = find(c.id);
         const mine = c.id === view.meId;
@@ -216,8 +217,8 @@ function CardGrid({ view, reveal }: { view: GameProps["view"]; reveal?: boolean 
             key={c.id}
             initial={{ y: 60, opacity: 0, rotate: i % 2 ? 6 : -6 }}
             animate={{ y: 0, opacity: 1, rotate: i % 2 ? 1.5 : -1.5 }}
-            transition={{ delay: i * 0.06, type: "spring", stiffness: 240, damping: 16 }}
-            className={`flip h-36 ${hidden ? "" : "flip--flipped"}`}
+            transition={{ delay: Math.min(i, 12) * 0.06, type: "spring", stiffness: 240, damping: 16 }}
+            className={`flip ${big ? "h-28" : "h-36"} ${hidden ? "" : "flip--flipped"}`}
           >
             <div className="flip__inner">
               <div
@@ -229,7 +230,7 @@ function CardGrid({ view, reveal }: { view: GameProps["view"]; reveal?: boolean 
               </div>
               <div className="flip__face flip__back answer-card flex flex-col items-center justify-center gap-1 p-2 text-center">
                 <span className="text-[11px] font-black uppercase opacity-60">{mine ? "You are" : `${p?.name ?? "?"} is`}</span>
-                <span className="font-display text-lg leading-tight">{c.character}</span>
+                <span className={`font-display leading-tight ${big ? "text-sm" : "text-lg"}`}>{c.character}</span>
                 {c.place ? (
                   <span className="chip" style={{ background: "var(--lime)" }}>
                     {PLACES[c.place] ?? `#${c.place}`} +{c.points}

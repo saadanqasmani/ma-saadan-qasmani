@@ -178,8 +178,14 @@ export function Scoreboard({
   highlight?: string | null;
   suffix?: string;
 }) {
+  const [all, setAll] = useState(false);
   const sorted = [...players].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
   const top = sorted[0]?.score ?? 0;
+  // A big room shows the top five and you; the rest are one tap away.
+  const big = sorted.length > 8;
+  const shown = sorted
+    .map((p, i) => ({ p, i }))
+    .filter(({ p, i }) => !big || all || i < 5 || p.id === highlight);
   return (
     <div className="panel p-3">
       <div className="mb-2 flex items-center justify-between px-1">
@@ -187,7 +193,7 @@ export function Scoreboard({
         <span className="text-xs opacity-70">live</span>
       </div>
       <motion.ol layout className="flex flex-col gap-2">
-        {sorted.map((p, i) => (
+        {shown.map(({ p, i }) => (
           <motion.li
             layout
             key={p.id}
@@ -211,6 +217,11 @@ export function Scoreboard({
           </motion.li>
         ))}
       </motion.ol>
+      {big && (
+        <button type="button" className="btn btn--ghost btn--block mt-2" onClick={() => setAll((v) => !v)}>
+          {all ? "Show top 5" : `Show all ${sorted.length}`}
+        </button>
+      )}
     </div>
   );
 }

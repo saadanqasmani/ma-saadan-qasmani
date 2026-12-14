@@ -26,12 +26,18 @@ export async function call<T = { view?: RoomView; token?: string }>(body: Record
 }
 
 export const ERRORS: Record<string, string> = {
-  full: "That room is full (10 max).",
+  full: "That room is full (30 max).",
   started: "A game is already running in there. Wait for the next one!",
   "host-only": "Only the host can do that 👑",
   "need-2": "Need at least 2 players.",
   "need-3": "Need at least 3 players for this one.",
-  "two-or-three-each": "Write 2 or 3 of each: things you HAVE done and things you NEVER have.",
+  "need-5": "Mafia needs at least 5 players.",
+  "pick-exact": "Pick exactly the number of names shown.",
+  "nobody-answered": "Nobody has answered yet.",
+  "no-vote": "Nothing for you to guess this time.",
+  dead: "You're out. Watch quietly 👻",
+  "own-team": "That's your own partner!",
+  who: "Pick someone who's still in.",
   "not-everyone-wrote": "Not everyone has written yet.",
   "nobody-played": "Nobody has played a card yet.",
   already: "You've already done that.",
@@ -169,7 +175,7 @@ export function useRoom(cfg: Realtime, game: GameId, name: string, onKicked: (wh
     if (!roomId) return;
     const t = setInterval(() => {
       if (document.visibilityState === "visible") void refresh();
-    }, live ? 6000 : 2000);
+    }, live ? 6000 : 3000);
     const onVisible = () => document.visibilityState === "visible" && void refresh();
     document.addEventListener("visibilitychange", onVisible);
     return () => {

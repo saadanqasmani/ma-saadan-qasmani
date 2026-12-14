@@ -9,12 +9,14 @@ import { WhoGame } from "./games/WhoGame";
 import { CardsGame } from "./games/CardsGame";
 import { NeverGame } from "./games/NeverGame";
 import { TruthGame } from "./games/TruthGame";
+import { MafiaGame } from "./games/MafiaGame";
 
 const LOOK: Record<GameId, { emoji: string; color: string; tilt: number }> = {
   who: { emoji: "🕵️", color: "var(--cyan)", tilt: -2 },
   cards: { emoji: "🍛", color: "var(--pink)", tilt: 1.5 },
   never: { emoji: "🫣", color: "var(--lime)", tilt: -1 },
   truth: { emoji: "🍾", color: "var(--orange)", tilt: 2 },
+  mafia: { emoji: "🔪", color: "var(--violet)", tilt: -1.5 },
 };
 
 const noop = () => () => undefined;
@@ -324,8 +326,10 @@ function Room({
         <CardsGame view={view} run={run} busy={busy} isHost={isHost} />
       ) : game === "never" ? (
         <NeverGame view={view} run={run} busy={busy} isHost={isHost} />
-      ) : (
+      ) : game === "truth" ? (
         <TruthGame view={view} run={run} busy={busy} isHost={isHost} />
+      ) : (
+        <MafiaGame view={view} run={run} busy={busy} isHost={isHost} />
       )}
 
       <AnimatePresence>
@@ -406,7 +410,7 @@ function RoomLobby({
       <section className="panel p-4">
         <div className="mb-4 flex items-center justify-between">
           <span className="font-display text-sm">In the room</span>
-          <span className="chip">{view.players.length}/10</span>
+          <span className="chip">{view.players.length}/30</span>
         </div>
         <div className="grid grid-cols-4 gap-y-6 pt-2">
           <AnimatePresence>

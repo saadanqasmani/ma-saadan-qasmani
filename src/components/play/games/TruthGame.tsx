@@ -230,7 +230,7 @@ function Wheel({ view, spinning }: { view: GameProps["view"]; spinning: boolean 
                 className="absolute right-3 top-1/2 -translate-y-1/2 max-w-[80px] truncate text-xs font-black text-[color:var(--ink)]"
                 style={{ transform: "translateY(-50%) rotate(90deg)" }}
               >
-                {p.name}
+                {n > 12 ? p.name.slice(0, 2) : p.name}
               </span>
             </div>
           );
