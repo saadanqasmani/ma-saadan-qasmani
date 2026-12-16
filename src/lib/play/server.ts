@@ -7,6 +7,7 @@ import * as who from "./games/who";
 import * as cards from "./games/cards";
 import * as never from "./games/never";
 import * as truth from "./games/truth";
+import * as mafia from "./games/mafia";
 
 /*
  * The one place the game state is read and written.
@@ -143,7 +144,7 @@ function freeColor(players: PlayerRow[]): number {
 }
 
 function joinableMidGame(game: GameId): boolean {
-  return game === "cards" || game === "truth";
+  return game === "cards" || game === "truth" || game === "never";
 }
 
 /* --- views -------------------------------------------------------------- */
@@ -180,6 +181,9 @@ async function view(ctx: Ctx): Promise<RoomView> {
       break;
     case "truth":
       base.truth = await truth.view(ctx);
+      break;
+    case "mafia":
+      base.mafia = await mafia.view(ctx);
       break;
   }
   return base;
@@ -289,6 +293,7 @@ async function leave(ctx: Ctx, playerId: string) {
     if (ctx.room.game === "cards") await cards.left(ctx, playerId);
     if (ctx.room.game === "never") await never.left(ctx, playerId);
     if (ctx.room.game === "truth") await truth.left(ctx, playerId);
+    if (ctx.room.game === "mafia") await mafia.left(ctx, playerId);
   }
 }
 
@@ -336,6 +341,9 @@ async function roomOp(op: string, body: Body): Promise<Result> {
       case "truth":
         await truth.act(ctx, op, body);
         break;
+      case "mafia":
+        await mafia.act(ctx, op, body);
+        break;
     }
   }
 
@@ -344,6 +352,9 @@ async function roomOp(op: string, body: Body): Promise<Result> {
 }
 
 async function startGame(ctx: Ctx, again = false) {
+  // A fresh game starts its rounds from 1 again, so last game's taps go.
+  check(await ctx.db.from("play_guesses").delete().eq("room_id", ctx.room.id));
+  check(await ctx.db.from("play_plays").delete().eq("room_id", ctx.room.id));
   switch (ctx.room.game) {
     case "who":
       return who.start(ctx, again);
@@ -353,6 +364,8 @@ async function startGame(ctx: Ctx, again = false) {
       return never.start(ctx);
     case "truth":
       return truth.start(ctx);
+    case "mafia":
+      return mafia.start(ctx);
   }
 }
 

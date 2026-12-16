@@ -1,15 +1,16 @@
 /** Shapes shared by the game server and the phones. */
 
-export type GameId = "who" | "cards" | "never" | "truth";
+export type GameId = "who" | "cards" | "never" | "truth" | "mafia";
 
 export const GAMES: { id: GameId; title: string; tag: string; min: number }[] = [
   { id: "who", title: "Who Am I?", tag: "Everyone knows who you are. Except you.", min: 2 },
   { id: "cards", title: "Cards Against Saadan's Biryani", tag: "Fill the blank. Be filthy. Win the judge.", min: 3 },
-  { id: "never", title: "Never Has Saadan Ever", tag: "Who did it? Did they really? Story time.", min: 3 },
+  { id: "never", title: "Never Has Saadan Ever", tag: "One line, secret answers. Guess who has. Story time.", min: 3 },
   { id: "truth", title: "Truth or Dare", tag: "Spin it. Pick it. Live with it.", min: 2 },
+  { id: "mafia", title: "Mafia", tag: "Someone here is lying. Find them before dawn.", min: 5 },
 ];
 
-export const MAX_PLAYERS = 10;
+export const MAX_PLAYERS = 30;
 
 export type PublicPlayer = {
   id: string;
@@ -45,29 +46,27 @@ export type CardsView = {
   winnerId: string | null;
 };
 
-export type NeverStatement = { text: string; has: boolean };
-
 export type NeverView = {
-  phase: "writing" | "voting" | "reveal" | "done";
-  /** My own list while writing. Nobody else's. */
-  mine: NeverStatement[];
-  submitted: string[];
+  phase: "answering" | "voting" | "reveal" | "done";
   turn: number;
-  left: number;
-  readerId: string | null;
-  /** The statement: only on the reader's phone until the reveal. */
-  statement: string | null;
-  /** True on the owner's phone: their vote is for show. */
-  isMine: boolean;
+  total: number;
+  /** Finishes "Never have I ever...". The same on every phone. */
+  statement: string;
+  /** My own secret answer, once given. Nobody else's. */
+  myAnswer: boolean | null;
+  /** Who has answered (not what). */
+  answeredIds: string[];
+  /** How many have done it: shown once the answers close. */
+  haveCount: number | null;
+  /** Who I can pick from, and how many names I must pick. */
+  pool: string[];
+  needed: number;
+  canVote: boolean;
+  myPicks: string[] | null;
+  voters: string[];
   voted: string[];
-  myVote: { who: string; has: boolean } | null;
-  reveal: {
-    ownerId: string;
-    has: boolean;
-    votes: { playerId: string; who: string; has: boolean; points: number }[];
-    readerPoints: number;
-    ownerPoints: number;
-  } | null;
+  /** Names come out here. */
+  reveal: { haves: string[]; votes: { playerId: string; picks: string[]; points: number }[] } | null;
 };
 
 export type TruthView = {
@@ -82,6 +81,33 @@ export type TruthView = {
   winnerId: string | null;
 };
 
+export type MafiaRole = "mafia" | "doctor" | "police" | "civilian";
+
+export type MafiaView = {
+  phase: "roles" | "night" | "morning" | "day" | "verdict" | "done";
+  night: number;
+  /** My own role. Nobody else's, until the end. */
+  myRole: MafiaRole | null;
+  alive: string[];
+  /** The Mafia: only on a Mafia phone, or for everyone once it's over. */
+  team: string[];
+  /** What my Mafia partner and I have picked tonight. */
+  teamPicks: Record<string, string>;
+  /** My tap in this step: a target, "skip", or "ready". */
+  myPick: string | null;
+  /** The Policeman's answer tonight, on the Policeman's phone only. */
+  checkNow: { target: string; isMafia: boolean } | null;
+  checks: { night: number; target: string; isMafia: boolean }[];
+  /** Who has tapped in this step (never what). */
+  done: string[];
+  lastNight: { night: number; died: string | null; saved: boolean } | null;
+  lastDay: { out: string | null; role: MafiaRole | null; tally: Record<string, number>; tie: boolean } | null;
+  winner: "town" | "mafia" | null;
+  /** Roles out in the open: the one just voted out, or everyone at the end. */
+  roles: Record<string, MafiaRole>;
+  mafiaCount: number;
+};
+
 export type RoomView = {
   room: { id: string; code: string; game: GameId; phase: string; round: number; hostId: string | null };
   meId: string;
@@ -90,4 +116,5 @@ export type RoomView = {
   cards?: CardsView;
   never?: NeverView;
   truth?: TruthView;
+  mafia?: MafiaView;
 };

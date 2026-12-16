@@ -14,6 +14,9 @@ import { randomInt, shuffle } from "../util";
  */
 
 const HAND = 7;
+
+/** Smaller hands in a big room, so the deck never runs dry. */
+const handFor = (players: number) => Math.max(4, Math.min(HAND, Math.floor((ANSWERS.length - 30) / Math.max(1, players))));
 const TARGET = 5;
 
 type State = {
@@ -71,7 +74,7 @@ export async function start(ctx: Ctx) {
   for (const p of ctx.players) p.hand = [];
   const seats = bySeat(ctx.players);
   for (const p of seats) {
-    await savePlayer(ctx, p.id, { hand: draw(ctx, s, HAND), score: 0 });
+    await savePlayer(ctx, p.id, { hand: draw(ctx, s, handFor(ctx.players.length)), score: 0 });
   }
   s.judge = seats[randomInt(seats.length)].id;
   s.prompt = nextPrompt(s);
@@ -80,7 +83,7 @@ export async function start(ctx: Ctx) {
 
 export async function joined(ctx: Ctx) {
   const s = state(ctx);
-  await savePlayer(ctx, ctx.me.id, { hand: draw(ctx, s, HAND), score: 0 });
+  await savePlayer(ctx, ctx.me.id, { hand: draw(ctx, s, handFor(ctx.players.length)), score: 0 });
   await saveRoom(ctx, { state: s });
 }
 
@@ -110,7 +113,8 @@ async function newRound(ctx: Ctx) {
   const s = state(ctx);
   for (const p of bySeat(ctx.players)) {
     const hand = p.hand ?? [];
-    if (hand.length < HAND) await savePlayer(ctx, p.id, { hand: [...hand, ...draw(ctx, s, HAND - hand.length)] });
+    const size = handFor(ctx.players.length);
+    if (hand.length < size) await savePlayer(ctx, p.id, { hand: [...hand, ...draw(ctx, s, size - hand.length)] });
   }
   const seats = bySeat(ctx.players);
   const at = seats.findIndex((p) => p.id === s.judge);
