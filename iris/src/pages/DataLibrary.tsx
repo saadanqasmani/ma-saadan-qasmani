@@ -25,6 +25,7 @@ import { toast } from 'sonner';
 import { useUniversity } from '@/contexts/UniversityContext';
 import { ShelvesPanel } from '@/components/library/ShelvesPanel';
 import { BookMarked } from 'lucide-react';
+import { PageHero, HeroStat, MiniDonut, MoreDetails } from '@/components/visual';
 import {
   ingestFile,
   listDocuments,
@@ -117,71 +118,77 @@ export default function DataLibrary() {
     }
   };
 
+  const typeSlices = (() => {
+    const m = new Map<string, number>();
+    documents.forEach((d) => {
+      const k = d.source === 'iris-research' ? 'Research papers' : d.id.startsWith('lit-') ? 'Literature' : 'Your uploads';
+      m.set(k, (m.get(k) ?? 0) + 1);
+    });
+    const tones = { 'Research papers': 'violet', Literature: 'blue', 'Your uploads': 'emerald' } as const;
+    return [...m.entries()].map(([label, value]) => ({ label, value, tone: tones[label as keyof typeof tones] }));
+  })();
+
   const universityName = (id: string | null) =>
     id ? universities.find((u) => u.id === id)?.name ?? 'Unknown university' : null;
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold flex items-center gap-2">
-          <Library className="h-7 w-7 text-primary" />
-          Data Library
-        </h1>
-        <p className="text-muted-foreground">
-          Your institutional knowledge repository. Everything you upload here feeds the IRIS AI.
-        </p>
-      </div>
+      <PageHero icon={Library} title="Data Library" subtitle="Your institution's knowledge. Everything here feeds the IRIS AI." tone="blue">
+        <HeroStat icon={FileText} value={documents.length} label="documents" tone="blue" />
+        <HeroStat icon={GraduationCap} value={RESEARCH_PAPERS.length} label="research papers" tone="violet" />
+      </PageHero>
 
-      <Card className="border-primary/30 bg-primary/5">
-        <CardContent className="flex flex-col gap-3 pt-6 md:flex-row md:items-start">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10">
-            <Sparkles className="h-5 w-5 text-primary" />
-          </div>
-          <div className="space-y-2 text-sm">
-            <p className="font-semibold text-foreground">Your uploads power the AI's answers</p>
-            <p className="text-muted-foreground">
-              Every document in the Data Library is indexed and used by Ask IRIS. When you ask a
-              question, IRIS finds the most relevant passages in your files and answers from them,
-              naming the document it used. The more you upload, the better and more specific the answers.
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {['Research papers', 'Your university\'s statistics', 'National statistics', 'Partner agreements and MOUs', 'Strategy and policy documents', 'Mobility and recruitment reports'].map((x) => (
-                <Badge key={x} variant="secondary" className="font-normal">{x}</Badge>
-              ))}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <Card className="min-w-0 border-primary/30 bg-primary/5">
+          <CardContent className="space-y-2 pt-6 text-sm">
+            <div className="flex items-center gap-2">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10"><Sparkles className="h-5 w-5 text-primary" /></span>
+              <p className="font-semibold text-foreground">Your uploads power the AI's answers</p>
             </div>
-            <p className="text-xs text-muted-foreground">
-              Files are stored in this browser. When you ask IRIS a question, only the few passages that
-              match it are sent to the AI along with your question.
-            </p>
-          </div>
-        </CardContent>
-      </Card>
+            <p className="text-muted-foreground">Ask IRIS answers from the most relevant passages in your files and names the document it used.</p>
+            <MoreDetails label="What to upload">
+              <div className="flex flex-wrap gap-1.5">
+                {['Research papers', 'Your university\'s statistics', 'National statistics', 'Partner agreements and MOUs', 'Strategy and policy documents', 'Mobility and recruitment reports'].map((x) => (
+                  <Badge key={x} variant="secondary" className="font-normal">{x}</Badge>
+                ))}
+              </div>
+              <p className="mt-2 text-xs">Files are stored in this browser. Only the few passages that match a question are sent to the AI with it.</p>
+            </MoreDetails>
+          </CardContent>
+        </Card>
 
-      <Card>
-        <CardContent className="flex flex-col gap-3 pt-6 md:flex-row md:items-start">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10">
-            <GraduationCap className="h-5 w-5 text-primary" />
-          </div>
-          <div className="space-y-2 text-sm">
-            <p className="font-semibold text-foreground">Research collection</p>
+        <Card className="min-w-0">
+          <CardContent className="space-y-2 pt-6 text-sm">
+            <div className="flex items-center gap-2">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-100"><GraduationCap className="h-5 w-5 text-violet-700" /></span>
+              <p className="font-semibold text-foreground">Research collection</p>
+            </div>
             <p className="text-muted-foreground">
-              Alongside its literature on internationalization, the library holds{' '}
-              {RESEARCH_PAPERS.length} research papers: our own research on international students, and
-              well-cited studies on education economics, the law and regulation of recruitment agents
-              and visas, and recruitment strategy. These papers are used to answer any concerns that come
-              up in running university operations, and IRIS names the paper it draws on.
+              {RESEARCH_PAPERS.length} research papers are used to answer any concerns that come up in running university
+              operations. Each university can add its own documents too.
             </p>
-            <p className="text-muted-foreground">
-              Each university can add its own documents to the library: policies, agreements,
-              statistics and reports. They are used the same way, alongside these papers.
-            </p>
-            <p className="text-xs text-muted-foreground">
-              No copyrighted full text is reproduced. Each paper is held as its citation, abstract and a
-              link to the original. Working papers are marked as unpublished.
-            </p>
-          </div>
-        </CardContent>
-      </Card>
+            <MoreDetails>
+              <p>
+                Alongside its literature on internationalization, the collection holds our own research on international
+                students and well-cited studies on education economics, the law and regulation of recruitment agents and visas,
+                and recruitment strategy. IRIS names the paper it draws on. Your own policies, agreements, statistics and
+                reports are used the same way, alongside these papers.
+              </p>
+              <p className="mt-2 text-xs">
+                No copyrighted full text is reproduced. Each paper is held as its citation, abstract and a link to the original.
+                Working papers are marked as unpublished.
+              </p>
+            </MoreDetails>
+          </CardContent>
+        </Card>
+
+        <Card className="min-w-0">
+          <CardContent className="pt-6">
+            <p className="mb-3 text-sm font-semibold">What the library holds</p>
+            <MiniDonut data={typeSlices} center={documents.length} centerLabel="documents" />
+          </CardContent>
+        </Card>
+      </div>
 
       <Tabs defaultValue="ask">
         <TabsList>

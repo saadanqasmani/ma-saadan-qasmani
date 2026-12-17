@@ -44,6 +44,7 @@ import { StudentPlacementTab } from '@/components/recruitment/StudentPlacementTa
 import { NationalityDistributionTab } from '@/components/recruitment/NationalityDistributionTab';
 import { FairsTab } from '@/components/recruitment/FairsTab';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { PageHero, HeroStat, StatTile, MiniDonut, BarList, NetworkMap } from '@/components/visual';
 
 // Years available
 const years = recentAcademicYears(5);
@@ -583,6 +584,15 @@ export default function Recruitment() {
   }), { acceptanceLetters: 0, registered: 0, frozen: 0, transfer: 0, deleted: 0, graduated: 0 });
 
   const agencyTotals = agencyStats.reduce((acc, a) => acc + a.students, 0);
+  const sourcePoints = countryStats.filter(c => c.registered > 0).map(c => ({ id: c.name, name: c.name, country: c.name, weight: c.registered, detail: `${c.registered} registered` }));
+  const topCountries = [...countryStats].sort((a, b) => b.registered - a.registered).map(c => ({ label: c.name, value: c.registered }));
+  const statusSlices = [
+    { label: t('recruitment.registered'), value: totals.registered, tone: 'amber' as const },
+    { label: t('recruitment.graduated'), value: totals.graduated, tone: 'emerald' as const },
+    { label: t('recruitment.frozen'), value: totals.frozen, tone: 'sky' as const },
+    { label: t('recruitment.transfer'), value: totals.transfer, tone: 'violet' as const },
+    { label: t('recruitment.deleted'), value: totals.deleted, tone: 'rose' as const },
+  ].filter(d => d.value > 0);
 
   // Data Consistency Check
   const hasInconsistency = agencyTotals !== totals.registered;
@@ -641,14 +651,13 @@ export default function Recruitment() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between flex-wrap gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">{t('recruitment.title')}</h1>
-          <p className="text-muted-foreground">
-            {t('recruitment.subtitle')} - {selectedUniversity.name}
-          </p>
-        </div>
-        <div className="flex gap-2 items-center">
+      <PageHero
+        icon={Users}
+        title={t('recruitment.title')}
+        subtitle={<>International students at <b className="text-foreground">{selectedUniversity.name}</b></>}
+        tone="amber"
+        actions={
+        <div className="flex flex-wrap gap-2 items-center">
           <div className="flex items-center gap-2">
             <Calendar className="h-4 w-4 text-muted-foreground" />
             <Select value={selectedYear} onValueChange={setSelectedYear}>
@@ -674,73 +683,37 @@ export default function Recruitment() {
             </Button>
           )}
         </div>
+        }
+      >
+        <HeroStat icon={Users} value={totals.registered.toLocaleString()} label="registered" tone="amber" />
+        <HeroStat icon={Globe} value={countryStats.length} label="countries" tone="blue" />
+        <HeroStat icon={Building2} value={agencyStats.length} label="agencies" tone="violet" />
+      </PageHero>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:gap-4 xl:grid-cols-4">
+        <StatTile icon={FileCheck} label={t('recruitment.acceptanceLetters')} value={totals.acceptanceLetters.toLocaleString()} tone="blue" hint="offers sent" />
+        <StatTile icon={Users} label={t('recruitment.registered')} value={totals.registered.toLocaleString()} tone="amber"
+          ring={{ value: totals.registered, max: totals.acceptanceLetters || 1, title: 'Registered per acceptance letter' }} hint="of offers enrolled" />
+        <StatTile icon={GraduationCap} label={t('recruitment.graduated')} value={totals.graduated.toLocaleString()} tone="emerald" hint="completed" />
+        <StatTile icon={Trash2} label="Lost" value={(totals.frozen + totals.transfer + totals.deleted).toLocaleString()} tone="rose"
+          hint={`${totals.frozen} ${t('recruitment.frozen').toLowerCase()} · ${totals.transfer} ${t('recruitment.transfer').toLowerCase()} · ${totals.deleted} ${t('recruitment.deleted').toLowerCase()}`} />
       </div>
 
-      {/* Summary Cards */}
-      <div className="grid gap-4 md:grid-cols-3 lg:grid-cols-7">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-1">
-              <Users className="h-3 w-3" />
-              {t('recruitment.registered')}
-            </CardDescription>
-            <CardTitle className="text-2xl">{totals.registered.toLocaleString()}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-1">
-              <Globe className="h-3 w-3" />
-              {t('recruitment.countries')}
-            </CardDescription>
-            <CardTitle className="text-2xl">{countryStats.length}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card className="border-blue-500/20">
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-1">
-              <FileCheck className="h-3 w-3 text-blue-600" />
-              {t('recruitment.acceptanceLetters')}
-            </CardDescription>
-            <CardTitle className="text-2xl text-blue-600">{totals.acceptanceLetters.toLocaleString()}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card className="border-yellow-500/20">
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-1">
-              <Pause className="h-3 w-3 text-yellow-600" />
-              {t('recruitment.frozen')}
-            </CardDescription>
-            <CardTitle className="text-2xl text-yellow-600">{totals.frozen.toLocaleString()}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card className="border-purple-500/20">
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-1">
-              <ArrowRightLeft className="h-3 w-3 text-purple-600" />
-              {t('recruitment.transfer')}
-            </CardDescription>
-            <CardTitle className="text-2xl text-purple-600">{totals.transfer.toLocaleString()}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card className="border-red-500/20">
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-1">
-              <Trash2 className="h-3 w-3 text-red-600" />
-              {t('recruitment.deleted')}
-            </CardDescription>
-            <CardTitle className="text-2xl text-red-600">{totals.deleted.toLocaleString()}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card className="border-emerald-500/20">
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-1">
-              <GraduationCap className="h-3 w-3 text-emerald-600" />
-              {t('recruitment.graduated')}
-            </CardDescription>
-            <CardTitle className="text-2xl text-emerald-600">{totals.graduated.toLocaleString()}</CardTitle>
-          </CardHeader>
-        </Card>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <Card className="min-w-0 lg:col-span-2"><CardContent className="p-4">
+          <p className="mb-2 flex items-center gap-2 text-sm font-semibold"><Globe className="h-4 w-4 text-amber-600" />Where students come from</p>
+          <NetworkMap points={sourcePoints} homeCountry={selectedUniversity.country} homeLabel={selectedUniversity.name} height={380} tone="amber" emptyText="No source countries yet." />
+        </CardContent></Card>
+        <Card className="min-w-0"><CardContent className="space-y-5 p-4">
+          <div>
+            <p className="mb-3 text-sm font-semibold">Student status</p>
+            <MiniDonut data={statusSlices} center={statusSlices.reduce((n, d) => n + d.value, 0).toLocaleString()} centerLabel="records" />
+          </div>
+          <div>
+            <p className="mb-2 text-sm font-semibold">Top source countries</p>
+            <BarList data={topCountries} tone="amber" limit={5} format={(v) => v.toLocaleString()} />
+          </div>
+        </CardContent></Card>
       </div>
 
       {/* Data Consistency Banner */}
