@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "next dev",
     "dev:iris": "npm run dev --prefix iris",
-    "build:iris": "npm ci --prefix iris --no-audit --no-fund && npm run build --prefix iris",
+    "build:iris": "npm ci --prefix iris --include=dev --no-audit --no-fund && npm run build --prefix iris",
     "build": "npm run build:iris && next build",
     "start": "next start",
     "lint": "eslint"
