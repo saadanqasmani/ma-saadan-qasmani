@@ -89,6 +89,29 @@ missing, blank, or the database is unreachable. The site therefore renders exact
 today with no backend attached, and each field starts coming from the dashboard the moment you
 fill it in. Saving anything refreshes the affected public pages within seconds.
 
+## IRIS at /iris
+
+The IRIS app (International Relations Intelligent System) lives in `iris/`:
+its own React 18 + Vite app, the web edition of the desktop and Android app
+kept in the `pacta-scholastica-ai` repository. `npm run build` builds it into
+`public/iris` (never committed) before the Next.js build, and the middleware
+serves every `/iris/...` address with its one page.
+
+- **Access.** Unlisted, not locked: anyone with the link opens it, with no
+  code. Nothing on the site links to it, and it is kept out of search
+  engines (robots.txt, a robots meta tag, and an `X-Robots-Tag` header on
+  every response). The film on `/work/iris` keeps its own code.
+- **Claude.** Ask IRIS and every AI analysis go through `/api/iris/claude`,
+  which holds `ANTHROPIC_API_KEY`. The key never reaches a browser; the route
+  answers only requests from IRIS's own pages, accepts only the three IRIS
+  models, caps input and output, and limits each address per minute and per
+  day.
+  Without the key, IRIS answers from its built-in engine.
+- **Data.** Each visitor's IRIS data lives in their own browser
+  (IndexedDB). "Explore the sample network" opens a complete demo institution.
+- **Develop.** `npm run dev` (site, port 3000) and `npm run dev:iris`
+  (IRIS, port 8080, which forwards `/api` to the site).
+
 ## Search visibility
 
 - `src/app/sitemap.ts` and `src/app/robots.ts` generate `/sitemap.xml` and `/robots.txt`. Both
