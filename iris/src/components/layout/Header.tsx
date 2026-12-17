@@ -13,7 +13,9 @@ import {
   Monitor,
   Globe,
   Compass,
+  Mail,
 } from 'lucide-react';
+import { emailUnderDevelopment } from '@/components/email/ConnectEmail';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUniversity } from '@/contexts/UniversityContext';
 import { useLanguage, Language, languageNames } from '@/contexts/LanguageContext';
@@ -209,6 +211,10 @@ function UserMenu() {
         <DropdownMenuItem onClick={startTour}>
           <Compass className="mr-2 h-4 w-4" />
           Take the tour
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={emailUnderDevelopment}>
+          <Mail className="mr-2 h-4 w-4" />
+          Connect email
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem

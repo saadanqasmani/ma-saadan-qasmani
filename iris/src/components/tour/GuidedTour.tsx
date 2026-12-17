@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Eye, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Eye, PlayCircle, X } from 'lucide-react';
+import { openExplainer } from '@/components/explainer/explainerScript';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
 import { cn } from '@/lib/utils';
@@ -256,6 +257,21 @@ export function GuidedTour() {
           {step.title}
         </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{step.body}</p>
+        {index === 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              stop();
+              openExplainer();
+            }}
+            className="mt-3 flex w-full items-center gap-2 rounded-2xl bg-gradient-to-r from-primary/10 to-violet-500/10 px-3 py-2.5 text-left text-sm font-medium text-primary transition hover:from-primary/15 hover:to-violet-500/15"
+          >
+            <PlayCircle className="h-5 w-5 shrink-0" />
+            <span>
+              Prefer to watch? <span className="font-normal text-slate-600">Play the narrated explainer (about 3 minutes, English or Turkish).</span>
+            </span>
+          </button>
+        )}
 
         <div className="mt-4 h-1 overflow-hidden rounded-full bg-slate-100">
           <div

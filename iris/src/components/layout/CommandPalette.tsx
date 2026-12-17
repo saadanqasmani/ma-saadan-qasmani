@@ -16,7 +16,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { useUniversity } from '@/contexts/UniversityContext';
 import { cn } from '@/lib/utils';
 
-/** Opens Ask IRIS, optionally with a question to send straight away. */
+/** Opens Ask Otto, optionally with a question to send straight away. */
 export function askIrisAbout(question?: string) {
   window.dispatchEvent(new CustomEvent('iris:ask', { detail: { question } }));
 }
@@ -25,7 +25,7 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
 
 /**
  * Jump anywhere: every screen, every institution (for network accounts), and
- * "Ask IRIS" with whatever was typed. Opens with ⌘K / Ctrl+K or the search
+ * "Ask Otto" with whatever was typed. Opens with ⌘K / Ctrl+K or the search
  * button in the header.
  */
 export function CommandPalette({ className }: { className?: string }) {
@@ -80,7 +80,7 @@ export function CommandPalette({ className }: { className?: string }) {
         <CommandList>
           <CommandEmpty>Nothing matches. Press Enter to ask IRIS instead.</CommandEmpty>
 
-          <CommandGroup heading="Ask IRIS">
+          <CommandGroup heading="Ask Otto">
             <CommandItem
               forceMount
               value={`ask-iris ${query}`}
@@ -89,10 +89,10 @@ export function CommandPalette({ className }: { className?: string }) {
               <Sparkles className="mr-2 h-4 w-4 text-primary" />
               {query.trim() ? (
                 <span className="truncate">
-                  Ask IRIS: <span className="font-medium">{query.trim()}</span>
+                  Ask Otto: <span className="font-medium">{query.trim()}</span>
                 </span>
               ) : (
-                'Open Ask IRIS'
+                'Open Ask Otto'
               )}
             </CommandItem>
           </CommandGroup>
