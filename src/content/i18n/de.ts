@@ -389,7 +389,6 @@ export const de: DictionaryOverlay = {
     backToTheWork: "Zurück zur Arbeit",
 
     iris: {
-      openApp: "IRIS-App öffnen",
       requestDemo: "Demo anfragen",
       enterAccessCode: "Zugangscode eingeben",
       sectionProblem: "Das Problem",

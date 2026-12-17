@@ -97,11 +97,15 @@ kept in the `pacta-scholastica-ai` repository. `npm run build` builds it into
 `public/iris` (never committed) before the Next.js build, and the middleware
 serves every `/iris/...` address with its one page.
 
-- **Access.** `/iris` asks for the same code as the IRIS film
-  (`IRIS_FILM_CODE`). Set `IRIS_APP_PUBLIC=true` to open it to everyone.
+- **Access.** Unlisted, not locked: anyone with the link opens it, with no
+  code. Nothing on the site links to it, and it is kept out of search
+  engines (robots.txt, a robots meta tag, and an `X-Robots-Tag` header on
+  every response). The film on `/work/iris` keeps its own code.
 - **Claude.** Ask IRIS and every AI analysis go through `/api/iris/claude`,
   which holds `ANTHROPIC_API_KEY`. The key never reaches a browser; the route
-  accepts only the three IRIS models, caps output, and limits each address.
+  answers only requests from IRIS's own pages, accepts only the three IRIS
+  models, caps input and output, and limits each address per minute and per
+  day.
   Without the key, IRIS answers from its built-in engine.
 - **Data.** Each visitor's IRIS data lives in their own browser
   (IndexedDB). "Explore the sample network" opens a complete demo institution.

@@ -396,7 +396,6 @@ export const tr: DictionaryOverlay = {
     backToTheWork: "Çalışmalara dönün",
 
     iris: {
-      openApp: "IRIS uygulamasını açın",
       requestDemo: "Tanıtım talep edin",
       enterAccessCode: "Erişim kodunu girin",
       sectionProblem: "Sorun",

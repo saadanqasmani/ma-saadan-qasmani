@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -109,16 +108,6 @@ export default async function IrisPage({ params }: Params) {
         </Reveal>
         <Reveal delay={0.1}>
           <div className="mt-8 flex flex-wrap gap-4">
-            {unlocked && (
-              // A separate app, not a page of this site: it needs a full load.
-              // eslint-disable-next-line @next/next/no-html-link-for-pages
-              <a
-                href="/iris"
-                className="t-label inline-flex items-center border-2 border-[var(--iris-blue)] bg-[var(--iris-blue)] px-6 py-3 font-semibold text-canvas-light transition-opacity hover:opacity-90"
-              >
-                {t.openApp}
-              </a>
-            )}
             <DemoLink label={t.requestDemo} />
             {unlocked ? (
               <a
@@ -363,9 +352,7 @@ export default async function IrisPage({ params }: Params) {
           ) : (
             <Reveal delay={0.14}>
               <div className="mt-10">
-                <Suspense fallback={null}>
-                  <IrisLock copy={t.lock} />
-                </Suspense>
+                <IrisLock copy={t.lock} />
               </div>
             </Reveal>
           )}

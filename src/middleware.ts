@@ -29,9 +29,9 @@ import { defaultLocale, isLocale } from "@/lib/i18n/config";
  * and a page cannot guard a file it does not serve.
  *
  * The IRIS app at /iris is the product itself, built from iris/ into
- * public/iris. It sits behind the same access code as the film until
- * IRIS_APP_PUBLIC is set to "true", and every address inside it is answered
- * with its one page, because it routes in the browser.
+ * public/iris. It is unlisted, not locked: no code, no link from the site,
+ * and noindex on every response. Every address inside it is answered with
+ * its one page, because it routes in the browser.
  *
  * And one redirect: Edveko was built here and now lives at edveko.com, so
  * the paths it used are sent on rather than left to 404.
@@ -80,29 +80,24 @@ async function opsGate(request: NextRequest) {
 }
 
 /**
- * The IRIS app. Without the code, a page request is sent to the code box
- * (and back here once it is entered) and a file request is refused.
+ * The IRIS app: unlisted rather than locked. Anyone with the link opens it
+ * with no code; nothing on the site links here, and every response tells
+ * search engines to stay away (robots.txt says so too).
  */
-async function irisApp(request: NextRequest) {
+const NOINDEX = "noindex, nofollow, noarchive";
+
+function irisApp(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const isFile = /\.[^/]+$/.test(pathname);
-  const open =
-    process.env.IRIS_APP_PUBLIC === "true" ||
-    (await tokenIsValid(request.cookies.get(IRIS_COOKIE)?.value));
-
-  if (!open) {
-    if (isFile) return new NextResponse(null, { status: 404 });
-    const url = request.nextUrl.clone();
-    url.pathname = "/work/iris";
-    url.search = "?next=iris";
-    url.hash = "film";
-    return NextResponse.redirect(url);
+  if (/\.[^/]+$/.test(pathname)) {
+    const res = NextResponse.next();
+    res.headers.set("X-Robots-Tag", NOINDEX);
+    return res;
   }
-
-  if (isFile) return NextResponse.next();
   const url = request.nextUrl.clone();
   url.pathname = "/iris/index.html";
-  return NextResponse.rewrite(url);
+  const res = NextResponse.rewrite(url);
+  res.headers.set("X-Robots-Tag", NOINDEX);
+  return res;
 }
 
 /** Sends an uncoded visitor back to the page that asks for the code. */
@@ -161,7 +156,8 @@ export const config = {
    * Everything except the framework's own paths, the API, and files served
    * from public/ — a request for /logo.png is not a page and has no
    * language. The IRIS film is the one file that is matched anyway, because
-   * it is the one file behind a gate, and so are the IRIS app's own files.
+   * it is the one file behind a gate. The IRIS app's files are matched too,
+   * so each carries its noindex header.
    */
   matcher: [
     "/((?!_next/|api/|.*\\.[^/]+$).*)",

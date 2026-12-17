@@ -1,17 +1,17 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
-import { IRIS_COOKIE, tokenIsValid } from "@/lib/irisGate";
 
 /**
  * Claude for the IRIS app at /iris.
  *
  * The API key lives here, in ANTHROPIC_API_KEY, and never reaches a browser.
- * This route is not a general proxy: it accepts only the three models IRIS
- * offers, caps the output and the size of what is sent, and serves only
- * visitors who hold the IRIS access cookie (or everyone, once
- * IRIS_APP_PUBLIC is "true"). A small per-address limit stops one visitor
- * from spending the key in a loop.
+ * IRIS is unlisted, not locked, so this route needs no code. It is still not
+ * a general proxy: it answers only requests made from IRIS's own pages,
+ * accepts only the three models IRIS offers, caps what is sent and what
+ * comes back, and limits each address per minute and per day, with an
+ * hourly ceiling across everyone on top. That stops a script, or one
+ * visitor in a loop, from spending the key.
  *
  * It answers with newline-delimited JSON, one event per line:
  *   {"delta":"..."}  {"done":true,"model":"..."}  {"error":"...","code":"..."}
@@ -25,11 +25,11 @@ const MODELS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"] as c
 const FALLBACK_CAPABLE = new Set<string>(["claude-opus-5-5", "claude-sonnet-5-5"]);
 
 const MAX_OUTPUT_TOKENS = 16000;
-const MAX_TEXT = 400_000; // characters across the system prompt and messages
+const MAX_TEXT = 200_000; // characters across the system prompt and messages
 
 const Body = z.object({
   model: z.enum(MODELS).catch("claude-opus-5-5"),
-  system: z.string().max(60_000),
+  system: z.string().max(20_000),
   messages: z
     .array(
       z.object({
@@ -38,23 +38,48 @@ const Body = z.object({
       })
     )
     .min(1)
-    .max(24),
+    .max(22),
   maxTokens: z.number().int().positive().optional(),
   effort: z.enum(["low", "medium", "high"]).optional(),
 });
 
-// Best effort on serverless: each instance keeps its own window.
-const WINDOW_MS = 10 * 60 * 1000;
-const PER_WINDOW = 40;
+// Best effort on serverless: each running instance keeps its own counts.
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+const PER_MINUTE = 10; // per address (some IRIS screens analyse on open)
+const PER_DAY = 200; // per address
+const ALL_PER_HOUR = 600; // everyone, per instance
 const hits = new Map<string, number[]>();
+let everyone: number[] = [];
 
-function limited(ip: string): boolean {
+/** Null when the request may go ahead, otherwise the sentence to answer with. */
+function limited(ip: string): string | null {
   const now = Date.now();
-  const recent = (hits.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
-  recent.push(now);
-  hits.set(ip, recent);
-  if (hits.size > 5000) hits.clear();
-  return recent.length > PER_WINDOW;
+  everyone = everyone.filter((t) => now - t < HOUR);
+  if (everyone.length >= ALL_PER_HOUR) return "IRIS AI is very busy right now. Try again in a little while.";
+  const mine = (hits.get(ip) ?? []).filter((t) => now - t < DAY);
+  if (mine.length >= PER_DAY) return "You have reached today's limit for AI answers. Built-in answers are still available.";
+  if (mine.filter((t) => now - t < MINUTE).length >= PER_MINUTE) {
+    return "You have asked a lot in a short time. Wait a minute and try again.";
+  }
+  mine.push(now);
+  everyone.push(now);
+  hits.set(ip, mine);
+  if (hits.size > 20000) hits.clear();
+  return null;
+}
+
+/** True when the request comes from a page on this same site. */
+function sameOrigin(request: NextRequest): boolean {
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  const from = request.headers.get("origin") ?? request.headers.get("referer");
+  if (!host || !from) return false;
+  try {
+    return new URL(from).host === host;
+  } catch {
+    return false;
+  }
 }
 
 function fail(status: number, code: string, error: string) {
@@ -87,10 +112,7 @@ function describe(err: unknown): { code: string; error: string } {
 }
 
 export async function POST(request: NextRequest) {
-  const open =
-    process.env.IRIS_APP_PUBLIC === "true" ||
-    (await tokenIsValid(request.cookies.get(IRIS_COOKIE)?.value));
-  if (!open) return fail(401, "locked", "Enter the IRIS access code to use AI.");
+  if (!sameOrigin(request)) return fail(403, "origin", "AI answers are available only inside IRIS.");
 
   const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
   if (!apiKey) {
@@ -98,7 +120,8 @@ export async function POST(request: NextRequest) {
   }
 
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  if (limited(ip)) return fail(429, "rate", "You have asked a lot in a short time. Wait a few minutes and try again.");
+  const tooMany = limited(ip);
+  if (tooMany) return fail(429, "rate", tooMany);
 
   let body: z.infer<typeof Body>;
   try {

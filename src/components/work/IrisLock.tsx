@@ -1,7 +1,6 @@
 "use client";
 
 import { useActionState } from "react";
-import { useSearchParams } from "next/navigation";
 import { LocaleLink } from "@/components/i18n/LocaleLink";
 import { FloatCard } from "@/components/ui/FloatCard";
 import { unlockIris, type UnlockState } from "@/lib/actions/iris";
@@ -25,8 +24,6 @@ export function IrisLock({
   copy: Dictionary["detail"]["iris"]["lock"];
 }) {
   const [state, formAction, pending] = useActionState(unlockIris, initial);
-  // Present when the visitor was turned away from /iris for want of the code.
-  const next = useSearchParams().get("next") === "iris" ? "iris" : null;
 
   return (
     <FloatCard tone="mixed" innerClassName="p-8 sm:p-12">
@@ -48,7 +45,6 @@ export function IrisLock({
         </div>
 
         <form action={formAction} className="w-full max-w-sm shrink-0">
-          {next && <input type="hidden" name="next" value={next} />}
           <label
             htmlFor="iris-code"
             className="t-label block text-[var(--iris-navy-soft)]"

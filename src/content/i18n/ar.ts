@@ -391,7 +391,6 @@ export const ar: DictionaryOverlay = {
     backToTheWork: "العودة إلى الأعمال",
 
     iris: {
-      openApp: "افتح تطبيق IRIS",
       requestDemo: "اطلب عرضًا تجريبيًا",
       enterAccessCode: "أدخل رمز الوصول",
       sectionProblem: "المشكلة",

@@ -388,7 +388,6 @@ export const ru: DictionaryOverlay = {
     backToTheWork: "Назад к работе",
 
     iris: {
-      openApp: "Открыть приложение IRIS",
       requestDemo: "Запросить демонстрацию",
       enterAccessCode: "Ввести код доступа",
       sectionProblem: "Проблема",
