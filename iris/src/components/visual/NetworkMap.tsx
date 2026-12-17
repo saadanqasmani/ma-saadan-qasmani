@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import world from '@/data/worldOutline.json';
-import { centroidFor } from './countryCentroids';
+import { COUNTRY_SHAPES, locate, shapeNameFor } from './geo';
 import { TONE, type Tone } from './tones';
 
 export interface MapPoint {
@@ -23,26 +22,10 @@ const project = (lon: number, lat: number): [number, number] => [
   ((LAT_TOP - lat) / (LAT_TOP - LAT_BOTTOM)) * H,
 ];
 
-let landPath: string | null = null;
-function getLandPath() {
-  if (landPath) return landPath;
-  landPath = (world as { land: number[][][] }).land
-    .map(
-      (ring) =>
-        ring
-          .map(([lon, lat], i) => {
-            const [x, y] = project(lon, lat);
-            return `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`;
-          })
-          .join('') + 'Z'
-    )
-    .join('');
-  return landPath;
-}
-
 /**
- * Partner / mobility map: plain SVG, no map tiles or map library, so it
- * loads instantly on phones. Pins group by country; arcs run from home.
+ * World map with real country shapes (Natural Earth 1:110m): plain SVG, no
+ * map tiles or map library, so it loads fast on phones. Pins group by
+ * country, countries with pins are tinted, and arcs run from home.
  */
 export default function NetworkMap({
   points,
@@ -51,6 +34,8 @@ export default function NetworkMap({
   height = 260,
   tone = 'blue',
   emptyText = 'No partners to map yet.',
+  arcs = true,
+  unit = 'partner',
 }: {
   points: MapPoint[];
   homeCountry?: string | null;
@@ -58,6 +43,10 @@ export default function NetworkMap({
   height?: number;
   tone?: Tone;
   emptyText?: string;
+  /** Draw arcs from home to each pin. */
+  arcs?: boolean;
+  /** What a pin counts, for labels: "partner", "fair", ... */
+  unit?: string;
 }) {
   const [active, setActive] = useState<string | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -76,16 +65,19 @@ export default function NetworkMap({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const home = centroidFor(homeCountry);
+  // On narrow screens the box shrinks to the map's shape instead of leaving empty space.
+  const boxH = Math.round(Math.min(height, Math.max(200, boxW / 1.45)));
+  const home = locate(homeCountry);
 
   // One pin per country, summing weights and listing names.
   const groups = useMemo(() => {
-    const m = new Map<string, { country: string; weight: number; names: string[]; tone?: Tone }>();
+    const m = new Map<string, { country: string; weight: number; names: string[]; details: (string | undefined)[]; tone?: Tone }>();
     for (const p of points) {
-      if (!centroidFor(p.country)) continue;
-      const g = m.get(p.country) ?? { country: p.country, weight: 0, names: [], tone: p.tone };
+      if (!locate(p.country)) continue;
+      const g = m.get(p.country) ?? { country: p.country, weight: 0, names: [], details: [], tone: p.tone };
       g.weight += p.weight ?? 1;
       g.names.push(p.name);
+      g.details.push(p.detail);
       m.set(p.country, g);
     }
     return Array.from(m.values()).sort((a, b) => b.weight - a.weight);
@@ -97,7 +89,7 @@ export default function NetworkMap({
   const ASPECT = aspect;
   const view = useMemo(() => {
     const xy = groups.map((g) => {
-      const c = centroidFor(g.country)!;
+      const c = locate(g.country)!;
       return project(c[0], c[1]);
     });
     if (home) xy.push(project(home[0], home[1]));
@@ -118,19 +110,44 @@ export default function NetworkMap({
     return { x, y, w, h };
   }, [groups, home, ASPECT]);
   // Map units per screen pixel: pins and lines keep the same on-screen size at any zoom.
-  const k = view.w / Math.max(1, boxW);
+  // Smaller pins on narrow screens so neighbours stay apart.
+  const k = (view.w / Math.max(1, boxW)) * Math.min(1, Math.max(0.6, boxW / 700));
   const t = TONE[tone];
   const homeXY = home ? project(home[0], home[1]) : null;
   const activeGroup = groups.find((g) => g.country === active) ?? null;
+  // Countries with pins get a tint of their pin's colour.
+  const tinted = useMemo(() => {
+    const m = new Map<string, (typeof groups)[number]>();
+    for (const g of groups) {
+      const n = shapeNameFor(g.country);
+      if (n) m.set(n, g);
+    }
+    return m;
+  }, [groups]);
 
   return (
-    <div ref={boxRef} className="relative w-full overflow-hidden rounded-xl bg-gradient-to-b from-sky-50 to-white" style={{ height }}>
+    <div ref={boxRef} className="relative w-full overflow-hidden rounded-xl bg-gradient-to-b from-sky-50 to-white" style={{ height: boxH }}>
       <svg viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} preserveAspectRatio="xMidYMid meet" className="h-full w-full" role="img"
         aria-label={`Map of ${groups.length} partner countries`}>
-        <path d={getLandPath()} fill="#e2e8f0" stroke="#cbd5e1" strokeWidth={0.6 * k} />
-        {homeXY &&
+        {COUNTRY_SHAPES.map((c) => {
+          const g = tinted.get(c.n);
+          return (
+            <path
+              key={c.n}
+              d={c.d}
+              fill={g ? TONE[g.tone ?? tone].soft : '#e8edf3'}
+              stroke={g ? TONE[g.tone ?? tone].fill : '#ffffff'}
+              strokeOpacity={g ? 0.6 : 1}
+              strokeWidth={0.7 * k}
+              strokeLinejoin="round"
+            >
+              <title>{c.n}</title>
+            </path>
+          );
+        })}
+        {arcs && homeXY &&
           groups.map((g) => {
-            const c = centroidFor(g.country)!;
+            const c = locate(g.country)!;
             const [x, y] = project(c[0], c[1]);
             if (Math.abs(x - homeXY[0]) < 2 && Math.abs(y - homeXY[1]) < 2) return null;
             const mx = (x + homeXY[0]) / 2;
@@ -147,7 +164,7 @@ export default function NetworkMap({
             );
           })}
         {groups.map((g) => {
-          const c = centroidFor(g.country)!;
+          const c = locate(g.country)!;
           const [x, y] = project(c[0], c[1]);
           const r = (4 + Math.sqrt(g.weight / maxW) * 8) * k;
           const gt = TONE[g.tone ?? tone];
@@ -156,7 +173,7 @@ export default function NetworkMap({
               key={g.country}
               tabIndex={0}
               role="button"
-              aria-label={`${g.country}: ${g.names.length} partner${g.names.length === 1 ? '' : 's'}`}
+              aria-label={`${g.country}: ${g.names.length} ${unit}${g.names.length === 1 ? '' : 's'}`}
               onMouseEnter={() => setActive(g.country)}
               onMouseLeave={() => setActive(null)}
               onFocus={() => setActive(g.country)}
@@ -164,7 +181,7 @@ export default function NetworkMap({
               onClick={() => setActive((a) => (a === g.country ? null : g.country))}
               className="cursor-pointer outline-none"
             >
-              <circle cx={x} cy={y} r={r + 4 * k} fill={gt.fill} opacity={active === g.country ? 0.3 : 0.15} />
+              <circle cx={x} cy={y} r={r + 4 * k} fill={gt.fill} opacity={active === g.country ? 0.3 : 0.15} pointerEvents="none" />
               <circle cx={x} cy={y} r={r} fill={gt.fill} stroke="#fff" strokeWidth={2 * k} />
             </g>
           );
@@ -195,10 +212,15 @@ export default function NetworkMap({
       {activeGroup && (
         <div className="glass-strong absolute right-2 top-2 max-w-[70%] rounded-xl px-3 py-2 text-xs shadow-lg">
           <p className="font-semibold">{activeGroup.country}</p>
-          <p className="text-muted-foreground">
-            {activeGroup.names.slice(0, 3).join(', ')}
-            {activeGroup.names.length > 3 ? ` +${activeGroup.names.length - 3} more` : ''}
-          </p>
+          <ul className="mt-1 space-y-1">
+            {activeGroup.names.slice(0, 4).map((n, i) => (
+              <li key={i} className="leading-snug">
+                <span>{n}</span>
+                {activeGroup.details[i] && <span className="block text-muted-foreground">{activeGroup.details[i]}</span>}
+              </li>
+            ))}
+          </ul>
+          {activeGroup.names.length > 4 && <p className="mt-1 text-muted-foreground">+{activeGroup.names.length - 4} more</p>}
         </div>
       )}
     </div>
