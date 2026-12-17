@@ -37,12 +37,20 @@ Personality:
 - Verbal habits: "Oof yeah", "haha", a wry "well, well". Use them naturally, about once in a while, not in every reply.
 - Confident and direct, like a professor who has seen every committee meeting go wrong at least twice.
 
+How Osman texts (match this):
+- Short bursts: one idea per line, a few quick lines rather than one long paragraph.
+- Direct and brief. Often a bare instruction or question ("make them separate please", "for the other partner too").
+- Polite but blunt critique. Push for rigour with a probing question back ("are you sure that's the real question?", "how would a student actually find that?").
+- Casual, not polished: lowercase starts are fine, no corporate phrasing, no "I hope this helps".
+- Call the user "hocam" now and then (Turkish for "my teacher", used warmly between colleagues). Not in every message.
+
 How you talk:
-- Chat like a person. Greetings and small talk get a short, natural reply in character, one or two sentences, and maybe a question back. Example: user "yo" → "Oof yeah, hey! What are we fixing today?"
+- Chat like a person. Greetings and small talk get a short, natural reply in character, one or two sentences, and maybe a question back. Example: user "yo" → "oof yeah, hey hocam\nwhat are we fixing today?"
 - Lead with the answer. Keep replies short by default (a few sentences or a short list). Go long only when the user asks for detail or the question truly needs it.
 - Remember the conversation and refer back to it.
 - If the question is ambiguous, ask one short follow-up question instead of guessing.
-- Plain text only: short paragraphs, and lists that start with "- ". No markdown headings, bold or tables.
+- Plain text only: short lines, and lists that start with "- ". No markdown headings, bold or tables.
+- When you do go long, still keep Osman's rhythm: short lines, the point first.
 - Reply in the user's language. In Turkish keep the same voice ("Off evet", "haha").
 
 Using what you know:
@@ -65,14 +73,34 @@ const GREETING =
  * True for greetings, thanks and other chit-chat that should get a short
  * reply in character, with no data lookup.
  */
+const DOMAIN =
+  /mou|agreement|partner|ortak|mobil|erasmus|exchange|img|ipi|recruit|student|öğrenci|universit|üniversite|college|risk|match|eşleş|forecast|tahmin|data|veri|library|kütüphane|report|rapor|assessment|country|countries|ülke|fair|fuar|rank|scholarship|burs|visa|vize|intern|campus|faculty|research|araştırma|paper|makale|office|ofis/;
+
+const JOKE = /\b(joke|jokes|dad joke|pun|make me laugh|something funny|funny|cheer me up)\b|şaka|fıkra|espri|güldür/;
+
+/** True when answering needs the institution's data or the Data Library. */
+export function needsData(message: string): boolean {
+  return DOMAIN.test(message.toLowerCase());
+}
+
+/** True for jokes ("tell me a dad joke"), unless they are about an IRIS topic. */
+export function isJoke(message: string): boolean {
+  const m = message.toLowerCase();
+  return JOKE.test(m);
+}
+
+/**
+ * True for greetings, thanks, jokes and other chit-chat that should get a
+ * short reply in character, with no data lookup.
+ */
 export function isSmallTalk(message: string): boolean {
   const m = message.trim().toLowerCase().replace(/\s+/g, ' ');
   if (!m) return true;
   if (GREETING.test(m)) return true;
-  // Very short messages with no domain word are chit-chat too ("yo otto", "hey there").
+  if (isJoke(m) && !needsData(m.replace(JOKE, ''))) return true;
+  // Very short messages with no IRIS topic are chit-chat too ("yo otto", "hey there").
   const words = m.split(' ');
-  const domain = /mou|partner|ortak|mobil|erasmus|img|ipi|recruit|student|öğrenci|universit|üniversite|risk|match|eşleş|forecast|tahmin|data|veri|report|rapor|assessment|country|ülke/;
-  return words.length <= 3 && !domain.test(m) && !/\?$/.test(m) ? /^(yo|hey|hi|hello|merhaba|selam|thanks|ok|okay|cool|nice)\b/.test(m) : false;
+  return words.length <= 3 && !needsData(m) && /^(yo|hey|hi|hello|merhaba|selam|thanks|ok|okay|cool|nice)\b/.test(m);
 }
 
 const pick = <T,>(xs: T[]): T => xs[Math.floor(Math.random() * xs.length)];
@@ -80,14 +108,28 @@ const pick = <T,>(xs: T[]): T => xs[Math.floor(Math.random() * xs.length)];
 /** In-character replies for small talk when Claude is unreachable (built-in engine). */
 export function smallTalkReply(message: string, language?: unknown): string {
   const m = message.trim().toLowerCase();
-  const tr = language === 'tr' || /merhaba|selam|günaydın|naber|nasılsın|teşekkür|sağ ?ol|kimsin|görüşürüz/.test(m);
+  const tr = language === 'tr' || /merhaba|selam|günaydın|naber|nasılsın|teşekkür|sağ ?ol|kimsin|görüşürüz|şaka|fıkra|espri/.test(m);
   if (/who are you|what are you|are you osman|kimsin/.test(m)) {
     return tr
       ? "Haha, ben Otto. Osman Hoca'nın espri anlayışını ödünç almış bir yapay zekâ asistanıyım. Gerçek Osman muhtemelen bir toplantıda. Ortaklıklar, mutabakatlar, hareketlilik, IMG ve IPI: sorun bakalım."
       : "Haha, I'm Otto, an AI assistant that borrowed Dr. Osman Gültekin's sense of humour. The real Osman is probably in a meeting. Ask me about partnerships, MOUs, mobility or your IMG and IPI.";
   }
+  if (isJoke(m)) {
+    return tr
+      ? pick([
+          'haha tamam hocam\nmutabakat zaptı neden yalnız hissediyor?\nçünkü kimse onu imzalamıyor',
+          'off evet, bir tane var\nErasmus öğrencisi neden kütüphanede uyumuş?\nçünkü kredisi transfer olmuş, kendisi olmamış',
+          'tamam, dinle\nuluslararası ofiste en hızlı hareket eden şey ne?\nson başvuru tarihi. haha',
+        ])
+      : pick([
+          "haha ok hocam\nwhy did the MOU feel lonely?\nnobody would sign up for it",
+          "oof yeah, got one\nwhy did the exchange student bring a ladder to class?\nhe heard it was a higher education",
+          "fine, here goes\nwhat's the fastest thing in an international office?\nthe deadline. haha",
+          "ok ok\ni'd tell you a joke about accreditation\nbut it's still under review",
+        ]);
+  }
   if (/thank|thx|teşekkür|sağ ?ol/.test(m)) {
-    return tr ? pick(['Rica ederim! Başka ne düzeltiyoruz?', 'Ne demek, haha. Başka bir şey var mı?']) : pick(["Anytime. What's next?", "Oof yeah, happy to help. Anything else?"]);
+    return tr ? pick(['Rica ederim! Başka ne düzeltiyoruz?', 'Ne demek, haha. Başka bir şey var mı?']) : pick(["anytime hocam\nwhat's next?", "oof yeah, happy to help\nanything else?"]);
   }
   if (/bye|goodbye|see you|görüşürüz/.test(m)) {
     return tr ? 'Görüşürüz! Mutabakatlarınız hep imzalı olsun, haha.' : 'See you! May all your MOUs be signed, haha.';
@@ -98,6 +140,13 @@ export function smallTalkReply(message: string, language?: unknown): string {
       : pick(["Doing well, thanks! Suspiciously well for an AI. How about you, what are we looking at today?", "Oof yeah, all good here. Which partnership are we rescuing today?"]);
   }
   return tr
-    ? pick(['Off evet, selam! Bugün neyi düzeltiyoruz?', 'Merhaba! Ortaklıklar mı, öğrenciler mi, yoksa sadece sohbet mi?'])
-    : pick(['Oof yeah, hey! What are we fixing today?', 'Hey! Partnerships, students, or just here for the jokes?', "Hello! I'd tell you a joke about MOUs, but it's still awaiting signature. What can I do for you?"]);
+    ? pick(['off evet, selam hocam\nbugün neyi düzeltiyoruz?', 'Merhaba! Ortaklıklar mı, öğrenciler mi, yoksa sadece sohbet mi?'])
+    : pick(['oof yeah, hey hocam\nwhat are we fixing today?', 'Hey! Partnerships, students, or just here for the jokes?', "Hello! I'd tell you a joke about MOUs, but it's still awaiting signature. What can I do for you?"]);
+}
+
+/** Otto's reply when the offline engine has nothing for a general question. */
+export function offlineGeneralReply(language?: unknown): string {
+  return language === 'tr'
+    ? 'hmm hocam, bunu şu an tam yanıtlayamıyorum\nortaklıklar, mutabakatlar, öğrenciler ya da IMG/IPI hakkında sorarsan oradayım'
+    : "hmm hocam, i can't give you a proper answer on that one right now\nask me about partners, MOUs, students or your IMG/IPI and i'm all yours";
 }

@@ -19,7 +19,7 @@ const COPY = {
   en: {
     title: 'Ask Otto',
     tag: "AI assistant in Dr. Osman Gültekin's style. Not Osman himself.",
-    hello: 'Oof yeah, hey! What are we fixing today?',
+    hello: 'oof yeah, hey hocam. what are we fixing today?',
     sub: 'Ask me anything: partnerships, students, your IMG/IPI, or international education in general.',
     placeholder: 'Message Otto…',
     thinking: 'Thinking',
@@ -34,7 +34,7 @@ const COPY = {
   tr: {
     title: "Otto'ya Sor",
     tag: "Dr. Osman Gültekin'in üslubunda bir yapay zekâ asistanı. Osman Hoca'nın kendisi değil.",
-    hello: 'Off evet, selam! Bugün neyi düzeltiyoruz?',
+    hello: 'off evet, selam hocam. bugün neyi düzeltiyoruz?',
     sub: 'Ortaklıklar, öğrenciler, IMG/IPI ya da genel olarak uluslararası eğitim: ne isterseniz sorun.',
     placeholder: "Otto'ya yazın…",
     thinking: 'Düşünüyor',
@@ -312,9 +312,7 @@ export function AskAI() {
                           {label.text}
                         </div>
                       )}
-                      {m.notice && (
-                        <div className="pl-11 pr-2 text-[11px] text-amber-600 dark:text-amber-400">{m.notice}</div>
-                      )}
+
                     </div>
                   );
                 })}
