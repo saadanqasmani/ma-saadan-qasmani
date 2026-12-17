@@ -23,10 +23,47 @@ export const TOUR_STEPS: TourStep[] = [
     title: 'Welcome to IRIS',
     body:
       'IRIS, the International Relations Intelligent System, is the workspace for university international offices. ' +
-      'It brings partnerships, MOUs, student mobility, recruitment and your own documents into one place, measures how ' +
-      'internationalized your institution is, and uses AI to suggest what to do next. It is built for international ' +
-      'relations directors, coordinators and university leadership. This tour takes about two minutes.',
+      'Two tools lead it: Early Warning, which spots partnerships and recruitment markets that are about to slip, ' +
+      'and the Partner Matchmaker, which finds who you should partner with from IMG/IPI data. We start with those. ' +
+      'This tour takes about two minutes.',
     route: '/',
+  },
+  {
+    id: 'early-warning',
+    title: 'Early Warning: what is about to happen',
+    body:
+      'IRIS watches every partnership: exchange numbers, contact, MOU milestones, satisfaction and response times. ' +
+      'It flags the ones slipping months before they quietly die, with the reasons, and forecasts which countries ' +
+      'will send students next year. In the sample network these figures are sample data.',
+    route: '/',
+    targets: ['[data-tour="early-warning"]'],
+  },
+  {
+    id: 'early-warning-screen',
+    title: 'Risk meters and forecasts',
+    body:
+      'Each partnership gets a risk meter, a trend line projected one year ahead, and the signals behind its score. ' +
+      'The Recruitment forecast tab shows which source countries are likely to rise or slip, and why.',
+    route: '/early-warning',
+    targets: tab('/early-warning', 'overview'),
+  },
+  {
+    id: 'matchmaker',
+    title: 'Partner Matchmaker',
+    body:
+      'Like a professional network for international offices, driven by data. IRIS compares IMG and IPI scores ' +
+      'across institutions and suggests who each university should partner with, with a match score and reasons.',
+    route: '/',
+    targets: ['[data-tour="matchmaker"]'],
+  },
+  {
+    id: 'matchmaker-screen',
+    title: 'Match cards',
+    body:
+      'Matches are scored from both sides: they are strong where you are weak, and you are strong where they are ' +
+      'weak. Each card shows what you gain, what they gain, and a button to start an MOU.',
+    route: '/matchmaker',
+    targets: tab('/matchmaker', 'overview'),
   },
   {
     id: 'windows',

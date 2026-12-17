@@ -16,6 +16,7 @@ import { Link } from 'react-router-dom';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
 import { ImgIpiCard } from '@/components/dashboard/ImgIpiCard';
 import { AgendaCard } from '@/components/dashboard/AgendaCard';
+import { Spotlights } from '@/components/dashboard/Spotlights';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Legend } from 'recharts';
 import { PageHero, HeroStat, StatTile, MiniDonut, BarList, NetworkMap, MoreDetails, type MapPoint } from '@/components/visual';
 
@@ -229,6 +230,9 @@ const Index = () => {
           </>
         )}
       </PageHero>
+
+      {/* The two headline tools */}
+      <Spotlights />
 
       {/* Key Metrics */}
       <div data-tour="metrics" className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:gap-4 xl:grid-cols-4">

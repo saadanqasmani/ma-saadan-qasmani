@@ -34,6 +34,8 @@ const translations: Record<Language, Record<string, string>> = {
     'nav.partnerAnalytics': 'Analytics',
     'nav.documentation': 'Documentation',
     'nav.diagnostics': 'IMG/IPI Diagnostics',
+    'nav.earlyWarning': 'Early Warning',
+    'nav.matchmaker': 'Matchmaker',
     'nav.library': 'Data Library',
     'nav.settings': 'Settings',
     
@@ -572,6 +574,8 @@ const translations: Record<Language, Record<string, string>> = {
     'nav.partnerAnalytics': 'Analitik',
     'nav.documentation': 'Belge Yönetimi',
     'nav.diagnostics': 'IMG/IPI Tanılama',
+    'nav.earlyWarning': 'Erken Uyarı',
+    'nav.matchmaker': 'Ortak Eşleştirme',
     'nav.library': 'Veri Kütüphanesi',
     'nav.settings': 'Ayarlar',
     

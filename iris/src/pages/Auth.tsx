@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Eye, Loader2, Sparkles, Lock } from 'lucide-react';
+import { Eye, Loader2, Sparkles, Lock, Radar, Target } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -152,6 +152,16 @@ export default function Auth() {
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">{t('auth.demoBody')}</p>
             </div>
+            <ul className="space-y-2 text-left">
+              <li className="flex items-start gap-3 rounded-2xl bg-rose-50/80 p-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-rose-500 to-rose-600 text-white"><Radar className="h-4 w-4" /></span>
+                <span className="text-sm"><b className="block">Early Warning</b><span className="text-muted-foreground">Spots partnerships and recruitment markets that are slipping, months ahead, with the reasons.</span></span>
+              </li>
+              <li className="flex items-start gap-3 rounded-2xl bg-violet-50/80 p-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-violet-600 text-white"><Target className="h-4 w-4" /></span>
+                <span className="text-sm"><b className="block">Partner Matchmaker</b><span className="text-muted-foreground">Finds who you should partner with, scored from both sides&apos; IMG and IPI.</span></span>
+              </li>
+            </ul>
             <Button size="lg" className="w-full" onClick={handleDemo} disabled={demoLoading || isLoading}>
               {demoLoading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />{t('auth.demoLoading')}</> : t('auth.demoButton')}
             </Button>

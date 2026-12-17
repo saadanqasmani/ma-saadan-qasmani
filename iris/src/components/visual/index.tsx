@@ -8,6 +8,7 @@ export { ProgressRing } from './ProgressRing';
 export { StatTile, Sparkline } from './StatTile';
 export { MiniDonut, BarList, SplitBar } from './MiniDonut';
 export { MoreDetails } from './MoreDetails';
+export { RiskMeter, TrendLine, riskTone } from './RiskMeter';
 export type { MapPoint } from './NetworkMap';
 export type { Tone } from './tones';
 
