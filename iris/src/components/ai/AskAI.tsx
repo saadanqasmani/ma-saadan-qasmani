@@ -172,6 +172,7 @@ export function AskAI() {
         type="button"
         onClick={() => setIsOpen(true)}
         aria-label={copy.title}
+        data-tour="ask"
         className={cn(
           'fixed right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full text-white transition-all active:scale-95',
           'bottom-[calc(env(safe-area-inset-bottom,0px)+6rem)] lg:bottom-6 lg:right-6',

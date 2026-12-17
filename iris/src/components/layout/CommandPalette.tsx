@@ -1,6 +1,7 @@
+import { startTour } from '@/components/tour/tourSteps';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Building2, Plus, Search, Sparkles } from 'lucide-react';
+import { Building2, Compass, Plus, Search, Sparkles } from 'lucide-react';
 import {
   CommandDialog,
   CommandEmpty,
@@ -57,6 +58,7 @@ export function CommandPalette({ className }: { className?: string }) {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Search IRIS"
+        data-tour="search"
         className={cn(
           'glass-pill flex h-10 items-center gap-2 px-3 text-sm text-muted-foreground transition-colors hover:text-foreground',
           className
@@ -64,7 +66,7 @@ export function CommandPalette({ className }: { className?: string }) {
       >
         <Search className="h-4 w-4" />
         <span className="hidden xl:inline">Search</span>
-        <kbd className="hidden rounded-md border bg-background/60 px-1.5 py-0.5 font-sans text-[10px] font-medium xl:inline">
+        <kbd className="hidden whitespace-nowrap rounded-md border bg-background/60 px-1.5 py-0.5 font-sans text-[10px] font-medium xl:inline">
           {isMac ? '⌘' : 'Ctrl'} K
         </kbd>
       </button>
@@ -117,6 +119,10 @@ export function CommandPalette({ className }: { className?: string }) {
             <CommandItem value="add university partner new" onSelect={() => run(() => navigate('/add-university'))}>
               <Plus className="mr-2 h-4 w-4" />
               Add a university
+            </CommandItem>
+            <CommandItem value="take the tour guide walkthrough help" onSelect={() => run(startTour)}>
+              <Compass className="mr-2 h-4 w-4" />
+              Take the tour
             </CommandItem>
           </CommandGroup>
 
