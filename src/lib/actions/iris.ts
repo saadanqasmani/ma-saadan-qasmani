@@ -1,6 +1,7 @@
 "use server";
 
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { IRIS_COOKIE, IRIS_COOKIE_MAX_AGE, codeIsCorrect, irisToken } from "@/lib/irisGate";
 
 /** Named rather than worded: the page that called this holds the words. */
@@ -31,6 +32,9 @@ export async function unlockIris(
     path: "/",
     maxAge: IRIS_COOKIE_MAX_AGE,
   });
+
+  // Sent here from /iris itself: go straight back into the app.
+  if (formData.get("next") === "iris") redirect("/iris");
 
   return { error: null };
 }

@@ -1,0 +1,297 @@
+@import "@fontsource-variable/inter";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* IRIS design system — "liquid glass".
+   Translucent, blurred surfaces float over a soft ambient light field.
+   Glass needs something to refract, so the page background carries slow,
+   low-saturation colour; content surfaces stay calm and highly legible. */
+
+@layer base {
+  :root {
+    --background: 222 33% 97%;
+    --foreground: 224 32% 12%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 224 32% 12%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 224 32% 12%;
+
+    /* IRIS blue — the institutional anchor, now brighter */
+    --primary: 221 83% 53%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 222 30% 94%;
+    --secondary-foreground: 224 32% 14%;
+    --muted: 222 24% 94%;
+    --muted-foreground: 222 12% 42%;
+
+    /* Neutral hover tint (was yellow) */
+    --accent: 221 60% 95%;
+    --accent-foreground: 224 32% 12%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 60% 38%;
+    --success-foreground: 0 0% 100%;
+    --warning: 38 92% 50%;
+    --warning-foreground: 224 32% 12%;
+    --info: 199 89% 48%;
+    --info-foreground: 0 0% 100%;
+
+    --border: 222 22% 88%;
+    --input: 222 22% 86%;
+    --ring: 221 83% 53%;
+    --radius: 0.9rem;
+
+    /* Glass material */
+    --glass-bg: 0 0% 100% / 0.5;
+    --glass-bg-strong: 0 0% 100% / 0.74;
+    --glass-border: 0 0% 100% / 0.65;
+    --glass-highlight: 0 0% 100% / 0.85;
+    --glass-shadow: 222 47% 18% / 0.09;
+
+    /* Ambient light field */
+    --aura-1: 221 90% 72%;
+    --aura-2: 262 85% 78%;
+    --aura-3: 188 85% 70%;
+    --aura-4: 330 80% 82%;
+
+    --sidebar-background: 222 33% 98%;
+    --sidebar-foreground: 224 20% 25%;
+    --sidebar-primary: 221 83% 53%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 221 60% 95%;
+    --sidebar-accent-foreground: 224 32% 12%;
+    --sidebar-border: 222 22% 88%;
+    --sidebar-ring: 221 83% 53%;
+
+    --chart-1: 221 83% 53%;
+    --chart-2: 262 70% 60%;
+    --chart-3: 188 80% 42%;
+    --chart-4: 38 92% 50%;
+    --chart-5: 340 75% 55%;
+  }
+
+  .dark {
+    --background: 226 40% 7%;
+    --foreground: 220 25% 95%;
+
+    --card: 225 30% 11%;
+    --card-foreground: 220 25% 95%;
+    --popover: 225 30% 11%;
+    --popover-foreground: 220 25% 95%;
+
+    --primary: 217 92% 64%;
+    --primary-foreground: 226 40% 8%;
+
+    --secondary: 225 25% 17%;
+    --secondary-foreground: 220 25% 95%;
+    --muted: 225 22% 17%;
+    --muted-foreground: 222 14% 64%;
+
+    --accent: 222 30% 20%;
+    --accent-foreground: 220 25% 95%;
+
+    --destructive: 0 70% 55%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 55% 48%;
+    --success-foreground: 226 40% 8%;
+    --warning: 38 92% 55%;
+    --warning-foreground: 226 40% 8%;
+    --info: 199 89% 58%;
+    --info-foreground: 226 40% 8%;
+
+    --border: 225 20% 22%;
+    --input: 225 20% 24%;
+    --ring: 217 92% 64%;
+
+    --glass-bg: 225 32% 14% / 0.52;
+    --glass-bg-strong: 225 32% 12% / 0.78;
+    --glass-border: 0 0% 100% / 0.09;
+    --glass-highlight: 0 0% 100% / 0.14;
+    --glass-shadow: 0 0% 0% / 0.45;
+
+    --aura-1: 221 85% 42%;
+    --aura-2: 262 70% 40%;
+    --aura-3: 188 80% 32%;
+    --aura-4: 320 60% 34%;
+
+    --sidebar-background: 226 40% 6%;
+    --sidebar-foreground: 222 14% 85%;
+    --sidebar-primary: 217 92% 64%;
+    --sidebar-primary-foreground: 226 40% 8%;
+    --sidebar-accent: 222 30% 18%;
+    --sidebar-accent-foreground: 220 25% 95%;
+    --sidebar-border: 225 20% 20%;
+    --sidebar-ring: 217 92% 64%;
+
+    --chart-1: 217 92% 64%;
+    --chart-2: 262 80% 70%;
+    --chart-3: 188 80% 52%;
+    --chart-4: 38 92% 58%;
+    --chart-5: 340 80% 65%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
+    min-height: 100dvh;
+  }
+
+  /* The ambient light field the glass refracts. Fixed, behind everything,
+     and slowly drifting so translucent surfaces feel alive. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: -20vmax;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(42vmax 42vmax at 10% 6%, hsl(var(--aura-1) / 0.75), transparent 62%),
+      radial-gradient(38vmax 38vmax at 90% 10%, hsl(var(--aura-2) / 0.65), transparent 60%),
+      radial-gradient(44vmax 44vmax at 80% 94%, hsl(var(--aura-3) / 0.6), transparent 62%),
+      radial-gradient(34vmax 34vmax at 16% 90%, hsl(var(--aura-4) / 0.5), transparent 60%);
+    filter: blur(40px) saturate(120%);
+    animation: aura-drift 38s ease-in-out infinite alternate;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-semibold tracking-tight;
+  }
+
+  h1 {
+    letter-spacing: -0.025em;
+  }
+}
+
+@layer components {
+  /* Standard glass panel — cards, popovers, sheets */
+  .glass {
+    background: hsl(var(--glass-bg));
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    backdrop-filter: blur(22px) saturate(180%);
+    border: 1px solid hsl(var(--glass-border));
+    box-shadow:
+      inset 0 1px 0 0 hsl(var(--glass-highlight)),
+      inset 0 -1px 0 0 hsl(var(--glass-highlight) / 0.25),
+      0 1px 2px 0 hsl(var(--glass-shadow) / 0.5),
+      0 16px 40px -18px hsl(var(--glass-shadow));
+  }
+
+  /* Denser glass for chrome that sits over scrolling content */
+  .glass-strong {
+    background: hsl(var(--glass-bg-strong));
+    -webkit-backdrop-filter: blur(28px) saturate(190%);
+    backdrop-filter: blur(28px) saturate(190%);
+    border: 1px solid hsl(var(--glass-border));
+    box-shadow:
+      inset 0 1px 0 0 hsl(var(--glass-highlight)),
+      0 10px 32px -14px hsl(var(--glass-shadow));
+  }
+
+  /* Liquid capsule — the signature control shape */
+  .glass-pill {
+    @apply rounded-full;
+    background: hsl(var(--glass-bg));
+    -webkit-backdrop-filter: blur(18px) saturate(180%);
+    backdrop-filter: blur(18px) saturate(180%);
+    border: 1px solid hsl(var(--glass-border));
+    box-shadow:
+      inset 0 1px 0 0 hsl(var(--glass-highlight)),
+      0 4px 14px -6px hsl(var(--glass-shadow));
+  }
+
+  /* Specular sheen used on the active item inside a glass control */
+  .glass-active {
+    background: linear-gradient(180deg, hsl(0 0% 100% / 0.95), hsl(0 0% 100% / 0.78));
+    box-shadow:
+      inset 0 1px 0 0 hsl(0 0% 100%),
+      0 2px 10px -2px hsl(var(--glass-shadow)),
+      0 0 0 1px hsl(var(--glass-border));
+  }
+
+  .dark .glass-active {
+    background: linear-gradient(180deg, hsl(0 0% 100% / 0.16), hsl(0 0% 100% / 0.08));
+    box-shadow:
+      inset 0 1px 0 0 hsl(0 0% 100% / 0.18),
+      0 2px 10px -2px hsl(0 0% 0% / 0.5);
+  }
+
+  /* Primary action with a soft liquid gradient */
+  .btn-liquid {
+    background: linear-gradient(180deg, hsl(var(--primary) / 0.92), hsl(var(--primary)));
+    box-shadow:
+      inset 0 1px 0 0 hsl(0 0% 100% / 0.35),
+      0 6px 18px -6px hsl(var(--primary) / 0.6);
+  }
+
+  /* Page title block */
+  .page-title {
+    @apply text-2xl md:text-3xl font-semibold tracking-tight;
+  }
+
+  /* Bottom safe area for the phone tab bar */
+  .pb-safe {
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.5rem);
+  }
+}
+
+@layer utilities {
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--muted-foreground) / 0.3) transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--muted-foreground) / 0.3);
+    border-radius: 9999px;
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@keyframes aura-drift {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(2vmax, -1.5vmax, 0) scale(1.04); }
+  100% { transform: translate3d(-2vmax, 1.5vmax, 0) scale(1.02); }
+}
+
+/* Respect users who ask for less motion or less transparency */
+@media (prefers-reduced-motion: reduce) {
+  body::before {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass,
+  .glass-strong,
+  .glass-pill {
+    background: hsl(var(--card));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

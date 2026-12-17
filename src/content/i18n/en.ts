@@ -417,6 +417,7 @@ export const en = {
     backToTheWork: "Back to the work",
 
     iris: {
+      openApp: "Open the IRIS app",
       requestDemo: "Request a demo",
       enterAccessCode: "Enter the access code",
       sectionProblem: "The problem",
@@ -433,7 +434,7 @@ export const en = {
       lock: {
         eyebrow: "Access code required",
         heading: "The film, the module list and the architecture are held back.",
-        body: "IRIS is not public yet. Get in touch with Saadan for the access code and the three sections open together, on this page, for a month.",
+        body: "IRIS is not public yet. Get in touch with Saadan for the access code: it opens the three sections on this page and the IRIS app itself, for a month.",
         requestTheCode: "Request the code",
         enterCode: "Enter code",
         checking: "Checking…",

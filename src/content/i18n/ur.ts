@@ -390,6 +390,7 @@ export const ur: DictionaryOverlay = {
     backToTheWork: "کام پر واپس",
 
     iris: {
+      openApp: "IRIS ایپ کھولیں",
       requestDemo: "ڈیمو کی درخواست",
       enterAccessCode: "رسائی کا کوڈ درج کریں",
       sectionProblem: "مسئلہ",

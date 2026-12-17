@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // IRIS is its own app (React 18 + Vite) with its own lint setup.
+    "iris/**",
+    "public/iris/**",
   ]),
 ]);
 

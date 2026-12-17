@@ -44,3 +44,11 @@ next-env.d.ts
 # The Remotion film lives on its own branch (film/highest-branch).
 # Its build output and dependencies never belong in git.
 /video/
+
+# IRIS web edition: its dependencies, and the build that lands in public/iris
+# (made by `npm run build:iris` on every deploy, never committed).
+/iris/node_modules/
+/public/iris/
+# Lovable-era edge functions, superseded by iris/src/lib/aiService.ts. They
+# stay in the IRIS app repository.
+/iris/supabase/

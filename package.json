@@ -7,11 +7,14 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "dev:iris": "npm run dev --prefix iris",
+    "build:iris": "npm ci --prefix iris --no-audit --no-fund && npm run build --prefix iris",
+    "build": "npm run build:iris && next build",
     "start": "next start",
     "lint": "eslint"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0",
     "@hookform/resolvers": "^5.9.1",
     "@supabase/ssr": "^0.12.6",
     "@supabase/supabase-js": "^2.116.0",
