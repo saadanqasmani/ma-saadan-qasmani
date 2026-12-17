@@ -458,6 +458,12 @@ const DIMENSION_NAMES: Record<string, string> = {
   LC: 'Leadership Commitment',
 };
 
+/** True when a question names a university in the network ("Harvard", "Koç"). */
+export async function mentionsUniversity(question: string): Promise<boolean> {
+  await ensureSeeded();
+  return namedUniversities(question, (await db.universities.toArray()) as Row[]).length > 0;
+}
+
 /** Universities named in a question, matched by full name or short name ("Koç", "Harvard"). */
 function namedUniversities(question: string, unis: Row[]): Row[] {
   const q = question.toLocaleLowerCase('en-US');
@@ -609,8 +615,9 @@ async function aiChatLocal(body: Row): Promise<unknown> {
   const parts: string[] = [];
 
   // Greetings and chit-chat: a short reply in character, no data dump.
-  const { isSmallTalk, smallTalkReply } = await import('@/lib/otto');
+  const { isSmallTalk, smallTalkReply, needsData, offlineGeneralReply } = await import('@/lib/otto');
   if (isSmallTalk(query)) return { response: smallTalkReply(query, body.language) };
+  if (!needsData(query) && !(await mentionsUniversity(query))) return { response: offlineGeneralReply(body.language) };
 
   await ensureSeeded();
   const d = universityId ? await loadUniversityData(universityId) : null;

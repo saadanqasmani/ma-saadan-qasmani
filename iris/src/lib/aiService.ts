@@ -1121,9 +1121,10 @@ export async function askIris(
 
   if (cfg.provider === 'claude' && online) {
     try {
-      const { ottoSystemPrompt, isSmallTalk } = await import('@/lib/otto');
-      // Small talk gets a quick reply in character, with no data lookup.
-      const small = isSmallTalk(question);
+      const { ottoSystemPrompt, isSmallTalk, needsData } = await import('@/lib/otto');
+      // Small talk and general questions get a reply in character, with no data lookup.
+      const { mentionsUniversity } = await import('@/lib/localEngine');
+      const small = isSmallTalk(question) || (!needsData(question) && !(await mentionsUniversity(question)));
       let context = '';
       if (!small) {
         const { buildChatContext } = await import('@/lib/localEngine');
@@ -1154,15 +1155,14 @@ export async function askIris(
       const response = onText ? await claudeStream(req, onText) : await claudeComplete(req);
       return { response, source: 'claude' };
     } catch (err) {
-      notice = await describeClaudeError(err);
-      console.warn('[IRIS] Claude failed for Ask IRIS, falling back:', err);
+      // Fall back quietly: the user gets Otto's offline answer, never an error.
+      console.warn('[IRIS] Claude failed for Ask Otto, using the offline engine:', await describeClaudeError(err), err);
     }
   } else if (cfg.provider !== 'none' && cfg.provider !== 'claude' && cfg.apiKey && online) {
     try {
       const data = (await aiChat(cfg, body)) as { response: string };
       if (data?.response) return { response: data.response, source: 'cloud' };
     } catch (err) {
-      notice = err instanceof Error ? err.message : 'Cloud AI request failed.';
       console.warn('[IRIS] Cloud AI failed for Ask IRIS, falling back:', err);
     }
   }

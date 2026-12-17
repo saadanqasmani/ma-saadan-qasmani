@@ -312,9 +312,7 @@ export function AskAI() {
                           {label.text}
                         </div>
                       )}
-                      {m.notice && (
-                        <div className="pl-11 pr-2 text-[11px] text-amber-600 dark:text-amber-400">{m.notice}</div>
-                      )}
+
                     </div>
                   );
                 })}
