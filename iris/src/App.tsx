@@ -25,6 +25,8 @@ import Diagnostics from "./pages/Diagnostics";
 import DataLibrary from "./pages/DataLibrary";
 import AddUniversity from "./pages/AddUniversity";
 import Settings from "./pages/Settings";
+import EarlyWarning from "./pages/EarlyWarning";
+import Matchmaker from "./pages/Matchmaker";
 import NotFound from "./pages/NotFound";
 import { GuidedTour } from "@/components/tour/GuidedTour";
 
@@ -44,6 +46,8 @@ const App = () => (
                 <Route path="/auth" element={<Auth />} />
                 <Route path="/register-university" element={<RegisterUniversity />} />
                 <Route path="/" element={<ProtectedRoute><MainLayout><Index /></MainLayout></ProtectedRoute>} />
+                <Route path="/early-warning" element={<ProtectedRoute><MainLayout><EarlyWarning /></MainLayout></ProtectedRoute>} />
+                <Route path="/matchmaker" element={<ProtectedRoute><MainLayout><Matchmaker /></MainLayout></ProtectedRoute>} />
                 <Route path="/profile" element={<ProtectedRoute><MainLayout><Profile /></MainLayout></ProtectedRoute>} />
                 <Route path="/partners" element={<ProtectedRoute><MainLayout><Partners /></MainLayout></ProtectedRoute>} />
                 <Route path="/mobility" element={<ProtectedRoute><MainLayout><Mobility /></MainLayout></ProtectedRoute>} />

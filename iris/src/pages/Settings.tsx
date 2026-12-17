@@ -1,3 +1,4 @@
+import { PageHero, HeroStat } from '@/components/visual';
 import { useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -220,13 +221,9 @@ export default function Settings() {
 
   return (
     <div className="space-y-6 max-w-3xl">
-      <div>
-        <h1 className="page-title flex items-center gap-2">
-          <SettingsIcon className="h-7 w-7 text-primary" />
-          Settings
-        </h1>
-        <p className="text-muted-foreground">Choose how IRIS thinks, and manage the sample data.</p>
-      </div>
+      <PageHero icon={SettingsIcon} title="Settings" subtitle="Choose how IRIS thinks, and manage the sample data." tone="slate">
+        <HeroStat icon={Sparkles} value={isClaude ? 'Claude' : info ? info.label : 'On-device'} label="AI engine" tone="violet" />
+      </PageHero>
 
       <LocalAICard />
 

@@ -13,6 +13,8 @@ import {
   Globe2,
   Briefcase,
   LineChart,
+  Radar,
+  Target,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -41,6 +43,8 @@ export const NAV_GROUPS: NavGroup[] = [
     icon: Gauge,
     items: [
       { to: '/', labelKey: 'nav.dashboard', icon: LayoutDashboard },
+      { to: '/early-warning', labelKey: 'nav.earlyWarning', icon: Radar },
+      { to: '/matchmaker', labelKey: 'nav.matchmaker', icon: Target },
       { to: '/diagnostics', labelKey: 'nav.diagnostics', icon: Gauge },
       { to: '/profile', labelKey: 'profile.title', icon: Building2 },
       { to: '/partner-analytics', labelKey: 'nav.partnerAnalytics', icon: BarChart3 },
