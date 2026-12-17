@@ -26,6 +26,7 @@ import DataLibrary from "./pages/DataLibrary";
 import AddUniversity from "./pages/AddUniversity";
 import Settings from "./pages/Settings";
 import NotFound from "./pages/NotFound";
+import { GuidedTour } from "@/components/tour/GuidedTour";
 
 const queryClient = new QueryClient();
 
@@ -58,6 +59,7 @@ const App = () => (
                 <Route path="/settings" element={<ProtectedRoute><MainLayout><Settings /></MainLayout></ProtectedRoute>} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
+              <GuidedTour />
             </UniversityProvider>
           </AuthProvider>
         </BrowserRouter>

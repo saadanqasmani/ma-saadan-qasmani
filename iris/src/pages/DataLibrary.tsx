@@ -15,6 +15,7 @@ import {
   Loader2,
   HelpCircle,
   Building2,
+  Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useUniversity } from '@/contexts/UniversityContext';
@@ -118,10 +119,34 @@ export default function DataLibrary() {
           Data Library
         </h1>
         <p className="text-muted-foreground">
-          Your institutional knowledge repository. Upload documents and ask questions — answers are
-          retrieved directly from your files by a local search engine. Works fully offline, no AI involved.
+          Your institutional knowledge repository. Everything you upload here feeds the IRIS AI.
         </p>
       </div>
+
+      <Card className="border-primary/30 bg-primary/5">
+        <CardContent className="flex flex-col gap-3 pt-6 md:flex-row md:items-start">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10">
+            <Sparkles className="h-5 w-5 text-primary" />
+          </div>
+          <div className="space-y-2 text-sm">
+            <p className="font-semibold text-foreground">Your uploads power the AI's answers</p>
+            <p className="text-muted-foreground">
+              Every document in the Data Library is indexed and used by Ask IRIS. When you ask a
+              question, IRIS finds the most relevant passages in your files and answers from them,
+              naming the document it used. The more you upload, the better and more specific the answers.
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {['Research papers', 'Your university\'s statistics', 'National statistics', 'Partner agreements and MOUs', 'Strategy and policy documents', 'Mobility and recruitment reports'].map((x) => (
+                <Badge key={x} variant="secondary" className="font-normal">{x}</Badge>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Files are stored in this browser. When you ask IRIS a question, only the few passages that
+              match it are sent to the AI along with your question.
+            </p>
+          </div>
+        </CardContent>
+      </Card>
 
       <Tabs defaultValue="ask">
         <TabsList>
@@ -212,8 +237,8 @@ export default function DataLibrary() {
             <CardHeader>
               <CardTitle>Upload documents</CardTitle>
               <CardDescription>
-                PDF, Word (.docx), text, Markdown, CSV, JSON or HTML. Files are parsed and indexed locally —
-                nothing leaves your computer.
+                PDF, Word (.docx), text, Markdown, CSV, JSON or HTML. Files are indexed in this browser and
+                feed Ask IRIS: research papers, institutional and national statistics, agreements and reports.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">

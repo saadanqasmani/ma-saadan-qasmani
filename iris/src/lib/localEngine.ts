@@ -13,6 +13,7 @@
  */
 import { db, ensureSeeded } from '@/lib/localdb';
 import { searchLibrary } from '@/lib/libraryIndex';
+import { factsFor, factsForPrompt } from '@/data/universityFacts';
 import type { IMGIPIResult, IMGIPIInputs } from '@/lib/imgIpi';
 import { forecastInterventions } from '@/lib/imgIpiForecast';
 
@@ -479,6 +480,8 @@ export async function buildChatContext(
       sections.push(
         `UNIVERSITY PROFILE:\n${u.name} — ${u.type} university in ${u.country} (${u.region}), ${u.size} size, ${u.internationalization_maturity} internationalization maturity${u.founded_year ? `, founded ${u.founded_year}` : ''}.${strengths.length ? ` Research strengths: ${strengths.join(', ')}.` : ''}`
       );
+      const ownFacts = factsFor(universityId);
+      if (ownFacts) sections.push(`KEY FIGURES:\n${factsForPrompt(String(u.name), ownFacts)}`);
 
       const allUnis = (await db.universities.toArray()) as Row[];
       const nameOf = (id: string) => String(allUnis.find((x) => x.id === id)?.name ?? 'Unknown');
@@ -550,6 +553,24 @@ export async function buildChatContext(
   }
 
   try {
+    {
+      const q = question.toLocaleLowerCase('en-US');
+      const unis = (await db.universities.toArray()) as Row[];
+      const named = unis
+        .filter((x) => x.id !== universityId && factsFor(String(x.id)))
+        .filter((x) => {
+          const n = String(x.name).toLocaleLowerCase('en-US');
+          const core = n.replace(/^(the )?(university of |universit(y|à|é|e|at|as|i) )/, '').replace(/ university$/, '');
+          return q.includes(n) || (core.length > 3 && q.includes(core));
+        })
+        .slice(0, 6);
+      if (named.length) {
+        sections.push(
+          `KEY FIGURES FOR UNIVERSITIES IN THE QUESTION:\n` +
+            named.map((x) => factsForPrompt(String(x.name), factsFor(String(x.id))!)).join('\n')
+        );
+      }
+    }
     const hits = await searchLibrary(question, 4);
     if (hits.length > 0) {
       sections.push(

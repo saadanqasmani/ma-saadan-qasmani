@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { UniversityFactsCard } from '@/components/universities/UniversityFactsCard';
 import { useUniversity } from '@/contexts/UniversityContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { supabase } from '@/integrations/supabase/client';
@@ -228,8 +229,12 @@ const Index = () => {
         </Card>
       )}
 
+      <div data-tour="key-figures">
+        <UniversityFactsCard universityId={selectedUniversity?.id} compact />
+      </div>
+
       {/* Key Metrics */}
-      <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
+      <div data-tour="metrics" className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
@@ -307,7 +312,7 @@ const Index = () => {
 
       {/* Charts Row */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        <AgendaCard />
+        <div data-tour="agenda"><AgendaCard /></div>
         <ImgIpiCard />
         <Card className="lg:col-span-2">
           <CardHeader>
