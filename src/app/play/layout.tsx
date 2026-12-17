@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Bungee, Rubik } from "next/font/google";
+import localFont from "next/font/local";
 import "./play.css";
 
 /*
@@ -7,17 +7,22 @@ import "./play.css";
  * in: its own fonts, its own loud palette, its own ground.
  */
 
-const display = Bungee({
+const playDisplay = localFont({
+  src: [
+    { path: "../../fonts/bungee/bungee-400.woff2", weight: "400", style: "normal" },
+  ],
   variable: "--play-font-display",
-  subsets: ["latin"],
-  weight: "400",
   display: "swap",
 });
 
-const body = Rubik({
+const playBody = localFont({
+  src: [
+    { path: "../../fonts/rubik/rubik-400.woff2", weight: "400", style: "normal" },
+    { path: "../../fonts/rubik/rubik-500.woff2", weight: "500", style: "normal" },
+    { path: "../../fonts/rubik/rubik-700.woff2", weight: "700", style: "normal" },
+    { path: "../../fonts/rubik/rubik-900.woff2", weight: "900", style: "normal" },
+  ],
   variable: "--play-font-body",
-  subsets: ["latin"],
-  weight: ["400", "500", "700", "900"],
   display: "swap",
 });
 
@@ -41,7 +46,7 @@ export const viewport: Viewport = {
 
 export default function PlayLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${display.variable} ${body.variable}`}>
+    <html lang="en" className={`${playDisplay.variable} ${playBody.variable}`}>
       <body className="play">{children}</body>
     </html>
   );

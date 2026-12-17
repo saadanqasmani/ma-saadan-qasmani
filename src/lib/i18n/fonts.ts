@@ -1,13 +1,4 @@
-import {
-  Amiri,
-  Instrument_Sans,
-  Instrument_Serif,
-  Inter,
-  Literata,
-  Newsreader,
-  Noto_Nastaliq_Urdu,
-  Noto_Sans_Arabic,
-} from "next/font/google";
+import localFont from "next/font/local";
 import type { Locale } from "@/lib/i18n/config";
 
 /**
@@ -26,68 +17,101 @@ import type { Locale } from "@/lib/i18n/config";
  *
  * Only the Latin faces preload. The rest are fetched by the pages that name
  * them, so an English visitor never pays for an Arabic font.
+ *
+ * The files are self-hosted in src/fonts (from Google Fonts, under the SIL
+ * Open Font License, which each file carries), so a build never depends on
+ * reaching Google. Latin faces are cut to Google's latin and latin-ext
+ * ranges, with Cyrillic added for Literata and Inter.
  */
 
-const instrumentSerif = Instrument_Serif({
+const instrumentSerif = localFont({
+  src: [
+    { path: "../../fonts/instrument-serif/instrument-serif-400-italic.woff2", weight: "400", style: "italic" },
+    { path: "../../fonts/instrument-serif/instrument-serif-400.woff2", weight: "400", style: "normal" },
+  ],
   variable: "--font-latin-display",
-  // latin-ext carries ı, ğ, ş and the dotted capital İ. Without it Turkish
-  // falls back mid-word and the page changes typeface inside a name.
-  subsets: ["latin", "latin-ext"],
-  weight: "400",
-  style: ["normal", "italic"],
 });
 
-const newsreader = Newsreader({
+const newsreader = localFont({
+  src: [
+    { path: "../../fonts/newsreader/newsreader-300-italic.woff2", weight: "300", style: "italic" },
+    { path: "../../fonts/newsreader/newsreader-400-italic.woff2", weight: "400", style: "italic" },
+    { path: "../../fonts/newsreader/newsreader-500-italic.woff2", weight: "500", style: "italic" },
+    { path: "../../fonts/newsreader/newsreader-600-italic.woff2", weight: "600", style: "italic" },
+    { path: "../../fonts/newsreader/newsreader-300.woff2", weight: "300", style: "normal" },
+    { path: "../../fonts/newsreader/newsreader-400.woff2", weight: "400", style: "normal" },
+    { path: "../../fonts/newsreader/newsreader-500.woff2", weight: "500", style: "normal" },
+    { path: "../../fonts/newsreader/newsreader-600.woff2", weight: "600", style: "normal" },
+  ],
   variable: "--font-latin-serif",
-  subsets: ["latin", "latin-ext"],
-  style: ["normal", "italic"],
-  weight: ["300", "400", "500", "600"],
 });
 
-const instrumentSans = Instrument_Sans({
+const instrumentSans = localFont({
+  src: [
+    { path: "../../fonts/instrument-sans/instrument-sans-400.woff2", weight: "400", style: "normal" },
+    { path: "../../fonts/instrument-sans/instrument-sans-500.woff2", weight: "500", style: "normal" },
+    { path: "../../fonts/instrument-sans/instrument-sans-600.woff2", weight: "600", style: "normal" },
+  ],
   variable: "--font-latin-sans",
-  subsets: ["latin", "latin-ext"],
-  weight: ["400", "500", "600"],
 });
 
-const amiri = Amiri({
+const amiri = localFont({
+  src: [
+    { path: "../../fonts/amiri/amiri-400-italic.woff2", weight: "400", style: "italic" },
+    { path: "../../fonts/amiri/amiri-700-italic.woff2", weight: "700", style: "italic" },
+    { path: "../../fonts/amiri/amiri-400.woff2", weight: "400", style: "normal" },
+    { path: "../../fonts/amiri/amiri-700.woff2", weight: "700", style: "normal" },
+  ],
   variable: "--font-arabic-serif",
-  subsets: ["arabic"],
-  weight: ["400", "700"],
-  style: ["normal", "italic"],
   display: "swap",
   preload: false,
 });
 
-const notoSansArabic = Noto_Sans_Arabic({
+const notoSansArabic = localFont({
+  src: [
+    { path: "../../fonts/noto-sans-arabic/noto-sans-arabic-400.woff2", weight: "400", style: "normal" },
+    { path: "../../fonts/noto-sans-arabic/noto-sans-arabic-500.woff2", weight: "500", style: "normal" },
+    { path: "../../fonts/noto-sans-arabic/noto-sans-arabic-600.woff2", weight: "600", style: "normal" },
+  ],
   variable: "--font-arabic-sans",
-  subsets: ["arabic"],
-  weight: ["400", "500", "600"],
   display: "swap",
   preload: false,
 });
 
-const notoNastaliqUrdu = Noto_Nastaliq_Urdu({
+const notoNastaliqUrdu = localFont({
+  src: [
+    { path: "../../fonts/noto-nastaliq-urdu/noto-nastaliq-urdu-400.woff2", weight: "400", style: "normal" },
+    { path: "../../fonts/noto-nastaliq-urdu/noto-nastaliq-urdu-500.woff2", weight: "500", style: "normal" },
+    { path: "../../fonts/noto-nastaliq-urdu/noto-nastaliq-urdu-600.woff2", weight: "600", style: "normal" },
+  ],
   variable: "--font-urdu",
-  subsets: ["arabic"],
-  weight: ["400", "500", "600"],
   display: "swap",
   preload: false,
 });
 
-const literata = Literata({
+const literata = localFont({
+  src: [
+    { path: "../../fonts/literata/literata-300-italic.woff2", weight: "300", style: "italic" },
+    { path: "../../fonts/literata/literata-400-italic.woff2", weight: "400", style: "italic" },
+    { path: "../../fonts/literata/literata-500-italic.woff2", weight: "500", style: "italic" },
+    { path: "../../fonts/literata/literata-600-italic.woff2", weight: "600", style: "italic" },
+    { path: "../../fonts/literata/literata-300.woff2", weight: "300", style: "normal" },
+    { path: "../../fonts/literata/literata-400.woff2", weight: "400", style: "normal" },
+    { path: "../../fonts/literata/literata-500.woff2", weight: "500", style: "normal" },
+    { path: "../../fonts/literata/literata-600.woff2", weight: "600", style: "normal" },
+  ],
   variable: "--font-cyrillic-serif",
-  subsets: ["cyrillic", "latin"],
-  style: ["normal", "italic"],
-  weight: ["300", "400", "500", "600"],
   display: "swap",
   preload: false,
 });
 
-const inter = Inter({
+const inter = localFont({
+  src: [
+    { path: "../../fonts/inter/inter-400.woff2", weight: "400", style: "normal" },
+    { path: "../../fonts/inter/inter-500.woff2", weight: "500", style: "normal" },
+    { path: "../../fonts/inter/inter-600.woff2", weight: "600", style: "normal" },
+  ],
   variable: "--font-cyrillic-sans",
-  subsets: ["cyrillic", "latin"],
-  weight: ["400", "500", "600"],
   display: "swap",
   preload: false,
 });

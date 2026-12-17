@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Cormorant_Garamond, Pinyon_Script, Work_Sans } from "next/font/google";
+import localFont from "next/font/local";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { invoiceFromOrder } from "@/lib/book/invoice";
 import { invoicePayee } from "@/lib/email/order";
@@ -17,23 +17,32 @@ export const dynamic = "force-dynamic";
  * nobody reading the novel should be made to download a wedding script.
  * They are declared as variables so the sheet can name them in plain CSS.
  */
-const invSerif = Cormorant_Garamond({
+const invSerif = localFont({
+  src: [
+    { path: "../../../../../fonts/cormorant-garamond/cormorant-garamond-500-italic.woff2", weight: "500", style: "italic" },
+    { path: "../../../../../fonts/cormorant-garamond/cormorant-garamond-600-italic.woff2", weight: "600", style: "italic" },
+    { path: "../../../../../fonts/cormorant-garamond/cormorant-garamond-700-italic.woff2", weight: "700", style: "italic" },
+    { path: "../../../../../fonts/cormorant-garamond/cormorant-garamond-500.woff2", weight: "500", style: "normal" },
+    { path: "../../../../../fonts/cormorant-garamond/cormorant-garamond-600.woff2", weight: "600", style: "normal" },
+    { path: "../../../../../fonts/cormorant-garamond/cormorant-garamond-700.woff2", weight: "700", style: "normal" },
+  ],
   variable: "--font-inv-serif",
-  subsets: ["latin", "latin-ext"],
-  weight: ["500", "600", "700"],
-  style: ["normal", "italic"],
 });
 
-const invSans = Work_Sans({
+const invSans = localFont({
+  src: [
+    { path: "../../../../../fonts/work-sans/work-sans-400.woff2", weight: "400", style: "normal" },
+    { path: "../../../../../fonts/work-sans/work-sans-500.woff2", weight: "500", style: "normal" },
+    { path: "../../../../../fonts/work-sans/work-sans-600.woff2", weight: "600", style: "normal" },
+  ],
   variable: "--font-inv-sans",
-  subsets: ["latin", "latin-ext"],
-  weight: ["400", "500", "600"],
 });
 
-const invScript = Pinyon_Script({
+const invScript = localFont({
+  src: [
+    { path: "../../../../../fonts/pinyon-script/pinyon-script-400.woff2", weight: "400", style: "normal" },
+  ],
   variable: "--font-inv-script",
-  subsets: ["latin"],
-  weight: "400",
 });
 
 export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
