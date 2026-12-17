@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
+import { openExplainer } from '@/components/explainer/explainerScript';
 import { useNavigate } from 'react-router-dom';
-import { Eye, Loader2, Sparkles, Lock, Radar, Target } from 'lucide-react';
+import { Eye, Loader2, Sparkles, Lock, PlayCircle, Radar, Target } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -164,6 +165,9 @@ export default function Auth() {
             </ul>
             <Button size="lg" className="w-full" onClick={handleDemo} disabled={demoLoading || isLoading}>
               {demoLoading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />{t('auth.demoLoading')}</> : t('auth.demoButton')}
+            </Button>
+            <Button size="lg" variant="outline" className="w-full" onClick={openExplainer}>
+              <PlayCircle className="mr-2 h-4 w-4" /> {t('auth.explainer')}
             </Button>
           </CardContent>
         </Card>

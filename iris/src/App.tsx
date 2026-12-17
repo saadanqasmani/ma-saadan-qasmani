@@ -29,6 +29,7 @@ import EarlyWarning from "./pages/EarlyWarning";
 import Matchmaker from "./pages/Matchmaker";
 import NotFound from "./pages/NotFound";
 import { GuidedTour } from "@/components/tour/GuidedTour";
+import { ExplainerHost } from "@/components/explainer/ExplainerHost";
 
 const queryClient = new QueryClient();
 
@@ -64,6 +65,7 @@ const App = () => (
                 <Route path="*" element={<NotFound />} />
               </Routes>
               <GuidedTour />
+              <ExplainerHost />
             </UniversityProvider>
           </AuthProvider>
         </BrowserRouter>

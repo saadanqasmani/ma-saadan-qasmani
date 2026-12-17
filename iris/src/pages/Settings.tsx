@@ -14,6 +14,7 @@ import { getAIConfig, saveAIConfig, testAIConnection, AIConfig, AIProvider } fro
 import { CLAUDE_MODELS, DEFAULT_CLAUDE_MODEL } from '@/lib/claudeClient';
 import { resetDemoData } from '@/data/demoSeed';
 import { RefreshCw } from 'lucide-react';
+import { ConnectEmailCard } from '@/components/email/ConnectEmail';
 
 const PROVIDER_INFO: Record<Exclude<AIProvider, 'none'>, { label: string; defaultModel: string; keyHint: string; keyUrl: string }> = {
   claude: {
@@ -87,7 +88,7 @@ function LocalAICard() {
         </CardTitle>
         <CardDescription>
           A real language model running on this computer. One-time download while online — after
-          that, Ask IRIS works with genuine AI completely offline, and your data never leaves this
+          that, Otto works with genuine AI completely offline, and your data never leaves this
           machine.{status?.totalRamGB ? ` Detected RAM: ${status.totalRamGB} GB.` : ''}
         </CardDescription>
       </CardHeader>
@@ -97,13 +98,13 @@ function LocalAICard() {
             <Badge className="bg-green-100 text-green-800 border-green-300" variant="outline">
               Ready
             </Badge>
-            Model installed: <span className="font-medium">{active}</span> — Ask IRIS now answers
+            Model installed: <span className="font-medium">{active}</span> — Otto now answers
             with the local AI.
           </div>
         ) : (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Badge variant="outline">No model installed</Badge>
-            Ask IRIS currently uses the built-in retrieval engine.
+            Otto currently uses the built-in retrieval engine.
           </div>
         )}
 
@@ -226,6 +227,8 @@ export default function Settings() {
       </PageHero>
 
       <LocalAICard />
+
+      <ConnectEmailCard />
 
       <Card>
         <CardHeader>

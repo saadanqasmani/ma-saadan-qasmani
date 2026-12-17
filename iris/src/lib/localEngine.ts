@@ -458,6 +458,21 @@ const DIMENSION_NAMES: Record<string, string> = {
   LC: 'Leadership Commitment',
 };
 
+/** Universities named in a question, matched by full name or short name ("Koç", "Harvard"). */
+function namedUniversities(question: string, unis: Row[]): Row[] {
+  const q = question.toLocaleLowerCase('en-US');
+  const words = new Set(q.split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+  return unis.filter((x) => {
+    const n = String(x.name).toLocaleLowerCase('en-US');
+    if (q.includes(n)) return true;
+    const core = n
+      .replace(/^(the )?(university of |universit(y|à|é|e|at|as|i) )/, '')
+      .replace(/ (university|üniversitesi)$/, '');
+    if (core.length < 3) return false;
+    return core.includes(' ') ? q.includes(core) : words.has(core);
+  });
+}
+
 /**
  * Build a compact plain-text context block about a university for grounding
  * a language model: profile, partnership/mobility/project counts with key
@@ -556,13 +571,8 @@ export async function buildChatContext(
     {
       const q = question.toLocaleLowerCase('en-US');
       const unis = (await db.universities.toArray()) as Row[];
-      const named = unis
+      const named = namedUniversities(q, unis)
         .filter((x) => x.id !== universityId && factsFor(String(x.id)))
-        .filter((x) => {
-          const n = String(x.name).toLocaleLowerCase('en-US');
-          const core = n.replace(/^(the )?(university of |universit(y|à|é|e|at|as|i) )/, '').replace(/ university$/, '');
-          return q.includes(n) || (core.length > 3 && q.includes(core));
-        })
         .slice(0, 6);
       if (named.length) {
         sections.push(
@@ -597,6 +607,10 @@ async function aiChatLocal(body: Row): Promise<unknown> {
   const universityId = body.university_id ? String(body.university_id) : null;
   const q = query.toLowerCase();
   const parts: string[] = [];
+
+  // Greetings and chit-chat: a short reply in character, no data dump.
+  const { isSmallTalk, smallTalkReply } = await import('@/lib/otto');
+  if (isSmallTalk(query)) return { response: smallTalkReply(query, body.language) };
 
   await ensureSeeded();
   const d = universityId ? await loadUniversityData(universityId) : null;
@@ -681,10 +695,19 @@ async function aiChatLocal(body: Row): Promise<unknown> {
     );
   }
 
+  // Two or more universities named: compare them on the key figures.
+  const compared = namedUniversities(query, allUnis).filter((u) => factsFor(String(u.id))).slice(0, 4);
+  if (compared.length >= 2) {
+    const rows = compared.map((u) => {
+      const f = factsFor(String(u.id))!;
+      const v = (x?: { value: unknown; sample?: boolean }) => (x ? `${x.value}${x.sample ? ' (sample)' : ''}` : 'n/a');
+      return `- ${u.name} (${u.country}): ${v(f.students)} students, ${v(f.internationalPct)}% international, ${v(f.studentsPerStaff)} students per staff, ranked ${v(f.worldRank)}`;
+    });
+    parts.push(`Side by side:\n${rows.join('\n')}\n\nRankings and staff ratios are from Times Higher Education where shown. Want me to dig into a partnership angle between them?`);
+  }
+
   // Mentioned university lookup (other than the selected one)
-  const mentioned = allUnis.find(
-    (u) => u.id !== universityId && q.includes(String(u.name).toLowerCase().slice(0, 12))
-  );
+  const mentioned = compared.length >= 2 ? undefined : namedUniversities(query, allUnis).find((u) => u.id !== universityId);
   if (mentioned) {
     const strengths = Array.isArray(mentioned.research_strengths)
       ? (mentioned.research_strengths as string[])
@@ -703,10 +726,12 @@ async function aiChatLocal(body: Row): Promise<unknown> {
 
   // --- Data Library retrieval ------------------------------------------------
   try {
-    const hits = await searchLibrary(query, 3);
+    // Only search documents for a real question, and only when nothing above answered it.
+    const meaningful = q.split(/\s+/).filter((w) => w.length > 3).length;
+    const hits = parts.length === 0 && meaningful >= 2 ? await searchLibrary(query, 3) : [];
     if (hits.length > 0) {
       parts.push(
-        `From your Data Library:\n` +
+        `Here is what I have on that:\n` +
           hits
             .map((h) => `  • ${h.documentTitle}: “${h.text.slice(0, 280)}${h.text.length > 280 ? '…' : ''}”`)
             .join('\n')
@@ -726,7 +751,7 @@ async function aiChatLocal(body: Row): Promise<unknown> {
         (r
           ? `, and a measured internationalization gap of IMG ${r.img.toFixed(3)} (${r.imgBand}).`
           : ', with no IMG/IPI assessment on file yet.') +
-        `\n\nI could not match your question to a specific dataset — try asking about MOUs, partners, mobility, assessments, recommendations, projects, or your inbox, or upload relevant documents to the Data Library so I can search them.`
+        `\n\nHonestly, I am not sure what you are after there. Is it about MOUs, partners, mobility, your IMG/IPI, or something else?`
     );
   } else if (parts.length === 0) {
     parts.push(
@@ -734,7 +759,6 @@ async function aiChatLocal(body: Row): Promise<unknown> {
     );
   }
 
-  parts.push(`— ${ENGINE_NOTE} Connect a cloud AI in Settings for richer free-form answers.`);
   return { response: parts.join('\n\n') };
 }
 

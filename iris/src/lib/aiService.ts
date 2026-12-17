@@ -1090,7 +1090,7 @@ Format your response as a JSON object with this structure (return ONLY valid JSO
 
 
 // ---------------------------------------------------------------------------
-// Ask IRIS — conversational assistant
+// Ask Otto: conversational assistant (personality in lib/otto.ts)
 // ---------------------------------------------------------------------------
 
 export type AskIrisSource = 'claude' | 'cloud' | 'local-llm' | 'engine';
@@ -1102,17 +1102,7 @@ export interface AskIrisResult {
   notice?: string;
 }
 
-const IRIS_SYSTEM_PROMPT = `You are IRIS, the intelligence layer of the International Relations Intelligent System — software that international offices at universities use to manage partnerships, MOUs, student mobility and recruitment.
 
-How you work:
-- Ground every answer in the CONTEXT block attached to the user's latest message: the institution's live data, its IMG/IPI assessment and forecasts, and passages retrieved from its Data Library (institutional documents and a curated literature collection on internationalization).
-- Frame advice through the IMG/IPI framework when it is relevant: IMG measures the internationalization gap across Information Asymmetry (IA), Workflow Fragmentation (WF) and Digital Infrastructure Deficit (DID); IPI measures capacity to respond through Leadership Commitment (LC) and faculty Readiness (RF). Refer to the institution's quadrant and its forecast deltas when recommending priorities.
-- When a recommendation draws on a publication in the context, name it briefly, e.g. (Knight, 2004) or (Erasmus+ Programme Guide). Only cite works that appear in the context.
-- Papers in the IRIS research collection are held as citation and abstract only. Cite them by author and year, base claims only on the abstract and key findings shown, and do not claim to have read the full paper. A working paper is unpublished: present its ideas as work in progress, not as established findings.
-- KEY FIGURES lines give each figure with its source. A figure marked SAMPLE is demo data, not a real figure: never present it as fact, and say it is sample data if you mention it.
-- Never invent numbers, institutions or citations. If the context lacks what the question needs, say what is missing and which IRIS module would provide it.
-- Be concise and practical. Write plain text: short paragraphs and lists that start with "- ". Do not use markdown headings, bold or tables.
-- Reply in the same language the user writes in.`;
 
 /**
  * Answer a chat question. Order: Claude (streamed, with conversation memory)
@@ -1131,8 +1121,14 @@ export async function askIris(
 
   if (cfg.provider === 'claude' && online) {
     try {
-      const { buildChatContext } = await import('@/lib/localEngine');
-      const context = await buildChatContext(universityId, question);
+      const { ottoSystemPrompt, isSmallTalk } = await import('@/lib/otto');
+      // Small talk gets a quick reply in character, with no data lookup.
+      const small = isSmallTalk(question);
+      let context = '';
+      if (!small) {
+        const { buildChatContext } = await import('@/lib/localEngine');
+        context = await buildChatContext(universityId, question);
+      }
       const history: ClaudeTurn[] = (body.history ?? [])
         .filter((t) => t.content?.trim())
         .slice(-10)
@@ -1143,14 +1139,17 @@ export async function askIris(
         ...history,
         {
           role: 'user',
-          content: `CONTEXT (live IRIS data — current institution: ${String(body.university_name ?? 'not selected')}):\n${context}\n\nQUESTION: ${question}`,
+          content: small
+            ? question
+            : `BACKGROUND (your private notes, use silently; current institution: ${String(body.university_name ?? 'not selected')}):\n${context}\n\n---\n${question}`,
         },
       ];
       const req = {
         model: resolveModel(cfg),
-        system: IRIS_SYSTEM_PROMPT,
+        system: ottoSystemPrompt(),
         messages,
-        maxTokens: 16000,
+        maxTokens: small ? 1024 : 6000,
+        effort: small ? ('low' as const) : ('medium' as const),
       };
       const response = onText ? await claudeStream(req, onText) : await claudeComplete(req);
       return { response, source: 'claude' };

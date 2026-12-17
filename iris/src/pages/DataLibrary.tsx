@@ -133,7 +133,7 @@ export default function DataLibrary() {
 
   return (
     <div className="space-y-6">
-      <PageHero icon={Library} title="Data Library" subtitle="Your institution's knowledge. Everything here feeds the IRIS AI." tone="blue">
+      <PageHero icon={Library} title="Data Library" subtitle="Your institution's knowledge. Everything here feeds Otto, the AI assistant." tone="blue">
         <HeroStat icon={FileText} value={documents.length} label="documents" tone="blue" />
         <HeroStat icon={GraduationCap} value={RESEARCH_PAPERS.length} label="research papers" tone="violet" />
       </PageHero>
@@ -145,7 +145,7 @@ export default function DataLibrary() {
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10"><Sparkles className="h-5 w-5 text-primary" /></span>
               <p className="font-semibold text-foreground">Your uploads power the AI's answers</p>
             </div>
-            <p className="text-muted-foreground">Ask IRIS answers from the most relevant passages in your files and names the document it used.</p>
+            <p className="text-muted-foreground">Otto, the AI assistant, reads the most relevant passages in your files and uses them as background for its answers.</p>
             <MoreDetails label="What to upload">
               <div className="flex flex-wrap gap-1.5">
                 {['Research papers', 'Your university\'s statistics', 'National statistics', 'Partner agreements and MOUs', 'Strategy and policy documents', 'Mobility and recruitment reports'].map((x) => (
@@ -280,7 +280,7 @@ export default function DataLibrary() {
               <CardTitle>Upload documents</CardTitle>
               <CardDescription>
                 PDF, Word (.docx), text, Markdown, CSV, JSON or HTML. Files are indexed in this browser and
-                feed Ask IRIS: research papers, institutional and national statistics, agreements and reports.
+                feed Otto, the AI assistant: research papers, institutional and national statistics, agreements and reports.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
