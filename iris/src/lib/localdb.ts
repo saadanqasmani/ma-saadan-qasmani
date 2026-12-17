@@ -125,6 +125,9 @@ export function ensureSeeded(): Promise<void> {
       // (dynamic import avoids a circular module dependency).
       const { ensureDemoData } = await import('@/data/demoSeed');
       await ensureDemoData();
+      // Research collection for the Data Library (feeds Ask IRIS).
+      const { ensureResearchLibrary } = await import('@/data/researchSeed');
+      await ensureResearchLibrary();
     })();
     // Surface seeding failures instead of silently caching a rejection.
     seedPromise = seedPromise.catch((e) => {

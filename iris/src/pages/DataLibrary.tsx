@@ -16,7 +16,11 @@ import {
   HelpCircle,
   Building2,
   Sparkles,
+  ExternalLink,
+  GraduationCap,
 } from 'lucide-react';
+import { ensureSeeded } from '@/lib/localdb';
+import { RESEARCH_PAPERS } from '@/data/researchLibrary';
 import { toast } from 'sonner';
 import { useUniversity } from '@/contexts/UniversityContext';
 import { ShelvesPanel } from '@/components/library/ShelvesPanel';
@@ -70,7 +74,12 @@ export default function DataLibrary() {
   const [searching, setSearching] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  const refresh = async () => setDocuments(await listDocuments());
+  const refresh = async () => {
+    // The research collection is seeded on first run; wait for it so the
+    // list is complete on a fresh browser.
+    await ensureSeeded().catch(() => undefined);
+    setDocuments(await listDocuments());
+  };
 
   useEffect(() => {
     refresh();
@@ -143,6 +152,32 @@ export default function DataLibrary() {
             <p className="text-xs text-muted-foreground">
               Files are stored in this browser. When you ask IRIS a question, only the few passages that
               match it are sent to the AI along with your question.
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="flex flex-col gap-3 pt-6 md:flex-row md:items-start">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10">
+            <GraduationCap className="h-5 w-5 text-primary" />
+          </div>
+          <div className="space-y-2 text-sm">
+            <p className="font-semibold text-foreground">Research collection</p>
+            <p className="text-muted-foreground">
+              Alongside its literature on internationalization, the library holds{' '}
+              {RESEARCH_PAPERS.length} research papers: our own research on international students, and
+              well-cited studies on education economics, the law and regulation of recruitment agents
+              and visas, and recruitment strategy. These papers are used to answer any concerns that come
+              up in running university operations, and IRIS names the paper it draws on.
+            </p>
+            <p className="text-muted-foreground">
+              Each university can add its own documents to the library: policies, agreements,
+              statistics and reports. They are used the same way, alongside these papers.
+            </p>
+            <p className="text-xs text-muted-foreground">
+              No copyrighted full text is reproduced. Each paper is held as its citation, abstract and a
+              link to the original. Working papers are marked as unpublished.
             </p>
           </div>
         </CardContent>
@@ -291,8 +326,19 @@ export default function DataLibrary() {
                     <p className="font-medium truncate">{doc.title}</p>
                     <p className="text-xs text-muted-foreground flex items-center gap-2 flex-wrap">
                       <Badge variant="outline">{doc.filetype}</Badge>
-                      {formatSize(doc.size)} · {doc.chunk_count} passages ·{' '}
-                      {new Date(doc.created_at).toLocaleDateString()}
+                      {doc.source === 'iris-research' && (
+                        <Badge variant="secondary" className="font-normal">
+                          {doc.access === 'full-text' ? 'Full text' : 'Citation and abstract'}
+                        </Badge>
+                      )}
+                      {doc.source === 'iris-research' ? (
+                        <>{doc.chunk_count} passages</>
+                      ) : (
+                        <>
+                          {formatSize(doc.size)} · {doc.chunk_count} passages ·{' '}
+                          {new Date(doc.created_at).toLocaleDateString()}
+                        </>
+                      )}
                       {doc.university_id && (
                         <span className="flex items-center gap-1">
                           <Building2 className="h-3 w-3" /> {universityName(doc.university_id)}
@@ -301,13 +347,29 @@ export default function DataLibrary() {
                     </p>
                   </div>
                   <div className="flex gap-1 shrink-0">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => downloadOriginal(doc).catch((e) => toast.error(e.message))}
-                    >
-                      <Download className="h-4 w-4" />
-                    </Button>
+                    {doc.source === 'iris-research' ? (
+                      doc.link ? (
+                        <Button variant="ghost" size="sm" asChild>
+                          <a
+                            href={doc.link}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`Open the paper: ${doc.link_label ?? doc.title}`}
+                            title={doc.link_label ?? 'Open the paper'}
+                          >
+                            <ExternalLink className="h-4 w-4" />
+                          </a>
+                        </Button>
+                      ) : null
+                    ) : (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => downloadOriginal(doc).catch((e) => toast.error(e.message))}
+                      >
+                        <Download className="h-4 w-4" />
+                      </Button>
+                    )}
                     <Button
                       variant="ghost"
                       size="sm"
