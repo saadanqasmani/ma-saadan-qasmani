@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { UniversityFactsCard } from '@/components/universities/UniversityFactsCard';
 import { useUniversity } from '@/contexts/UniversityContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { supabase } from '@/integrations/supabase/client';
@@ -227,6 +228,8 @@ const Index = () => {
           </CardContent>
         </Card>
       )}
+
+      <UniversityFactsCard universityId={selectedUniversity?.id} compact />
 
       {/* Key Metrics */}
       <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">

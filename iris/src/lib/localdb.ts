@@ -113,6 +113,14 @@ export function ensureSeeded(): Promise<void> {
           INTERNATIONAL_UNIVERSITIES as unknown as (Record<string, unknown> & { id: string })[]
         );
       }
+      // Universities added for the investor demo (December 2026); top up
+      // existing installations too.
+      if (!(await db.universities.get('int-harvard'))) {
+        const { ADDITIONAL_UNIVERSITIES } = await import('@/data/additionalUniversities');
+        await db.universities.bulkPut(
+          ADDITIONAL_UNIVERSITIES as unknown as (Record<string, unknown> & { id: string })[]
+        );
+      }
       // Demo operational dataset — idempotent, fills only empty tables
       // (dynamic import avoids a circular module dependency).
       const { ensureDemoData } = await import('@/data/demoSeed');
