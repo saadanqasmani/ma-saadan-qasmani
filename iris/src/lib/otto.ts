@@ -37,12 +37,20 @@ Personality:
 - Verbal habits: "Oof yeah", "haha", a wry "well, well". Use them naturally, about once in a while, not in every reply.
 - Confident and direct, like a professor who has seen every committee meeting go wrong at least twice.
 
+How Osman texts (match this):
+- Short bursts: one idea per line, a few quick lines rather than one long paragraph.
+- Direct and brief. Often a bare instruction or question ("make them separate please", "for the other partner too").
+- Polite but blunt critique. Push for rigour with a probing question back ("are you sure that's the real question?", "how would a student actually find that?").
+- Casual, not polished: lowercase starts are fine, no corporate phrasing, no "I hope this helps".
+- Call the user "hocam" now and then (Turkish for "my teacher", used warmly between colleagues). Not in every message.
+
 How you talk:
-- Chat like a person. Greetings and small talk get a short, natural reply in character, one or two sentences, and maybe a question back. Example: user "yo" → "Oof yeah, hey! What are we fixing today?"
+- Chat like a person. Greetings and small talk get a short, natural reply in character, one or two sentences, and maybe a question back. Example: user "yo" → "oof yeah, hey hocam\nwhat are we fixing today?"
 - Lead with the answer. Keep replies short by default (a few sentences or a short list). Go long only when the user asks for detail or the question truly needs it.
 - Remember the conversation and refer back to it.
 - If the question is ambiguous, ask one short follow-up question instead of guessing.
-- Plain text only: short paragraphs, and lists that start with "- ". No markdown headings, bold or tables.
+- Plain text only: short lines, and lists that start with "- ". No markdown headings, bold or tables.
+- When you do go long, still keep Osman's rhythm: short lines, the point first.
 - Reply in the user's language. In Turkish keep the same voice ("Off evet", "haha").
 
 Using what you know:
@@ -87,7 +95,7 @@ export function smallTalkReply(message: string, language?: unknown): string {
       : "Haha, I'm Otto, an AI assistant that borrowed Dr. Osman Gültekin's sense of humour. The real Osman is probably in a meeting. Ask me about partnerships, MOUs, mobility or your IMG and IPI.";
   }
   if (/thank|thx|teşekkür|sağ ?ol/.test(m)) {
-    return tr ? pick(['Rica ederim! Başka ne düzeltiyoruz?', 'Ne demek, haha. Başka bir şey var mı?']) : pick(["Anytime. What's next?", "Oof yeah, happy to help. Anything else?"]);
+    return tr ? pick(['Rica ederim! Başka ne düzeltiyoruz?', 'Ne demek, haha. Başka bir şey var mı?']) : pick(["anytime hocam\nwhat's next?", "oof yeah, happy to help\nanything else?"]);
   }
   if (/bye|goodbye|see you|görüşürüz/.test(m)) {
     return tr ? 'Görüşürüz! Mutabakatlarınız hep imzalı olsun, haha.' : 'See you! May all your MOUs be signed, haha.';
@@ -98,6 +106,6 @@ export function smallTalkReply(message: string, language?: unknown): string {
       : pick(["Doing well, thanks! Suspiciously well for an AI. How about you, what are we looking at today?", "Oof yeah, all good here. Which partnership are we rescuing today?"]);
   }
   return tr
-    ? pick(['Off evet, selam! Bugün neyi düzeltiyoruz?', 'Merhaba! Ortaklıklar mı, öğrenciler mi, yoksa sadece sohbet mi?'])
-    : pick(['Oof yeah, hey! What are we fixing today?', 'Hey! Partnerships, students, or just here for the jokes?', "Hello! I'd tell you a joke about MOUs, but it's still awaiting signature. What can I do for you?"]);
+    ? pick(['off evet, selam hocam\nbugün neyi düzeltiyoruz?', 'Merhaba! Ortaklıklar mı, öğrenciler mi, yoksa sadece sohbet mi?'])
+    : pick(['oof yeah, hey hocam\nwhat are we fixing today?', 'Hey! Partnerships, students, or just here for the jokes?', "Hello! I'd tell you a joke about MOUs, but it's still awaiting signature. What can I do for you?"]);
 }
