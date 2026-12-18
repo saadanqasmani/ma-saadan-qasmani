@@ -197,33 +197,30 @@ export default function Settings() {
     }));
   };
 
+  // Users choose only Online or Offline. Which model or service answers is
+  // decided by IRIS's server and never shown (Saadan's rule).
+  const online = config.provider !== 'none';
+
   const handleSave = () => {
     saveAIConfig(config);
-    toast.success(
-      config.provider === 'none'
-        ? 'AI switched off. Every feature keeps working with the IRIS built-in engine.'
-        : `Saved: ${PROVIDER_INFO[config.provider].label}. IRIS falls back to the built-in engine when offline.`
-    );
+    toast.success(online ? 'Saved: Otto answers online when there is a connection.' : 'Saved: Otto stays offline. Every feature keeps working.');
   };
 
   const handleTest = async () => {
     setTesting(true);
     try {
       const res = await testAIConnection(config);
-      if (res.ok) toast.success(res.message);
-      else toast.error(res.message);
+      if (res.ok) toast.success('Online: Otto is connected.');
+      else toast.error('Otto could not connect right now. He will answer offline until it works again.');
     } finally {
       setTesting(false);
     }
   };
 
-  const info = config.provider !== 'none' ? PROVIDER_INFO[config.provider] : null;
-  const isClaude = config.provider === 'claude';
-
   return (
     <div className="space-y-6 max-w-3xl">
-      <PageHero icon={SettingsIcon} title="Settings" subtitle="Choose how IRIS thinks, and manage the sample data." tone="slate">
-        <HeroStat icon={Sparkles} value={isClaude ? 'Claude' : info ? info.label : 'On-device'} label="AI engine" tone="violet" />
+      <PageHero icon={SettingsIcon} title="Settings" subtitle="Choose how Otto answers, and manage the sample data." tone="slate">
+        <HeroStat icon={Sparkles} value={online ? 'Online' : 'Offline'} label="Otto" tone="violet" />
       </PageHero>
 
       <LocalAICard />
@@ -233,99 +230,36 @@ export default function Settings() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Sparkles className="h-5 w-5" /> AI
+            <Sparkles className="h-5 w-5" /> Otto
           </CardTitle>
           <CardDescription>
-            Claude is connected for you. Nothing to install and no key to paste: requests go through
-            IRIS&apos;s own server, which keeps the key private. If AI is unreachable, every feature keeps
-            working with IRIS&apos;s built-in engine.
+            Online, Otto answers through IRIS&apos;s own server: nothing to install and no key to paste.
+            Offline, or whenever there is no connection, every feature keeps working with IRIS&apos;s
+            built-in engine.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-1">
-            <Label htmlFor="ai-provider">Provider</Label>
-            <Select value={config.provider} onValueChange={(v) => handleProviderChange(v as AIProvider)}>
+            <Label htmlFor="ai-provider">Mode</Label>
+            <Select value={online ? 'claude' : 'none'} onValueChange={(v) => handleProviderChange(v as AIProvider)}>
               <SelectTrigger id="ai-provider">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="claude">Claude (Anthropic), recommended</SelectItem>
+                <SelectItem value="claude">Online (recommended)</SelectItem>
                 <SelectItem value="none">
                   <span className="flex items-center gap-2">
-                    <WifiOff className="h-4 w-4" /> Built-in engine only (no AI)
+                    <WifiOff className="h-4 w-4" /> Offline only
                   </span>
                 </SelectItem>
-                <SelectItem value="gemini">Google Gemini, with your own key</SelectItem>
-                <SelectItem value="openai">ChatGPT (OpenAI), with your own key</SelectItem>
               </SelectContent>
             </Select>
           </div>
 
-          {isClaude && (
-            <div className="space-y-1">
-              <Label htmlFor="claude-model">Model</Label>
-              <Select value={config.model || DEFAULT_CLAUDE_MODEL} onValueChange={(v) => set('model', v)}>
-                <SelectTrigger id="claude-model">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {CLAUDE_MODELS.map((m) => (
-                    <SelectItem key={m.id} value={m.id}>
-                      {m.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-muted-foreground">
-                {CLAUDE_MODELS.find((m) => m.id === (config.model || DEFAULT_CLAUDE_MODEL))?.detail}
-              </p>
-            </div>
-          )}
-
-          {info && !isClaude && (
-            <>
-              <div className="space-y-1">
-                <Label htmlFor="ai-key">API key</Label>
-                <Input
-                  id="ai-key"
-                  type="password"
-                  autoComplete="off"
-                  value={config.apiKey}
-                  onChange={(e) => set('apiKey', e.target.value)}
-                  placeholder="Paste your API key"
-                />
-                <p className="text-xs text-muted-foreground">
-                  {info.keyHint}:{' '}
-                  <a href={info.keyUrl} target="_blank" rel="noreferrer" className="underline">
-                    {info.keyUrl}
-                  </a>
-                  . The key is stored only in this browser.
-                </p>
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="ai-model">Model</Label>
-                <Input
-                  id="ai-model"
-                  value={config.model}
-                  onChange={(e) => set('model', e.target.value)}
-                  placeholder={info.defaultModel}
-                />
-                <p className="text-xs text-muted-foreground">
-                  Leave as <Badge variant="outline">{info.defaultModel}</Badge> unless you know you want a
-                  different model.
-                </p>
-              </div>
-            </>
-          )}
-
           <div className="flex flex-wrap gap-2 justify-end">
-            {info && (
-              <Button variant="outline" onClick={handleTest} disabled={testing || (!isClaude && !config.apiKey)}>
-                {testing ? (
-                  <Loader2 className="h-4 w-4 animate-spin mr-1" />
-                ) : (
-                  <Plug className="h-4 w-4 mr-1" />
-                )}
+            {online && (
+              <Button variant="outline" onClick={handleTest} disabled={testing}>
+                {testing ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Plug className="h-4 w-4 mr-1" />}
                 Test connection
               </Button>
             )}

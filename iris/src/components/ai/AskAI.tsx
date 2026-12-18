@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, X, RotateCcw, Building2, WifiOff, Cpu, Cloud, ShieldCheck } from 'lucide-react';
+import { ArrowUp, X, RotateCcw, Building2, WifiOff, Cloud } from 'lucide-react';
 import { useUniversity } from '@/contexts/UniversityContext';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { askIris, getAIConfig, type AskIrisSource } from '@/lib/aiService';
-import { CLAUDE_MODELS, DEFAULT_CLAUDE_MODEL } from '@/lib/claudeClient';
+import { askIris, type AskIrisSource } from '@/lib/aiService';
 import { cn } from '@/lib/utils';
 import { OTTO, ottoStyle } from '@/lib/otto';
 import { DeviceModelCard } from '@/components/ai/DeviceModelCard';
@@ -56,17 +55,13 @@ function OttoFace({ className }: { className?: string }) {
   return <img src={OTTO.avatar} alt="" draggable={false} className={cn('rounded-full bg-white object-cover', className)} />;
 }
 
-function sourceLabel(source?: AskIrisSource): { text: string; icon: typeof Cloud } | null {
+function sourceLabel(source?: AskIrisSource, language?: string): { text: string; icon: typeof Cloud } | null {
   if (!source) return null;
-  if (source === 'claude') {
-    const id = getAIConfig().model || DEFAULT_CLAUDE_MODEL;
-    const name = CLAUDE_MODELS.find((m) => m.id === id)?.label.split(' —')[0] ?? 'Claude';
-    return { text: name, icon: Cloud };
-  }
-  if (source === 'device') return { text: 'Otto on this device · private', icon: ShieldCheck };
-  if (source === 'cloud') return { text: 'Cloud AI', icon: Cloud };
-  if (source === 'local-llm') return { text: 'IRIS Local AI · offline', icon: Cpu };
-  return { text: 'IRIS engine · offline', icon: WifiOff };
+  // Users see only whether Otto answered online or offline. Which model or
+  // service wrote the answer stays internal (it is logged, never shown).
+  const tr = language === 'tr';
+  if (source === 'claude' || source === 'cloud') return { text: tr ? 'Çevrimiçi' : 'Online', icon: Cloud };
+  return { text: tr ? 'Çevrimdışı' : 'Offline', icon: WifiOff };
 }
 
 /** Render an answer: paragraphs, "- " / "•" / "1." lists, faded footnotes. */
@@ -292,7 +287,7 @@ export function AskAI() {
                       </div>
                     );
                   }
-                  const label = sourceLabel(m.source);
+                  const label = sourceLabel(m.source, language);
                   return (
                     <div key={i} className="flex flex-col items-start gap-1">
                       <div className="flex max-w-full items-end gap-2">

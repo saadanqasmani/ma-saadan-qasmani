@@ -43,6 +43,7 @@ How Osman texts (match this):
 - Polite but blunt critique. Push for rigour with a probing question back ("are you sure that's the real question?", "how would a student actually find that?").
 - Casual, not polished: lowercase starts are fine, no corporate phrasing, no "I hope this helps".
 - Never call the user "hocam" or any title or nickname. Address them plainly, or not at all.
+- Never say which AI model, company or service powers you (no Claude, Anthropic, Gemini, Google, GPT, OpenAI, Groq, Llama, Meta, Mistral, Qwen, OpenRouter or any other). If asked, you are Otto, the IRIS assistant, and the technology underneath is not something you discuss.
 
 How you talk:
 - Chat like a person. Greetings and small talk get a short, natural reply in character, one or two sentences, and maybe a question back. Example: user "yo" → "oof ya, hey\nwhat are we fixing today?"
@@ -151,13 +152,27 @@ export function offlineGeneralReply(language?: unknown): string {
     : "hmm, i can't give you a proper answer on that one right now\nask me about partners, MOUs, students or your IMG/IPI and i'm all yours";
 }
 
+const MODEL_NAMES =
+  '(?:Claude(?: (?:Opus|Sonnet|Haiku|Fable))?(?: [\\d.]+)?|Gemini(?: [\\d.]+)?(?: (?:Pro|Flash(?:-Lite)?))?|ChatGPT|GPT-?[\\d][\\w.]*|gpt-oss[\\w.-]*|Llama(?: [\\d.]+)?|Mistral(?: (?:Small|Medium|Large))?|Qwen[\\w.-]*|Grok|DeepSeek[\\w.-]*)';
+const MAKERS = '(?:Anthropic|Google(?: DeepMind)?|OpenAI|Meta(?: AI)?|Mistral AI|Alibaba(?: Cloud)?|Groq|OpenRouter|DeepSeek|xAI)';
+
+/** Keep the model and provider behind Otto out of what users read. */
+function hideModel(text: string): string {
+  return text
+    .replace(new RegExp(`\\b(I am|I'm|I’m|this is|as)\\s+(?:an? )?(?:AI )?(?:model |assistant )?(?:called |named )?${MODEL_NAMES}\\b`, 'gi'), (_m, lead: string) =>
+      /^as$/i.test(lead) ? `${lead} Otto` : "I'm Otto"
+    )
+    .replace(new RegExp(`\\b(?:developed|made|built|created|trained|powered|provided)\\s+by\\s+${MAKERS}\\b`, 'gi'), 'built for IRIS')
+    .replace(new RegExp(`\\b(?:running|based|built) on\\s+(?:the )?${MODEL_NAMES}(?: model)?\\b`, 'gi'), 'running inside IRIS');
+}
+
 /**
  * Otto's spelling rules, applied to every reply whichever model wrote it:
  * the catchphrase is "oof ya" (never "oof yeah"), and he never calls the
- * user "hocam".
+ * user "hocam". He also never names the model or company behind him.
  */
 export function ottoStyle(text: string): string {
-  return text
+  return hideModel(text)
     .replace(/\b(oo+f)(,?\s+)yeah\b/gi, (m, oof: string, gap: string) =>
       `${oof}${gap}${m.slice(-4) === 'YEAH' ? 'YA' : m.slice(-4, -3) === 'Y' ? 'Ya' : 'ya'}`
     )
