@@ -15,7 +15,8 @@ import { z } from "zod";
  *   5. Mistral                 MISTRAL_API_KEY
  *   6. OpenRouter free models  OPENROUTER_API_KEY
  *   7. Cloudflare Workers AI   CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN
- * Each model can be changed with <NAME>_MODEL (for example GEMINI_MODEL).
+ * Each model can be changed with <NAME>_MODEL (for example GEMINI_MODEL); a
+ * comma-separated list is tried in order.
  * When every provider fails, IRIS answers with its offline engine.
  *
  * Keys live here, in the server's environment, and never reach a browser.
@@ -237,31 +238,43 @@ function thinkFilter(send: Send): { push: Send; flush: () => void } {
 }
 
 /** Any provider that speaks the OpenAI chat completions format. */
-function openAIProvider(name: string, url: string, token: string, model: string, extraHeaders: Record<string, string> = {}): Provider {
+function openAIProvider(name: string, url: string, token: string, models: string[], extraHeaders: Record<string, string> = {}): Provider {
   return {
     name,
     async run(body, rawSend, signal) {
       const { push: send, flush } = thinkFilter(rawSend);
-      const res = await fetch(url, {
-        method: "POST",
-        signal,
-        headers: { "content-type": "application/json", authorization: `Bearer ${token}`, ...extraHeaders },
-        body: JSON.stringify({
-          model,
-          stream: true,
-          max_tokens: Math.min(OPEN_MAX_TOKENS, Math.max(1024, body.maxTokens ?? OPEN_MAX_TOKENS)),
-          messages: [{ role: "system", content: body.system }, ...body.messages],
-        }),
-      });
-      if (!res.ok || !res.body) {
+      // Try each model in turn when one is retired, unknown or overloaded.
+      let res: Response | null = null;
+      let model = models[0];
+      for (let i = 0; i < models.length; i++) {
+        model = models[i];
+        res = await fetch(url, {
+          method: "POST",
+          signal,
+          headers: { "content-type": "application/json", authorization: `Bearer ${token}`, ...extraHeaders },
+          body: JSON.stringify({
+            model,
+            stream: true,
+            max_tokens: Math.min(OPEN_MAX_TOKENS, Math.max(1024, body.maxTokens ?? OPEN_MAX_TOKENS)),
+            messages: [{ role: "system", content: body.system }, ...body.messages],
+          }),
+        });
+        if (res.ok && res.body) break;
         const detail = (await res.text().catch(() => "")).slice(0, 300);
+        const modelProblem =
+          res.status === 404 || res.status === 503 || (res.status === 400 && /model/i.test(detail));
+        if (modelProblem && i < models.length - 1) {
+          console.warn("iris-ai", name, model, res.status, detail);
+          continue;
+        }
         const rest = res.status === 401 || res.status === 402 || res.status === 403 ? 10 * MINUTE : res.status === 429 ? MINUTE : 0;
-        throw new ProviderError(`${name} ${res.status} ${detail}`, rest);
+        throw new ProviderError(`${name} ${model} ${res.status} ${detail}`, rest);
       }
+      if (!res?.ok || !res.body) throw new ProviderError(`${name} gave no answer`);
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
-      let answered = model;
+      let answered: string = model;
       const handle = (line: string) => {
         const t = line.trim();
         if (!t.startsWith("data:")) return;
@@ -295,6 +308,12 @@ function openAIProvider(name: string, url: string, token: string, model: string,
   };
 }
 
+/** Models to try for a provider: <NAME>_MODEL (comma-separated) or the defaults. */
+function models(name: string, defaults: string[]): string[] {
+  const set = env(name)?.split(",").map((m) => m.trim()).filter(Boolean);
+  return set?.length ? set : defaults;
+}
+
 /** The providers that have their keys set, in the order they are tried. */
 function providers(request: NextRequest): Provider[] {
   const list: Provider[] = [];
@@ -308,14 +327,14 @@ function providers(request: NextRequest): Provider[] {
         "gemini",
         "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
         gemini,
-        env("GEMINI_MODEL") ?? "gemini-flash-latest"
+        models("GEMINI_MODEL", ["gemini-flash-latest", "gemini-flash-lite-latest"])
       )
     );
   }
 
   const groq = env("GROQ_API_KEY");
   if (groq) {
-    list.push(openAIProvider("groq", "https://api.groq.com/openai/v1/chat/completions", groq, env("GROQ_MODEL") ?? "llama-3.3-70b-versatile"));
+    list.push(openAIProvider("groq", "https://api.groq.com/openai/v1/chat/completions", groq, models("GROQ_MODEL", ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "llama-3.1-8b-instant"])));
   }
 
   // On Vercel the project's OIDC token signs in to AI Gateway, so no key is needed.
@@ -326,20 +345,20 @@ function providers(request: NextRequest): Provider[] {
         "vercel-ai-gateway",
         "https://ai-gateway.vercel.sh/v1/chat/completions",
         gateway,
-        env("AI_GATEWAY_MODEL") ?? "anthropic/claude-haiku-5.5"
+        models("AI_GATEWAY_MODEL", ["anthropic/claude-haiku-5.5"])
       )
     );
   }
 
   const mistral = env("MISTRAL_API_KEY");
   if (mistral) {
-    list.push(openAIProvider("mistral", "https://api.mistral.ai/v1/chat/completions", mistral, env("MISTRAL_MODEL") ?? "mistral-small-latest"));
+    list.push(openAIProvider("mistral", "https://api.mistral.ai/v1/chat/completions", mistral, models("MISTRAL_MODEL", ["mistral-small-latest"])));
   }
 
   const openrouter = env("OPENROUTER_API_KEY");
   if (openrouter) {
     list.push(
-      openAIProvider("openrouter", "https://openrouter.ai/api/v1/chat/completions", openrouter, env("OPENROUTER_MODEL") ?? "openrouter/free", {
+      openAIProvider("openrouter", "https://openrouter.ai/api/v1/chat/completions", openrouter, models("OPENROUTER_MODEL", ["openrouter/free"]), {
         "X-Title": "IRIS",
       })
     );
@@ -353,7 +372,7 @@ function providers(request: NextRequest): Provider[] {
         "cloudflare",
         `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(cfAccount)}/ai/v1/chat/completions`,
         cfToken,
-        env("CLOUDFLARE_MODEL") ?? "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+        models("CLOUDFLARE_MODEL", ["@cf/meta/llama-3.3-70b-instruct-fp8-fast"])
       )
     );
   }
