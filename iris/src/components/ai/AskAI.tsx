@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, X, RotateCcw, Building2, WifiOff, Cpu, Cloud } from 'lucide-react';
+import { ArrowUp, X, RotateCcw, Building2, WifiOff, Cloud } from 'lucide-react';
 import { useUniversity } from '@/contexts/UniversityContext';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { askIris, getAIConfig, type AskIrisSource } from '@/lib/aiService';
-import { CLAUDE_MODELS, DEFAULT_CLAUDE_MODEL } from '@/lib/claudeClient';
+import { askIris, type AskIrisSource } from '@/lib/aiService';
 import { cn } from '@/lib/utils';
 import { OTTO, ottoStyle } from '@/lib/otto';
+import { DeviceModelCard } from '@/components/ai/DeviceModelCard';
+import { ActionCard } from '@/components/ai/ActionCard';
+import type { OttoProposal, SaveResult } from '@/lib/ottoActions';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -13,6 +15,9 @@ interface Message {
   source?: AskIrisSource;
   notice?: string;
   streaming?: boolean;
+  /** A change Otto proposes, shown as a card to confirm. */
+  proposal?: OttoProposal;
+  done?: SaveResult | 'discarded';
 }
 
 const COPY = {
@@ -55,16 +60,13 @@ function OttoFace({ className }: { className?: string }) {
   return <img src={OTTO.avatar} alt="" draggable={false} className={cn('rounded-full bg-white object-cover', className)} />;
 }
 
-function sourceLabel(source?: AskIrisSource): { text: string; icon: typeof Cloud } | null {
+function sourceLabel(source?: AskIrisSource, language?: string): { text: string; icon: typeof Cloud } | null {
   if (!source) return null;
-  if (source === 'claude') {
-    const id = getAIConfig().model || DEFAULT_CLAUDE_MODEL;
-    const name = CLAUDE_MODELS.find((m) => m.id === id)?.label.split(' —')[0] ?? 'Claude';
-    return { text: name, icon: Cloud };
-  }
-  if (source === 'cloud') return { text: 'Cloud AI', icon: Cloud };
-  if (source === 'local-llm') return { text: 'IRIS Local AI · offline', icon: Cpu };
-  return { text: 'IRIS engine · offline', icon: WifiOff };
+  // Users see only whether Otto answered online or offline. Which model or
+  // service wrote the answer stays internal (it is logged, never shown).
+  const tr = language === 'tr';
+  if (source === 'claude' || source === 'cloud') return { text: tr ? 'Çevrimiçi' : 'Online', icon: Cloud };
+  return { text: tr ? 'Çevrimdışı' : 'Offline', icon: WifiOff };
 }
 
 /** Render an answer: paragraphs, "- " / "•" / "1." lists, faded footnotes. */
@@ -131,6 +133,24 @@ export function AskAI() {
       { role: 'assistant', content: '', streaming: true },
     ]);
     setBusy(true);
+
+    // Requests to draft or record something get a card to confirm, not an AI answer.
+    const actions = await import('@/lib/ottoActions');
+    const kind = actions.detectAction(question);
+    if (kind) {
+      const built = await actions.buildProposal(kind, question, selectedUniversity?.id ?? null, language);
+      const content = 'error' in built ? built.error : actions.proposalIntro(built);
+      setMessages((prev) => {
+        const next = [...prev];
+        next[next.length - 1] = { role: 'assistant', content, source: 'engine', proposal: 'error' in built ? undefined : built };
+        return next;
+      });
+      setBusy(false);
+      void import('@/lib/cloud').then(({ logOttoConversation }) =>
+        logOttoConversation({ question, reply: content, provider: 'otto-actions', intent: `action:${kind}`, language, institution: selectedUniversity?.name })
+      );
+      return;
+    }
 
     const result = await askIris(
       {
@@ -264,6 +284,7 @@ export function AskAI() {
                   <div className="text-xl font-semibold tracking-tight">{copy.hello}</div>
                   <p className="mt-1 text-sm text-muted-foreground">{copy.sub}</p>
                 </div>
+                <DeviceModelCard language={language} />
                 <div className="grid gap-2">
                   {copy.suggestions.map((s) => (
                     <button
@@ -289,7 +310,7 @@ export function AskAI() {
                       </div>
                     );
                   }
-                  const label = sourceLabel(m.source);
+                  const label = sourceLabel(m.source, language);
                   return (
                     <div key={i} className="flex flex-col items-start gap-1">
                       <div className="flex max-w-full items-end gap-2">
@@ -318,7 +339,18 @@ export function AskAI() {
                         )}
                       </div>
                       </div>
-                      {label && (
+                      {m.proposal && (
+                        <div className="w-full pl-9">
+                          <ActionCard
+                            proposal={m.proposal}
+                            done={m.done}
+                            onDone={(result, final) =>
+                              setMessages((prev) => prev.map((x, j) => (j === i ? { ...x, proposal: final, done: result } : x)))
+                            }
+                          />
+                        </div>
+                      )}
+                      {label && !m.proposal && (
                         <div className="flex items-center gap-1 pl-11 pr-2 text-[11px] text-muted-foreground">
                           <label.icon className="h-3 w-3" />
                           {label.text}
@@ -334,6 +366,7 @@ export function AskAI() {
 
           {/* Composer */}
           <div className="p-3">
+            {messages.length > 0 && <DeviceModelCard language={language} compact />}
             <div className="glass-pill flex items-end gap-2 rounded-[24px] p-1.5 pl-4">
               <textarea
                 ref={inputRef}
