@@ -86,7 +86,8 @@ export async function latestDownloads(): Promise<AppDownload[]> {
     const { presignedUrl } = await presignUrl(token, { operation: "get", pathname: newest.pathname, validUntil, access: "private" });
     out.push({
       platform,
-      name: newest.pathname.split("/").pop() ?? newest.pathname,
+      // Uploads carry a random suffix ("IRIS-android-7cyeh….apk"); show the plain name.
+      name: (newest.pathname.split("/").pop() ?? newest.pathname).replace(/-[A-Za-z0-9]{20,}(?=\.[a-z]+$)/, ""),
       url: presignedUrl,
       size: newest.size,
       uploadedAt: new Date(newest.uploadedAt).toISOString(),
