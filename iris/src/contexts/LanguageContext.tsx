@@ -38,6 +38,7 @@ const translations: Record<Language, Record<string, string>> = {
     'nav.matchmaker': 'Matchmaker',
     'nav.library': 'Data Library',
     'nav.settings': 'Settings',
+    'nav.download': 'Download the app',
     
     // Dashboard
     'dashboard.title': 'Dashboard',
@@ -579,6 +580,7 @@ const translations: Record<Language, Record<string, string>> = {
     'nav.matchmaker': 'Ortak Eşleştirme',
     'nav.library': 'Veri Kütüphanesi',
     'nav.settings': 'Ayarlar',
+    'nav.download': 'Uygulamayı indir',
     
     // Dashboard
     'dashboard.title': 'Gösterge Paneli',

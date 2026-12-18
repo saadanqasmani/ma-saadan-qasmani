@@ -197,9 +197,17 @@ export const TOUR_STEPS: TourStep[] = [
   {
     id: 'settings',
     title: 'Settings',
-    body: 'Choose the AI model and adjust your preferences.',
+    body: 'Choose whether Otto answers online or stays offline, and adjust your preferences.',
     route: '/settings',
     targets: tab('/settings', 'system'),
+  },
+  {
+    id: 'download',
+    title: 'Download the app',
+    body: 'Invited testers can get IRIS for Windows and Android here, with a download code from the IRIS team.',
+    route: '/download',
+    targets: tab('/download', 'system'),
+    optional: true,
   },
   {
     id: 'search',

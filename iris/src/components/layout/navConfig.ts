@@ -15,6 +15,7 @@ import {
   LineChart,
   Radar,
   Target,
+  Download,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -87,6 +88,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/library', labelKey: 'nav.library', icon: Library },
       { to: '/settings', labelKey: 'nav.settings', icon: Settings },
+      { to: '/download', labelKey: 'nav.download', icon: Download },
     ],
   },
 ];

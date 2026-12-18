@@ -13,6 +13,7 @@
  *   {"done":true,"model":"..."}
  *   {"error":"...","code":"..."}
  */
+import { siteApi } from '@/lib/siteApi';
 
 export interface ClaudeModelOption {
   id: string;
@@ -55,7 +56,7 @@ export interface ClaudeRequest {
   effort?: 'low' | 'medium' | 'high';
 }
 
-const ENDPOINT = '/api/iris/claude';
+const ENDPOINT = siteApi('/api/iris/claude');
 
 /** Which provider and model wrote the last answer (the route tries several in turn). */
 export let lastAnswer: { provider: string; model: string } = { provider: '', model: '' };
