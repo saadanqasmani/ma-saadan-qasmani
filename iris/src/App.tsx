@@ -25,6 +25,7 @@ import Diagnostics from "./pages/Diagnostics";
 import DataLibrary from "./pages/DataLibrary";
 import AddUniversity from "./pages/AddUniversity";
 import Settings from "./pages/Settings";
+import DownloadApp from "./pages/DownloadApp";
 import EarlyWarning from "./pages/EarlyWarning";
 import Matchmaker from "./pages/Matchmaker";
 import NotFound from "./pages/NotFound";
@@ -38,7 +39,7 @@ const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <LanguageProvider>
-        <BrowserRouter basename="/iris">
+        <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, "") || undefined}>
           <AuthProvider>
             <UniversityProvider>
               <Toaster />
@@ -62,6 +63,7 @@ const App = () => (
                 <Route path="/library" element={<ProtectedRoute><MainLayout><DataLibrary /></MainLayout></ProtectedRoute>} />
                 <Route path="/add-university" element={<ProtectedRoute><MainLayout><AddUniversity /></MainLayout></ProtectedRoute>} />
                 <Route path="/settings" element={<ProtectedRoute><MainLayout><Settings /></MainLayout></ProtectedRoute>} />
+                <Route path="/download" element={<ProtectedRoute><MainLayout><DownloadApp /></MainLayout></ProtectedRoute>} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
               <GuidedTour />

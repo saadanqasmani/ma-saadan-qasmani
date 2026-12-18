@@ -84,8 +84,35 @@ function limited(ip: string): string | null {
   return null;
 }
 
-/** True when the request comes from a page on this same site. */
+/**
+ * The downloaded IRIS apps load the page from inside the app, so their
+ * requests come from these origins rather than this site: Android
+ * (Capacitor) uses https://localhost, the Windows app (Electron) uses
+ * app://bundle ("null" from a file:// page). They get the same answers,
+ * with CORS headers.
+ */
+const APP_ORIGINS = new Set(["https://localhost", "capacitor://localhost", "app://bundle", "null"]);
+
+function appOrigin(request: NextRequest): string | null {
+  const origin = request.headers.get("origin");
+  return origin && APP_ORIGINS.has(origin) ? origin : null;
+}
+
+function corsHeaders(request: NextRequest): Record<string, string> {
+  const origin = appOrigin(request);
+  return origin
+    ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "content-type", "Access-Control-Max-Age": "86400", Vary: "Origin" }
+    : {};
+}
+
+export function OPTIONS(request: NextRequest) {
+  const headers = corsHeaders(request);
+  return new Response(null, { status: Object.keys(headers).length ? 204 : 403, headers });
+}
+
+/** True when the request comes from a page on this same site, or from the IRIS app. */
 function sameOrigin(request: NextRequest): boolean {
+  if (appOrigin(request)) return true;
   const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
   const from = request.headers.get("origin") ?? request.headers.get("referer");
   if (!host || !from) return false;
@@ -96,8 +123,8 @@ function sameOrigin(request: NextRequest): boolean {
   }
 }
 
-function fail(status: number, code: string, error: string) {
-  return Response.json({ error, code }, { status, headers: { "Cache-Control": "no-store" } });
+function fail(status: number, code: string, error: string, cors: Record<string, string> = {}) {
+  return Response.json({ error, code }, { status, headers: { "Cache-Control": "no-store", ...cors } });
 }
 
 /** A sentence a person can act on, from the SDK's typed errors. */
@@ -384,28 +411,29 @@ function providers(request: NextRequest): Provider[] {
 }
 
 export async function POST(request: NextRequest) {
-  if (!sameOrigin(request)) return fail(403, "origin", "AI answers are available only inside IRIS.");
+  const cors = corsHeaders(request);
+  if (!sameOrigin(request)) return fail(403, "origin", "AI answers are available only inside IRIS.", cors);
 
   const chain = providers(request);
   if (!chain.length) {
-    return fail(503, "not_configured", "IRIS AI is not switched on yet. Built-in answers are shown meanwhile.");
+    return fail(503, "not_configured", "IRIS AI is not switched on yet. Built-in answers are shown meanwhile.", cors);
   }
 
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
   const tooMany = limited(ip);
-  if (tooMany) return fail(429, "rate", tooMany);
+  if (tooMany) return fail(429, "rate", tooMany, cors);
 
   let body: z.infer<typeof Body>;
   try {
     body = Body.parse(await request.json());
   } catch {
-    return fail(400, "request", "The AI request was not understood.");
+    return fail(400, "request", "The AI request was not understood.", cors);
   }
   const size = body.system.length + body.messages.reduce((n, m) => n + m.content.length, 0);
-  if (size > MAX_TEXT) return fail(413, "too_large", "This request is too large. Ask about less at once.");
+  if (size > MAX_TEXT) return fail(413, "too_large", "This request is too large. Ask about less at once.", cors);
   // The APIs require the conversation to start with a user turn.
   while (body.messages.length && body.messages[0].role !== "user") body.messages.shift();
-  if (!body.messages.length) return fail(400, "request", "The AI request was not understood.");
+  if (!body.messages.length) return fail(400, "request", "The AI request was not understood.", cors);
 
   const encoder = new TextEncoder();
   const cancelled = new AbortController();
@@ -466,6 +494,7 @@ export async function POST(request: NextRequest) {
       "Content-Type": "application/x-ndjson; charset=utf-8",
       "Cache-Control": "no-store",
       "X-Accel-Buffering": "no",
+      ...cors,
     },
   });
 }
