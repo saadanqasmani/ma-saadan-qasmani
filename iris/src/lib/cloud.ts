@@ -271,3 +271,44 @@ if (typeof window !== 'undefined') {
     if (document.visibilityState === 'hidden') void flush();
   });
 }
+
+// ---------------------------------------------------------------------------
+// Otto conversations, saved to train and improve Otto
+// ---------------------------------------------------------------------------
+
+function browserId(): string {
+  let id = localStorage.getItem('iris-browser-id');
+  if (!id) {
+    id = (crypto.randomUUID?.() ?? Math.random().toString(36).slice(2)).slice(0, 64);
+    localStorage.setItem('iris-browser-id', id);
+  }
+  return id;
+}
+
+/** Saves one question and Otto's reply. Never throws, never blocks the chat. */
+export async function logOttoConversation(entry: {
+  question: string;
+  reply: string;
+  provider?: string;
+  intent?: string;
+  language?: string;
+  institution?: string;
+}): Promise<void> {
+  try {
+    const c = cloud();
+    if (!c || !entry.question.trim() || !entry.reply.trim()) return;
+    const { data } = await c.auth.getSession();
+    await c.from('iris_otto_conversations').insert({
+      user_id: data.session?.user.id ?? null,
+      browser_id: browserId(),
+      question: entry.question.slice(0, 4000),
+      reply: entry.reply.slice(0, 16000),
+      provider: entry.provider?.slice(0, 64) ?? null,
+      intent: entry.intent?.slice(0, 64) ?? null,
+      language: entry.language?.slice(0, 8) ?? null,
+      institution: entry.institution?.slice(0, 200) ?? null,
+    });
+  } catch {
+    /* saving is best effort */
+  }
+}
