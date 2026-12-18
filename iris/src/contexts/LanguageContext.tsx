@@ -512,7 +512,7 @@ const translations: Record<Language, Record<string, string>> = {
     'auth.demoLoading': 'Opening the sample network...',
     'auth.orOwn': 'or use your own institution',
     'auth.newHere': 'New here? Create your account to set up your institution.',
-    'auth.localNote': 'Your IRIS data stays private in this browser. Only the questions you send to AI leave this device.',
+    'auth.localNote': 'Your account works on any device: your own IRIS data is saved privately to it, and only you can see it. The sample network stays in this browser.',
     'register.skip': 'Skip for now and explore the sample network',
     
     // Common
@@ -1053,7 +1053,7 @@ const translations: Record<Language, Record<string, string>> = {
     'auth.demoLoading': 'Örnek ağ açılıyor...',
     'auth.orOwn': 'ya da kendi kurumunuzla devam edin',
     'auth.newHere': 'Yeni misiniz? Kurumunuzu kurmak için hesabınızı oluşturun.',
-    'auth.localNote': "IRIS verileriniz bu tarayıcıda gizli kalır. Bu cihazdan yalnızca yapay zekâya gönderdiğiniz sorular çıkar.",
+    'auth.localNote': "Hesabınız her cihazda çalışır: kendi IRIS verileriniz hesabınıza gizli olarak kaydedilir ve yalnızca siz görebilirsiniz. Örnek ağ bu tarayıcıda kalır.",
     'register.skip': 'Şimdilik atla ve örnek ağı keşfet',
     
     // Common
