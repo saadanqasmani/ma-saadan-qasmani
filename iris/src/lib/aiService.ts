@@ -1093,7 +1093,7 @@ Format your response as a JSON object with this structure (return ONLY valid JSO
 // Ask Otto: conversational assistant (personality in lib/otto.ts)
 // ---------------------------------------------------------------------------
 
-export type AskIrisSource = 'claude' | 'cloud' | 'local-llm' | 'engine';
+export type AskIrisSource = 'device' | 'claude' | 'cloud' | 'local-llm' | 'engine';
 
 export interface AskIrisResult {
   response: string;
@@ -1122,6 +1122,34 @@ export async function askIris(
   const question = String(body.message ?? '').trim();
   const universityId = body.university_id ? String(body.university_id) : null;
   let notice: string | undefined;
+
+  // Otto on this device comes first once the visitor has turned it on and it
+  // has loaded: no outside service sees the question. If it fails, carry on.
+  const device = await import('@/lib/deviceModel');
+  if (device.isDeviceModelReady()) {
+    let streamed = '';
+    try {
+      const { isSmallTalk } = await import('@/lib/otto');
+      const response = await device.askDeviceModel(
+        {
+          question,
+          universityId,
+          universityName: body.university_name ? String(body.university_name) : undefined,
+          history: body.history,
+          smallTalk: isSmallTalk(question),
+        },
+        (delta) => {
+          streamed += delta;
+          onText?.(delta);
+        }
+      );
+      return { response, source: 'device', provider: `device/${device.deviceModelLabel()}` };
+    } catch (err) {
+      console.warn('[IRIS] Otto on this device failed, using the next tier:', err);
+      // Part of an answer already showed: keep it rather than start a second one.
+      if (streamed.trim()) return { response: streamed.trim(), source: 'device', provider: `device/${device.deviceModelLabel()}/partial` };
+    }
+  }
 
   if (cfg.provider === 'claude' && online) {
     try {

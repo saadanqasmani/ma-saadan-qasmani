@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, X, RotateCcw, Building2, WifiOff, Cpu, Cloud } from 'lucide-react';
+import { ArrowUp, X, RotateCcw, Building2, WifiOff, Cpu, Cloud, ShieldCheck } from 'lucide-react';
 import { useUniversity } from '@/contexts/UniversityContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { askIris, getAIConfig, type AskIrisSource } from '@/lib/aiService';
 import { CLAUDE_MODELS, DEFAULT_CLAUDE_MODEL } from '@/lib/claudeClient';
 import { cn } from '@/lib/utils';
 import { OTTO, ottoStyle } from '@/lib/otto';
+import { DeviceModelCard } from '@/components/ai/DeviceModelCard';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -62,6 +63,7 @@ function sourceLabel(source?: AskIrisSource): { text: string; icon: typeof Cloud
     const name = CLAUDE_MODELS.find((m) => m.id === id)?.label.split(' —')[0] ?? 'Claude';
     return { text: name, icon: Cloud };
   }
+  if (source === 'device') return { text: 'Otto on this device · private', icon: ShieldCheck };
   if (source === 'cloud') return { text: 'Cloud AI', icon: Cloud };
   if (source === 'local-llm') return { text: 'IRIS Local AI · offline', icon: Cpu };
   return { text: 'IRIS engine · offline', icon: WifiOff };
@@ -264,6 +266,7 @@ export function AskAI() {
                   <div className="text-xl font-semibold tracking-tight">{copy.hello}</div>
                   <p className="mt-1 text-sm text-muted-foreground">{copy.sub}</p>
                 </div>
+                <DeviceModelCard language={language} />
                 <div className="grid gap-2">
                   {copy.suggestions.map((s) => (
                     <button
@@ -334,6 +337,7 @@ export function AskAI() {
 
           {/* Composer */}
           <div className="p-3">
+            {messages.length > 0 && <DeviceModelCard language={language} compact />}
             <div className="glass-pill flex items-end gap-2 rounded-[24px] p-1.5 pl-4">
               <textarea
                 ref={inputRef}
