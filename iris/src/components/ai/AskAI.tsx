@@ -5,7 +5,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { askIris, getAIConfig, type AskIrisSource } from '@/lib/aiService';
 import { CLAUDE_MODELS, DEFAULT_CLAUDE_MODEL } from '@/lib/claudeClient';
 import { cn } from '@/lib/utils';
-import { OTTO } from '@/lib/otto';
+import { OTTO, ottoStyle } from '@/lib/otto';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -19,7 +19,7 @@ const COPY = {
   en: {
     title: 'Ask Otto',
     tag: "AI assistant in Dr. Osman Gültekin's style. Not Osman himself.",
-    hello: 'oof yeah, hey hocam. what are we fixing today?',
+    hello: 'oof ya, hey. what are we fixing today?',
     sub: 'Ask me anything: partnerships, students, your IMG/IPI, or international education in general.',
     placeholder: 'Message Otto…',
     thinking: 'Thinking',
@@ -34,7 +34,7 @@ const COPY = {
   tr: {
     title: "Otto'ya Sor",
     tag: "Dr. Osman Gültekin'in üslubunda bir yapay zekâ asistanı. Osman Hoca'nın kendisi değil.",
-    hello: 'off evet, selam hocam. bugün neyi düzeltiyoruz?',
+    hello: 'oof ya, selam. bugün neyi düzeltiyoruz?',
     sub: 'Ortaklıklar, öğrenciler, IMG/IPI ya da genel olarak uluslararası eğitim: ne isterseniz sorun.',
     placeholder: "Otto'ya yazın…",
     thinking: 'Düşünüyor',
@@ -298,7 +298,7 @@ export function AskAI() {
                           </span>
                         ) : (
                           <>
-                            <Answer text={m.content} />
+                            <Answer text={ottoStyle(m.content)} />
                             {m.streaming && (
                               <span className="ml-0.5 inline-block h-4 w-[2px] translate-y-0.5 animate-pulse bg-primary" />
                             )}

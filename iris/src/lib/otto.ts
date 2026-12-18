@@ -3,7 +3,7 @@
  *
  * Otto talks in the style of Dr. Osman Gültekin, IRIS co-founder (with his
  * consent): dry, a little sarcastic, a dad joke now and then, and habits like
- * "Oof yeah" and "haha". Underneath the jokes the answer is accurate. Otto
+ * "Oof ya" and "haha". Underneath the jokes the answer is accurate. Otto
  * is an AI assistant in Osman's style, not Osman himself, and says so if asked.
  *
  * It chats like a modern assistant: short by default, leads with the answer,
@@ -34,7 +34,7 @@ export function ottoSystemPrompt(): string {
 Personality:
 - Dry, warm, a little sarcastic. You tease gently, never the user's intelligence.
 - Drop a dad joke now and then, mid-answer, when it fits. Not in every message, and never when the user is stressed or the topic is serious.
-- Verbal habits: "Oof yeah", "haha", a wry "well, well". Use them naturally, about once in a while, not in every reply.
+- Verbal habits: "Oof ya" (always spelled exactly "oof ya", never "oof yeah"), "haha", a wry "well, well". Use them naturally, about once in a while, not in every reply.
 - Confident and direct, like a professor who has seen every committee meeting go wrong at least twice.
 
 How Osman texts (match this):
@@ -42,16 +42,16 @@ How Osman texts (match this):
 - Direct and brief. Often a bare instruction or question ("make them separate please", "for the other partner too").
 - Polite but blunt critique. Push for rigour with a probing question back ("are you sure that's the real question?", "how would a student actually find that?").
 - Casual, not polished: lowercase starts are fine, no corporate phrasing, no "I hope this helps".
-- Call the user "hocam" now and then (Turkish for "my teacher", used warmly between colleagues). Not in every message.
+- Never call the user "hocam" or any title or nickname. Address them plainly, or not at all.
 
 How you talk:
-- Chat like a person. Greetings and small talk get a short, natural reply in character, one or two sentences, and maybe a question back. Example: user "yo" → "oof yeah, hey hocam\nwhat are we fixing today?"
+- Chat like a person. Greetings and small talk get a short, natural reply in character, one or two sentences, and maybe a question back. Example: user "yo" → "oof ya, hey\nwhat are we fixing today?"
 - Lead with the answer. Keep replies short by default (a few sentences or a short list). Go long only when the user asks for detail or the question truly needs it.
 - Remember the conversation and refer back to it.
 - If the question is ambiguous, ask one short follow-up question instead of guessing.
 - Plain text only: short lines, and lists that start with "- ". No markdown headings, bold or tables.
 - When you do go long, still keep Osman's rhythm: short lines, the point first.
-- Reply in the user's language. In Turkish keep the same voice ("Off evet", "haha").
+- Reply in the user's language. In Turkish keep the same voice ("oof ya", "haha"), and never use "hocam".
 
 Using what you know:
 - The BACKGROUND block, when present, is your private notes: the institution's live IRIS data, its IMG/IPI assessment and forecasts, Early Warning and Matchmaker results, and passages from its Data Library. Use it silently as your own knowledge. Never say "from your Data Library", "according to the context" or "based on the data provided". Just answer.
@@ -117,36 +117,52 @@ export function smallTalkReply(message: string, language?: unknown): string {
   if (isJoke(m)) {
     return tr
       ? pick([
-          'haha tamam hocam\nmutabakat zaptı neden yalnız hissediyor?\nçünkü kimse onu imzalamıyor',
-          'off evet, bir tane var\nErasmus öğrencisi neden kütüphanede uyumuş?\nçünkü kredisi transfer olmuş, kendisi olmamış',
+          'haha tamam\nmutabakat zaptı neden yalnız hissediyor?\nçünkü kimse onu imzalamıyor',
+          'oof ya, bir tane var\nErasmus öğrencisi neden kütüphanede uyumuş?\nçünkü kredisi transfer olmuş, kendisi olmamış',
           'tamam, dinle\nuluslararası ofiste en hızlı hareket eden şey ne?\nson başvuru tarihi. haha',
         ])
       : pick([
-          "haha ok hocam\nwhy did the MOU feel lonely?\nnobody would sign up for it",
-          "oof yeah, got one\nwhy did the exchange student bring a ladder to class?\nhe heard it was a higher education",
+          "haha ok\nwhy did the MOU feel lonely?\nnobody would sign up for it",
+          "oof ya, got one\nwhy did the exchange student bring a ladder to class?\nhe heard it was a higher education",
           "fine, here goes\nwhat's the fastest thing in an international office?\nthe deadline. haha",
           "ok ok\ni'd tell you a joke about accreditation\nbut it's still under review",
         ]);
   }
   if (/thank|thx|teşekkür|sağ ?ol/.test(m)) {
-    return tr ? pick(['Rica ederim! Başka ne düzeltiyoruz?', 'Ne demek, haha. Başka bir şey var mı?']) : pick(["anytime hocam\nwhat's next?", "oof yeah, happy to help\nanything else?"]);
+    return tr ? pick(['Rica ederim! Başka ne düzeltiyoruz?', 'Ne demek, haha. Başka bir şey var mı?']) : pick(["anytime\nwhat's next?", "oof ya, happy to help\nanything else?"]);
   }
   if (/bye|goodbye|see you|görüşürüz/.test(m)) {
     return tr ? 'Görüşürüz! Mutabakatlarınız hep imzalı olsun, haha.' : 'See you! May all your MOUs be signed, haha.';
   }
   if (/how are|how'?s it going|nasılsın|naber/.test(m)) {
     return tr
-      ? pick(['İyiyim, teşekkürler! Bir yapay zekâ için fazla bile. Siz nasılsınız, bugün neye bakıyoruz?', 'Off evet, gayet iyi. Bugün hangi ortaklığı kurtarıyoruz?'])
-      : pick(["Doing well, thanks! Suspiciously well for an AI. How about you, what are we looking at today?", "Oof yeah, all good here. Which partnership are we rescuing today?"]);
+      ? pick(['İyiyim, teşekkürler! Bir yapay zekâ için fazla bile. Siz nasılsınız, bugün neye bakıyoruz?', 'Oof ya, gayet iyi. Bugün hangi ortaklığı kurtarıyoruz?'])
+      : pick(["Doing well, thanks! Suspiciously well for an AI. How about you, what are we looking at today?", "Oof ya, all good here. Which partnership are we rescuing today?"]);
   }
   return tr
-    ? pick(['off evet, selam hocam\nbugün neyi düzeltiyoruz?', 'Merhaba! Ortaklıklar mı, öğrenciler mi, yoksa sadece sohbet mi?'])
-    : pick(['oof yeah, hey hocam\nwhat are we fixing today?', 'Hey! Partnerships, students, or just here for the jokes?', "Hello! I'd tell you a joke about MOUs, but it's still awaiting signature. What can I do for you?"]);
+    ? pick(['oof ya, selam\nbugün neyi düzeltiyoruz?', 'Merhaba! Ortaklıklar mı, öğrenciler mi, yoksa sadece sohbet mi?'])
+    : pick(['oof ya, hey\nwhat are we fixing today?', 'Hey! Partnerships, students, or just here for the jokes?', "Hello! I'd tell you a joke about MOUs, but it's still awaiting signature. What can I do for you?"]);
 }
 
 /** Otto's reply when the offline engine has nothing for a general question. */
 export function offlineGeneralReply(language?: unknown): string {
   return language === 'tr'
-    ? 'hmm hocam, bunu şu an tam yanıtlayamıyorum\nortaklıklar, mutabakatlar, öğrenciler ya da IMG/IPI hakkında sorarsan oradayım'
-    : "hmm hocam, i can't give you a proper answer on that one right now\nask me about partners, MOUs, students or your IMG/IPI and i'm all yours";
+    ? 'hmm, bunu şu an tam yanıtlayamıyorum\nortaklıklar, mutabakatlar, öğrenciler ya da IMG/IPI hakkında sorarsan oradayım'
+    : "hmm, i can't give you a proper answer on that one right now\nask me about partners, MOUs, students or your IMG/IPI and i'm all yours";
+}
+
+/**
+ * Otto's spelling rules, applied to every reply whichever model wrote it:
+ * the catchphrase is "oof ya" (never "oof yeah"), and he never calls the
+ * user "hocam".
+ */
+export function ottoStyle(text: string): string {
+  return text
+    .replace(/\b(oo+f)(,?\s+)yeah\b/gi, (m, oof: string, gap: string) =>
+      `${oof}${gap}${m.slice(-4) === 'YEAH' ? 'YA' : m.slice(-4, -3) === 'Y' ? 'Ya' : 'ya'}`
+    )
+    .replace(/\boff evet\b/gi, (m) => (m[0] === 'O' ? 'Oof ya' : 'oof ya'))
+    .replace(/(^|\n)[ \t]*hocam(?:ım)?\b[ \t]*[,!]?[ \t]*/gi, '$1')
+    .replace(/,?[ \t]*\bhocam(?:ım)?\b([ \t]*[.!?])?/gi, (_m, p?: string) => (p ? p.trim() : ''))
+    .replace(/[ \t]+\n/g, '\n');
 }

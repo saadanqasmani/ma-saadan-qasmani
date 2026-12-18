@@ -302,7 +302,7 @@ function Library({ t }: { t: number }) {
         <In t={t} at={9.5} from="right">
           <div className="w-fit max-w-[18rem] rounded-2xl rounded-bl-md border bg-white px-3 py-2 text-sm shadow-sm">
             <span className="flex items-center gap-1 text-xs font-semibold text-primary"><Sparkles className="h-3 w-3" /> Otto</span>
-            {l('Oof yeah, Tirana and Bucharest. Exchanges fell two years running.', 'Off evet, Tiran ve Bükreş. Değişimler iki yıldır düşüyor.')}
+            {l('Oof ya, Tirana and Bucharest. Exchanges fell two years running.', 'Oof ya, Tiran ve Bükreş. Değişimler iki yıldır düşüyor.')}
             <span className={cn('mt-1.5 flex w-fit items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[11px] text-blue-700 transition-opacity duration-700', t >= 11 ? 'opacity-100' : 'opacity-0')}>
               <FileText className="h-3 w-3" /> {l('Source: Mobility records', 'Kaynak: Hareketlilik kayıtları')}
             </span>
