@@ -57,6 +57,9 @@ export interface ClaudeRequest {
 
 const ENDPOINT = '/api/iris/claude';
 
+/** Which provider and model wrote the last answer (the route tries several in turn). */
+export let lastAnswer: { provider: string; model: string } = { provider: '', model: '' };
+
 /** A failure the route described, with a sentence a person can act on. */
 export class ClaudeError extends Error {
   constructor(message: string, public code: string) {
@@ -98,7 +101,8 @@ async function run(req: ClaudeRequest, onText?: (delta: string) => void): Promis
 
   const handle = (line: string) => {
     if (!line.trim()) return;
-    const event = JSON.parse(line) as { delta?: string; done?: boolean; error?: string; code?: string };
+    const event = JSON.parse(line) as { delta?: string; done?: boolean; error?: string; code?: string; provider?: string; model?: string };
+    if (event.done) lastAnswer = { provider: event.provider ?? 'claude', model: event.model ?? '' };
     if (event.error) throw new ClaudeError(event.error, event.code ?? 'stream');
     if (event.delta) {
       text += event.delta;

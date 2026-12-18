@@ -221,7 +221,7 @@ export const TOUR_STEPS: TourStep[] = [
     id: 'ask',
     title: 'Ask Otto',
     body:
-      "Otto, the AI assistant: click Osman's face to chat. It talks in Dr. Osman Gültekin's style (sarcastic, the odd dad joke) and quietly draws on your live data, your Data Library and Osman's research. It is an AI, not Osman himself.",
+      "Otto, the AI assistant: click Osman's face to chat. It talks in Dr. Osman Gültekin's style (sarcastic, the odd dad joke) and quietly draws on your live data, your Data Library and Osman's research. It is an AI, not Osman himself. With no connection it still understands the question and answers from your data offline. Conversations with Otto are saved to train and improve it.",
     route: '/',
     targets: ['[data-tour="ask"]'],
   },

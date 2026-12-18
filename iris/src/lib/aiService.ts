@@ -1100,6 +1100,10 @@ export interface AskIrisResult {
   source: AskIrisSource;
   /** Set when a configured cloud provider failed and IRIS fell back. */
   notice?: string;
+  /** Who wrote the answer, e.g. "groq/openai/gpt-oss-120b" or "engine". */
+  provider?: string;
+  /** What the offline brain understood the question to be. */
+  intent?: string;
 }
 
 
@@ -1153,7 +1157,8 @@ export async function askIris(
         effort: small ? ('low' as const) : ('medium' as const),
       };
       const response = onText ? await claudeStream(req, onText) : await claudeComplete(req);
-      return { response, source: 'claude' };
+      const { lastAnswer } = await import('@/lib/claudeClient');
+      return { response, source: 'claude', provider: [lastAnswer.provider, lastAnswer.model].filter(Boolean).join('/') };
     } catch (err) {
       // Fall back quietly: the user gets Otto's offline answer, never an error.
       console.warn('[IRIS] Claude failed for Ask Otto, using the offline engine:', await describeClaudeError(err), err);
@@ -1178,8 +1183,8 @@ export async function askIris(
   }
 
   const { runLocalEngine } = await import('@/lib/localEngine');
-  const data = (await runLocalEngine('ai-chat', body)) as { response: string };
-  return { response: data.response, source: 'engine', notice };
+  const data = (await runLocalEngine('ai-chat', body)) as { response: string; intent?: string };
+  return { response: data.response, source: 'engine', notice, provider: 'offline-brain', intent: data.intent };
 }
 
 // ---------------------------------------------------------------------------

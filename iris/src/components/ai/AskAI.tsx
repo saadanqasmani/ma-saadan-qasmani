@@ -19,6 +19,7 @@ const COPY = {
   en: {
     title: 'Ask Otto',
     tag: "AI assistant in Dr. Osman Gültekin's style. Not Osman himself.",
+    trainNote: 'Your conversations with Otto are saved and used to train and improve Otto.',
     hello: 'oof ya, hey. what are we fixing today?',
     sub: 'Ask me anything: partnerships, students, your IMG/IPI, or international education in general.',
     placeholder: 'Message Otto…',
@@ -33,7 +34,8 @@ const COPY = {
   },
   tr: {
     title: "Otto'ya Sor",
-    tag: "Dr. Osman Gültekin'in üslubunda bir yapay zekâ asistanı. Osman Hoca'nın kendisi değil.",
+    tag: "Dr. Osman Gültekin'in üslubunda bir yapay zekâ asistanı. Osman'ın kendisi değil.",
+    trainNote: "Otto ile konuşmalarınız kaydedilir ve Otto'yu eğitmek ve geliştirmek için kullanılır.",
     hello: 'oof ya, selam. bugün neyi düzeltiyoruz?',
     sub: 'Ortaklıklar, öğrenciler, IMG/IPI ya da genel olarak uluslararası eğitim: ne isterseniz sorun.',
     placeholder: "Otto'ya yazın…",
@@ -158,6 +160,16 @@ export function AskAI() {
       return next;
     });
     setBusy(false);
+    void import('@/lib/cloud').then(({ logOttoConversation }) =>
+      logOttoConversation({
+        question,
+        reply: ottoStyle(result.response),
+        provider: result.provider ?? result.source,
+        intent: result.intent,
+        language,
+        institution: selectedUniversity?.name,
+      })
+    );
   };
 
   // The search palette (and anything else) can open Ask Otto with a question.
@@ -351,6 +363,7 @@ export function AskAI() {
                 <ArrowUp className="h-5 w-5" />
               </button>
             </div>
+            <p className="px-3 pt-1.5 text-center text-[10.5px] leading-snug text-muted-foreground">{copy.trainNote}</p>
           </div>
         </div>
       )}
