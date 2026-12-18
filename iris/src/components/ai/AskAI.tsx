@@ -6,6 +6,8 @@ import { askIris, type AskIrisSource } from '@/lib/aiService';
 import { cn } from '@/lib/utils';
 import { OTTO, ottoStyle } from '@/lib/otto';
 import { DeviceModelCard } from '@/components/ai/DeviceModelCard';
+import { ActionCard } from '@/components/ai/ActionCard';
+import type { OttoProposal, SaveResult } from '@/lib/ottoActions';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -13,6 +15,9 @@ interface Message {
   source?: AskIrisSource;
   notice?: string;
   streaming?: boolean;
+  /** A change Otto proposes, shown as a card to confirm. */
+  proposal?: OttoProposal;
+  done?: SaveResult | 'discarded';
 }
 
 const COPY = {
@@ -128,6 +133,24 @@ export function AskAI() {
       { role: 'assistant', content: '', streaming: true },
     ]);
     setBusy(true);
+
+    // Requests to draft or record something get a card to confirm, not an AI answer.
+    const actions = await import('@/lib/ottoActions');
+    const kind = actions.detectAction(question);
+    if (kind) {
+      const built = await actions.buildProposal(kind, question, selectedUniversity?.id ?? null, language);
+      const content = 'error' in built ? built.error : actions.proposalIntro(built);
+      setMessages((prev) => {
+        const next = [...prev];
+        next[next.length - 1] = { role: 'assistant', content, source: 'engine', proposal: 'error' in built ? undefined : built };
+        return next;
+      });
+      setBusy(false);
+      void import('@/lib/cloud').then(({ logOttoConversation }) =>
+        logOttoConversation({ question, reply: content, provider: 'otto-actions', intent: `action:${kind}`, language, institution: selectedUniversity?.name })
+      );
+      return;
+    }
 
     const result = await askIris(
       {
@@ -316,7 +339,18 @@ export function AskAI() {
                         )}
                       </div>
                       </div>
-                      {label && (
+                      {m.proposal && (
+                        <div className="w-full pl-9">
+                          <ActionCard
+                            proposal={m.proposal}
+                            done={m.done}
+                            onDone={(result, final) =>
+                              setMessages((prev) => prev.map((x, j) => (j === i ? { ...x, proposal: final, done: result } : x)))
+                            }
+                          />
+                        </div>
+                      )}
+                      {label && !m.proposal && (
                         <div className="flex items-center gap-1 pl-11 pr-2 text-[11px] text-muted-foreground">
                           <label.icon className="h-3 w-3" />
                           {label.text}

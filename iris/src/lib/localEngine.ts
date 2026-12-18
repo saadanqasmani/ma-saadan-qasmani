@@ -465,7 +465,7 @@ export async function mentionsUniversity(question: string): Promise<boolean> {
 }
 
 /** Universities named in a question, matched by full name or short name ("Koç", "Harvard"). */
-function namedUniversities(question: string, unis: Row[]): Row[] {
+export function namedUniversities(question: string, unis: Row[]): Row[] {
   const q = question.toLocaleLowerCase('en-US');
   const words = new Set(q.split(/[^\p{L}\p{N}]+/u).filter(Boolean));
   // Acronyms written in capitals ("TUM", "LSE", "UCL"), matched to the initials of a name.
