@@ -12,7 +12,7 @@
  *   has to be stored in GitHub. IRIS_APP_UPLOAD_KEY is a manual fallback.
  */
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { issueSignedToken, list, presignUrl } from "@vercel/blob";
+import { del, issueSignedToken, list, presignUrl } from "@vercel/blob";
 
 export const APP_PREFIX = "iris-apps/";
 export const APP_REPO = "saadanqasmani/pacta-scholastica-ai";
@@ -94,4 +94,19 @@ export async function latestDownloads(): Promise<AppDownload[]> {
     });
   }
   return out;
+}
+
+/**
+ * Before a new build uploads, delete all but the newest installer for that
+ * platform. The newest stays as the fallback if the upload fails, so the
+ * store holds at most two per platform and stays under the 1 GB Hobby quota.
+ */
+export async function pruneOldInstallers(platform: Platform): Promise<number> {
+  const { blobs } = await list({ prefix: `${APP_PREFIX}${platform}/`, limit: 1000 });
+  const stale = blobs
+    .sort((a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime())
+    .slice(1)
+    .map((b) => b.url);
+  if (stale.length) await del(stale);
+  return stale.length;
 }
