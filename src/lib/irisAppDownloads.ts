@@ -11,6 +11,7 @@
  *   can upload. It proves who it is with GitHub's OIDC token, so no secret
  *   has to be stored in GitHub. IRIS_APP_UPLOAD_KEY is a manual fallback.
  */
+import { createHmac } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { del, issueSignedToken, list, presignUrl } from "@vercel/blob";
 
@@ -72,8 +73,104 @@ export interface AppDownload {
   uploadedAt: string;
 }
 
+// ── Private GitHub releases (current store) ────────────────────────────────
+// The app build publishes the installers as release files in a PRIVATE repo.
+// IRIS_RELEASES_TOKEN (Vercel env, fine-grained, Contents: read on that repo)
+// lets the server read them. Visitors get a link to /api/iris/app/file that
+// carries a signed 30-minute ticket; it redirects to GitHub's own temporary
+// download address, so the files never get a permanent public URL.
+export const RELEASES_REPO = "saadanqasmani/iris-app-releases";
+const ASSET_NAME: Record<Platform, RegExp> = { windows: /\.exe$/i, android: /\.apk$/i };
+
+function releasesToken(): string | null {
+  return process.env.IRIS_RELEASES_TOKEN?.trim() || null;
+}
+
+async function gh(path: string, init?: RequestInit): Promise<Response> {
+  return fetch(`https://api.github.com${path}`, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${releasesToken()}`,
+      "X-GitHub-Api-Version": "2022-11-28",
+      "User-Agent": "iris-downloads",
+      ...(init?.headers ?? {}),
+    },
+    cache: "no-store",
+  });
+}
+
+interface GhAsset { id: number; name: string; size: number; updated_at: string }
+
+async function newestAssets(): Promise<Partial<Record<Platform, GhAsset>>> {
+  const r = await gh(`/repos/${RELEASES_REPO}/releases?per_page=10`, { headers: { Accept: "application/vnd.github+json" } });
+  if (!r.ok) throw new Error(`GitHub releases: ${r.status}`);
+  const releases = (await r.json()) as { draft: boolean; assets: GhAsset[] }[];
+  const out: Partial<Record<Platform, GhAsset>> = {};
+  for (const rel of releases) {
+    if (rel.draft) continue;
+    for (const platform of PLATFORMS) {
+      if (out[platform]) continue;
+      const a = rel.assets.find((x) => ASSET_NAME[platform].test(x.name));
+      if (a) out[platform] = a;
+    }
+  }
+  return out;
+}
+
+function ticketKey(): string {
+  return `${releasesToken() ?? ""}|${process.env.IRIS_APP_CODE ?? ""}`;
+}
+
+function signTicket(assetId: number, validUntil: number): string {
+  const body = `${assetId}.${validUntil}`;
+  const mac = createHmac("sha256", ticketKey()).update(body).digest("base64url");
+  return `${body}.${mac}`;
+}
+
+/** The asset id a ticket allows, or null if it is forged or expired. */
+export function readTicket(ticket: string | null): number | null {
+  if (!ticket || !releasesToken()) return null;
+  const [id, until, mac] = ticket.split(".");
+  if (!id || !until || !mac || Number(until) < Date.now()) return null;
+  const expected = createHmac("sha256", ticketKey()).update(`${id}.${until}`).digest("base64url");
+  return sameSecret(mac, expected) ? Number(id) : null;
+}
+
+/** GitHub's own short-lived download address for a private release file. */
+export async function assetDownloadUrl(assetId: number): Promise<string | null> {
+  const r = await gh(`/repos/${RELEASES_REPO}/releases/assets/${assetId}`, {
+    headers: { Accept: "application/octet-stream" },
+    redirect: "manual",
+  });
+  return r.headers.get("location");
+}
+
+async function githubDownloads(origin: string): Promise<AppDownload[]> {
+  const assets = await newestAssets();
+  const validUntil = Date.now() + LINK_MINUTES * 60_000;
+  const out: AppDownload[] = [];
+  for (const platform of PLATFORMS) {
+    const a = assets[platform];
+    if (!a) continue;
+    out.push({
+      platform,
+      name: a.name,
+      url: `${origin}/api/iris/app/file?t=${encodeURIComponent(signTicket(a.id, validUntil))}`,
+      size: a.size,
+      uploadedAt: new Date(a.updated_at).toISOString(),
+    });
+  }
+  return out;
+}
+
 /** The newest installer per platform, each with a fresh short-lived link. */
-export async function latestDownloads(): Promise<AppDownload[]> {
+export async function latestDownloads(origin = "https://www.saadanqasmani.com"): Promise<AppDownload[]> {
+  if (releasesToken()) return githubDownloads(origin);
+  return blobDownloads();
+}
+
+/** Earlier store (Vercel Blob), used only while IRIS_RELEASES_TOKEN is unset. */
+async function blobDownloads(): Promise<AppDownload[]> {
   const { blobs } = await list({ prefix: APP_PREFIX, limit: 1000 });
   const out: AppDownload[] = [];
   const validUntil = Date.now() + LINK_MINUTES * 60_000;

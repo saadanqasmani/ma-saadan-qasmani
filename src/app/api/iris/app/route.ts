@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
   }
   tries.delete(ip);
   try {
-    const downloads = await latestDownloads();
+    const downloads = await latestDownloads(request.nextUrl.origin);
     return NextResponse.json({ downloads, ios: null }, { headers: noStore });
   } catch (err) {
     console.error("[iris-app] listing downloads failed", err);
