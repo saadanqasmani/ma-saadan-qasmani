@@ -71,14 +71,14 @@ export const TOUR_STEPS: TourStep[] = [
     title: 'Five windows',
     body:
       'IRIS is organized into five windows: Executive Overview, Academic Relations, Mobility, Recruitment, and ' +
-      'Library & Settings. On a phone they sit in the tab bar at the bottom of the screen.',
+      'Library & Settings. On a computer they sit in the sidebar on the left, which you can close and reopen with the arrow at its top. On a phone they sit in the tab bar at the bottom, and the menu button opens the full list.',
     route: '/',
     targets: ['[data-tour="windows"]'],
   },
   {
     id: 'tabs',
     title: 'Screens inside each window',
-    body: 'Each window holds several screens. These tabs switch between them.',
+    body: 'Each window holds several screens, listed under its name. Click one to switch.',
     route: '/',
     targets: ['[data-tour="tabs"]'],
     optional: true,
