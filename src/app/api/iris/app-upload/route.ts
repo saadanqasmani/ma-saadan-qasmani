@@ -6,7 +6,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
-import { APP_PREFIX, uploaderIsTrusted } from "@/lib/irisAppDownloads";
+import { APP_PREFIX, pruneOldInstallers, uploaderIsTrusted, type Platform } from "@/lib/irisAppDownloads";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,6 +22,8 @@ export async function POST(request: NextRequest) {
       onBeforeGenerateToken: async (pathname, clientPayload) => {
         if (!pathname.startsWith(APP_PREFIX) || !PATH.test(pathname)) throw new Error("Bad path.");
         if (!(await uploaderIsTrusted(clientPayload))) throw new Error("Not allowed.");
+        // Free space first: the store is capped at 1 GB on the Hobby plan.
+        await pruneOldInstallers(pathname.split("/")[1] as Platform);
         return {
           allowedContentTypes: [
             "application/vnd.android.package-archive",
