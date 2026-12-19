@@ -116,8 +116,9 @@ export const TOUR_STEPS: TourStep[] = [
     id: 'diagnostics',
     title: 'IMG/IPI Diagnostics',
     body:
-      'Measures your internationalization gap (IMG) and your capacity to close it (IPI), shows where the gap ' +
-      'comes from, forecasts how much each IRIS module would improve it, and suggests the order to do them in.',
+      'The backbone of IRIS. It opens on your latest report: the full diagnosis of your gap (IMG) and capacity (IPI), ' +
+      'then an action plan of what to fix now, what to plan next and what to keep, with the part of your organization ' +
+      'behind each shortfall and the order to fix them in. Retake it with new numbers and everything recalculates.',
     route: '/diagnostics',
     targets: tab('/diagnostics', 'overview'),
   },
