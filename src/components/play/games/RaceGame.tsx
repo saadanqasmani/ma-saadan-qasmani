@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { castOf } from "@/lib/play/race/cast";
+import { portrait, type Mood } from "@/lib/play/race/moods";
 import { DUR, HEARTS, ITEMS, PLATES_FOR_TREAT, type ItemId } from "@/lib/play/race/sim";
 import { call, realtimeClient, type Realtime } from "../hooks";
 import { Engine, type Flight, type Msg, type Note, type Quiz } from "../race/engine";
@@ -34,7 +35,7 @@ type Hud = {
   quiz: Quiz | null;
   incoming: Flight[];
   notes: Note[];
-  field: { id: string; name: string; color: number; look: string; d: number; out: boolean; me: boolean; state: string }[];
+  field: { id: string; name: string; color: number; look: string; d: number; out: boolean; me: boolean; state: string; mood: Mood }[];
 };
 
 const ICONS = Object.fromEntries(Object.keys(ITEMS).map((k) => [k, iconUrl(k as ItemId)])) as Record<ItemId, string>;
@@ -63,7 +64,7 @@ function read(g: Engine): Hud {
     incoming: g.incoming,
     notes: g.notes,
     field: g.runners.map((r) => ({
-      id: r.id, name: r.name, color: r.color, look: r.look, d: r.d, out: r.out, me: r.me,
+      id: r.id, name: r.name, color: r.color, look: r.look, d: r.d, out: r.out, me: r.me, mood: g.mood(r),
       state: r.out ? "🚔" : r.quiz ? "❓" : r.drink > 0 ? "🍺" : r.trip > 0 ? "😵‍💫" : r.boost > 0 ? "🌶️" : r.stumble > 0 ? "💥" : "",
     })),
   };
@@ -400,6 +401,19 @@ export function RaceGame({ view, run, busy, isHost, realtime, onExit }: GameProp
   return createPortal(body, document.body);
 }
 
+/** Every face they can pull is kept loaded, so a change never blinks. */
+function Face({ look, mood }: { look: string; mood: Mood }) {
+  const [seen, setSeen] = useState<string[]>([]);
+  const src = portrait(castOf(look).id, mood);
+  if (!seen.includes(src)) setSeen([...seen, src]);
+  return (
+    <span className="race__pic">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {seen.map((s) => <img key={s} src={s} alt="" className={s === src ? "" : "race__hid"} />)}
+    </span>
+  );
+}
+
 /** The whole race on one line: a face for everybody, the leader at the right. Tap one to aim. */
 function Field({ hud, onAim }: { hud: Hud; onAim: (id: string) => void }) {
   const live = hud.field.filter((f) => !f.out).sort((a, b) => b.d - a.d);
@@ -426,8 +440,9 @@ function Field({ hud, onAim }: { hud: Hud; onAim: (id: string) => void }) {
             onClick={() => onAim(f.id)}
             aria-label={f.me ? "You" : `Aim at ${f.name}`}
             className={`race__face ${f.me ? "race__face--me" : ""} ${f.out ? "race__face--out" : ""} ${hud.aim === f.id && hud.items.length ? "race__face--aim" : ""}`}
-            style={{ left: `${x.toFixed(1)}%`, borderColor: f.me ? undefined : colorOf(f.color), backgroundImage: `url(/play/race/${castOf(f.look).id}.webp)` }}
+            style={{ left: `${x.toFixed(1)}%`, borderColor: f.me ? undefined : colorOf(f.color), }}
           >
+            <Face look={f.look} mood={f.mood} />
             {f.state && <i>{f.state}</i>}
           </button>
         ))}

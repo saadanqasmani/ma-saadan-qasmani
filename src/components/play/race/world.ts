@@ -1,9 +1,4 @@
 import * as THREE from "three";
-import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
-import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
-import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { BEKCI, castOf, SCALE, speech } from "@/lib/play/race/cast";
 import { DISTRICT, DUR, entZ, ITEMS, quarterAt, QUARTERS, rng, TRACK, xOf, type ItemId } from "@/lib/play/race/sim";
 import type { Engine, GameEvent, Runner } from "./engine";
@@ -13,6 +8,7 @@ import {
   MEDIAN, medianShape, padShape, plateShape, Shape, SIGNS, signPlane, signTexture, skylineShape, slideShapes,
 } from "./models";
 import { buildRig, setPose, type Pose, type Rig } from "./people";
+import { Mirror, Post, wet } from "./post";
 
 const AHEAD = 125;
 const FOG = 0x8c4468;
@@ -20,7 +16,7 @@ const FOG = 0x8c4468;
 const STONES = 7.2;
 
 /** One shape drawn many times. Filled afresh every frame. */
-class Pool {
+export class Pool {
   mesh: THREE.InstancedMesh;
   n = 0;
   private static m = new THREE.Matrix4();
@@ -59,7 +55,7 @@ class Pool {
 
 type Bit = { x: number; y: number; z: number; vx: number; vy: number; vz: number; s: number; life: number; age: number; c: THREE.Color; grow: number; spin: number };
 
-const SKY = {
+export const SKY = {
   vertexShader: "varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
   fragmentShader: `
     varying vec3 vP; uniform float time;
@@ -126,9 +122,8 @@ export class World {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(66, 1, 0.1, 700);
-  private composer: EffectComposer;
-  private bloom: UnrealBloomPass;
-  private feel: ShaderPass;
+  private post: Post;
+  private mirror = new Mirror();
   private sun: THREE.DirectionalLight;
   private sky: THREE.Mesh;
   private skyline: THREE.Mesh;
@@ -163,8 +158,6 @@ export class World {
     this.wide = g.street.tracks * TRACK + 0.7;
     const r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", stencil: false });
     this.renderer = r;
-    r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.02;
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
     this.scene.fog = new THREE.Fog(FOG, 58, AHEAD + 14);
@@ -188,7 +181,9 @@ export class World {
     this.scene.add(back);
     this.sun = new THREE.DirectionalLight(0xffa563, 3);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(1024, 1024);
+    this.sun.shadow.mapSize.set(2048, 2048);
+    // A low sun through dusty air: edges are soft.
+    this.sun.shadow.radius = 3.2;
     const sc = this.sun.shadow.camera;
     sc.left = -17; sc.right = 17; sc.top = 34; sc.bottom = -12; sc.near = 1; sc.far = 90;
     this.sun.shadow.bias = -0.0008;
@@ -205,14 +200,7 @@ export class World {
     this.buildThings();
     this.buildPeople();
 
-    const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
-    this.composer = new EffectComposer(r, target);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.5, 1.05);
-    this.composer.addPass(this.bloom);
-    this.feel = new ShaderPass(FEEL);
-    this.composer.addPass(this.feel);
-    this.composer.addPass(new OutputPass());
+    this.post = new Post(r, this.scene, this.camera, new THREE.Vector3(-0.24, 0.07, -1), FEEL);
 
     this.off = g.on((e) => this.react(e));
     this.resize();
@@ -227,7 +215,7 @@ export class World {
     const geo = new THREE.PlaneGeometry(this.wide, L, 6, 90);
     geo.rotateX(-Math.PI / 2);
     for (const t of [tex.map, tex.normal, tex.rough]) t.repeat.set(this.wide / STONES, L / STONES);
-    const mat = bendable(new THREE.MeshStandardMaterial({ map: tex.map, normalMap: tex.normal, roughnessMap: tex.rough, color: QUARTERS[0].tint, roughness: 0.95, normalScale: new THREE.Vector2(1.1, 1.1), envMapIntensity: 1.5 }));
+    const mat = bendable(new THREE.MeshStandardMaterial({ map: tex.map, normalMap: tex.normal, roughnessMap: tex.rough, color: QUARTERS[0].tint, roughness: 0.95, normalScale: new THREE.Vector2(1.1, 1.1), envMapIntensity: 1.5 }), (s) => wet(s, this.mirror));
     this.road = new THREE.Mesh(geo, mat);
     this.road.receiveShadow = true;
     this.road.frustumCulled = false;
@@ -402,11 +390,9 @@ export class World {
     const ratio = Math.min(window.devicePixelRatio || 1, cap);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
-    this.composer.setPixelRatio(ratio);
-    this.composer.setSize(w, h);
-    this.bloom.setSize((w * ratio) / 2, (h * ratio) / 2);
+    this.post.size(w, h, ratio, this.quality);
+    this.mirror.size(w, h, ratio, this.quality);
     this.camera.aspect = w / h;
-    this.feel.uniforms.aspect.value = w / h;
   }
 
   /** Drops detail, never the other way, when a phone cannot keep up. */
@@ -444,7 +430,7 @@ export class World {
     this.placeBits(dt);
     this.placeTags(f);
 
-    const u = this.feel.uniforms;
+    const u = this.post.grade.uniforms;
     const near = (a: number, b: number, k: number) => a + (b - a) * Math.min(1, dt * k);
     u.time.value = this.time;
     u.trip.value = near(u.trip.value, high, 2.2);
@@ -455,7 +441,10 @@ export class World {
     u.danger.value = near(u.danger.value, f.quiz ? 0.8 : Math.max(close, this.flash * 0.6), 8);
     u.grey.value = near(u.grey.value, g.me?.out && f === g.me ? 1 : 0, 2);
     (this.sky.material as THREE.ShaderMaterial).uniforms.time.value = this.time;
-    this.composer.render(dt);
+    this.mirror.uniforms.uTime.value = this.time;
+    this.mirror.uniforms.uWet.value += ([0.46, 0.4, 0.62, 0.5, 0.44][quarterAt(f.d) % 5] - this.mirror.uniforms.uWet.value) * Math.min(1, dt);
+    this.mirror.draw(this.renderer, this.scene, this.camera, this.sun, [this.road, ...this.rigs.flatMap((q) => (q.vibe ? [q.vibe.group] : [])), this.pools.puff[0].mesh]);
+    this.post.render(dt, this.time);
   }
 
   private moveCamera(f: Runner, dt: number) {
@@ -604,7 +593,7 @@ export class World {
       const lean = Math.max(-1, Math.min(1, xOf(r.track, g.street.tracks) - r.x));
       const mode: Pose["mode"] = g.winner === r ? "win" : r.out ? "arrested" : r.quiz ? "caught" : g.t < 0 ? "idle" : r.drink > 0 ? "drink" : r.slide > 0 && r.y < 0.5 ? "slide" : "run";
       const spin = r.spin > 0 ? (1 - r.spin / DUR.spin) * Math.PI * 4 : r.slip > 0 ? r.slip * Math.PI * 4 : 0;
-      setPose(rig, { mode, stride: r.stride, air: r.y, spin, stumble: r.stumble, lean, smoking: r.smoke > 0, time: this.time }, dt);
+      setPose(rig, { mode, stride: r.stride, air: r.y, spin, stumble: r.stumble, lean, smoking: r.smoke > 0, time: this.time, mood: g.mood(r), talk: r.quiz || g.winner === r }, dt);
       rig.root.position.set(x, y + (rig.root.userData.y ?? 0), z);
       if (!r.spin && !r.slip) rig.root.rotation.y = -lean * 0.35;
       // Blinks while he cannot be hurt again.
@@ -648,7 +637,7 @@ export class World {
       const gap = gapOf(r);
       const held = r.quiz || r.out;
       cop.root.visible = true;
-      setPose(cop, { mode: held ? "idle" : "run", stride: this.time * 13, air: 0, spin: 0, stumble: 0, lean: 0, smoking: false, time: this.time }, dt);
+      setPose(cop, { mode: held ? "idle" : "run", stride: this.time * 13, air: 0, spin: 0, stumble: 0, lean: 0, smoking: false, time: this.time, mood: r.out ? "proud" : "fierce", talk: held && !r.out }, dt);
       const to = r.x + (held ? 0.62 : gap < 9 ? 0.55 : 0);
       cop.root.position.x = fresh ? to : cop.root.position.x + (to - cop.root.position.x) * Math.min(1, dt * 5);
       cop.root.position.y = 0;
@@ -754,8 +743,8 @@ export class World {
     this.scene.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); });
     this.icons.forEach((p) => p.mesh.dispose());
     this.paint.dispose();
-    this.bloom.dispose();
-    this.composer.dispose();
+    this.post.dispose();
+    this.mirror.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
   }

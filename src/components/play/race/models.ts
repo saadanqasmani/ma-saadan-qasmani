@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { rng } from "@/lib/play/race/sim";
+import { grain } from "./post";
 
 /*
  * Everything you see, modelled in code. Each object is many small shapes
@@ -36,6 +37,7 @@ export function bendable<T extends THREE.Material>(mat: T, extra?: (s: THREE.Web
 export function makePaint(opts: THREE.MeshStandardMaterialParameters = {}) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0, ...opts });
   return bendable(mat, (s) => {
+    grain(s, 7, 0.02, 0.22);
     s.vertexShader = "attribute float glow;\nvarying float vGlow;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvGlow = glow;");
     s.fragmentShader = "varying float vGlow;\n" + s.fragmentShader
       .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor = max(metalnessFactor, clamp(-vGlow, 0.0, 1.0));")

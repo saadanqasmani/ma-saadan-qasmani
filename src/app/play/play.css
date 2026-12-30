@@ -474,7 +474,10 @@
 .race__small { width: 42px; height: 42px; flex: none; border-radius: 14px; border: 2px solid rgba(255, 255, 255, 0.3); background: rgba(18, 5, 31, 0.6); color: var(--paper); font-size: 17px; font-weight: 900; }
 .race__field { flex: 1; max-width: 560px; height: 42px; padding: 0 20px; }
 .race__line { position: relative; height: 4px; margin-top: 19px; border-radius: 4px; background: rgba(255, 255, 255, 0.75); box-shadow: 0 0 0 2px rgba(18, 5, 31, 0.55); }
-.race__face { position: absolute; top: 50%; width: 32px; height: 32px; margin: -16px 0 0 -16px; padding: 0; border: 2.5px solid; border-radius: 50%; background: #6a3fc0 52% 24% / 165% auto no-repeat; box-shadow: 0 2px 5px rgba(18, 5, 31, 0.6); transition: left 0.25s linear; }
+.race__face { position: absolute; top: 50%; width: 32px; height: 32px; margin: -16px 0 0 -16px; padding: 0; border: 2.5px solid; border-radius: 50%; background: #6a3fc0; box-shadow: 0 2px 5px rgba(18, 5, 31, 0.6); transition: left 0.25s linear; }
+.race__pic { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; }
+.race__pic img { position: absolute; width: 165%; max-width: none; left: -34%; top: -20%; }
+.race__hid { opacity: 0; }
 .race__face::after { content: ""; position: absolute; inset: -8px -2px; }
 .race__face--me { z-index: 2; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-color: var(--yellow); }
 .race__face--aim { box-shadow: 0 0 0 3px var(--cyan); }

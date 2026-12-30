@@ -1,4 +1,6 @@
 import { TRIVIA } from "@/content/play/trivia";
+import { castOf } from "@/lib/play/race/cast";
+import type { Mood } from "@/lib/play/race/moods";
 import {
   bailFor, crateLoot, distAt, DUR, entZ, HEARTS, headStart, ITEMS, PLATES_FOR_TREAT, rng, RUNNER, speedAt, Street, thinkTime, THROWABLE,
   startTrack, timeAt, TRACK, tracksFor, watchmanAt, xOf, type Ent, type ItemId,
@@ -153,7 +155,55 @@ export class Engine {
     this.listeners.add(fn);
     return () => void this.listeners.delete(fn);
   }
+  /** Feelings that pass: what somebody is going through, and until when. */
+  private stirred = new Map<string, { mood: Mood; until: number }>();
+  private stir(r: Runner, mood: Mood, seconds: number) {
+    this.stirred.set(r.id, { mood, until: this.t + seconds });
+  }
+  private react(e: GameEvent) {
+    switch (e.e) {
+      case "smash": return this.stir(e.who, "fierce", 0.8);
+      case "crash": return this.stir(e.who, "hurt", 1.8);
+      case "boom": return this.stir(e.who, "shocked", 2);
+      case "treat": case "pad": return this.stir(e.who, "happy", 2);
+      case "pick": return this.stir(e.who, ITEMS[e.item].kind === "bad" ? "disgusted" : "happy", 1.6);
+      case "throw": return this.stir(e.who, "smug", 1.5);
+      case "shove": return this.stir(e.who, "fierce", 0.9);
+      case "caught": return this.stir(e.who, "shocked", 0.9);
+      case "right": return this.stir(e.who, "proud", 2.4);
+      case "wrong": return this.stir(e.who, "shocked", 1.5);
+      case "hit": {
+        if (e.result === "batted" || e.result === "blocked") return this.stir(e.who, "smug", 1.6);
+        if (e.result === "dodged") return this.stir(e.who, "happy", 1);
+        if (e.from && e.from !== e.who) this.stir(e.from, "happy", 2.2);
+        // Drink and smoke wear off slowly.
+        return this.stir(e.who, e.item === "beer" ? "drunk" : e.item === "smoke" ? "high" : e.item === "raita" ? "disgusted" : "dizzy", e.item === "beer" ? DUR.drink + 3 : e.item === "smoke" ? DUR.trip + 1.5 : 3);
+      }
+    }
+  }
+  /** What is written on their face right now. */
+  mood(r: Runner): Mood {
+    if (this.winner) return this.winner === r ? (castOf(r.look).sad ? "smug" : "happy") : this.t - r.outAt < 4 ? "crying" : "sad";
+    if (r.out) return this.t - r.outAt < 3 ? "crying" : "sad";
+    if (r.drink > 0) return "drunk";
+    const now = this.stirred.get(r.id);
+    const passing = now && now.until > this.t ? now.mood : null;
+    if (r.quiz) return passing === "shocked" || passing === "proud" ? passing : "scared";
+    if (r.stumble > 0) return "hurt";
+    if (r.slip > 0 || r.reverse > 0) return "dizzy";
+    if (r.trip > 0) return "high";
+    if (passing) return passing;
+    if (r.slow > 0) return "sleepy";
+    if (r.boost > 0) return "fierce";
+    if (this.t > 3 && r.d - r.chaser < 8) return "scared";
+    if (r.shield) return "proud";
+    if (r.hearts === 1) return "tired";
+    if (this.t > 8 && this.alive.length > 1 && this.alive.every((o) => o === r || o.d < r.d - 6)) return "proud";
+    return this.t > 40 && Math.sin(this.t * 0.3 + r.seat) > 0.6 ? "tired" : castOf(r.look).rests;
+  }
+
   private emit(e: GameEvent) {
+    this.react(e);
     this.listeners.forEach((fn) => fn(e));
   }
   private note(text: string, tone: Note["tone"] = "info") {

@@ -3,7 +3,9 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { SCALE, type Look } from "@/lib/play/race/cast";
+import { MOODS, type Feeling, type Mood, type Muscle } from "@/lib/play/race/moods";
 import { bendable, makePaint, Shape } from "./models";
+import { flesh, grain } from "./post";
 import { glowShell, makeVibe, type Vibe } from "./vibe";
 
 /*
@@ -22,6 +24,10 @@ export type Rig = {
   ready: Promise<void>;
   bones: Record<Bone, THREE.Object3D> | null;
   hipY: number;
+  /** The meshes that can pull a face. */
+  faces: THREE.Mesh[];
+  /** How much of each expression is showing. */
+  face: Record<string, number>;
   bottle: THREE.Mesh;
   joint: THREE.Mesh;
   /** What hangs in the air around them, if anything does. */
@@ -51,18 +57,43 @@ function dress(o: THREE.Object3D, look: Look) {
     }
     // Hair is flat cards, some facing away: a rim light would set it on fire.
     if (mat.name === "hair" || mat.transparent) {
-      bendable(mat);
+      bendable(mat, mat.name === "hair" ? thick : undefined);
       return;
     }
-    bendable(mat, (s) => {
+    const skin = mat.name === "skin";
+    bendable(mat, skin ? (s) => {
+      grain(s, 170, 0.0006, 0.05);
+      flesh(s);
+      rim(s);
+    } : (s) => {
+      grain(s, 120, 0.0016, 0.12);
+      rim(s);
+    });
+  });
+}
+
+/** Seen from afar, fine strands blur into something see-through. This gives them their body back. */
+function thick(s: THREE.WebGLProgramParametersWithUniforms) {
+  s.fragmentShader = s.fragmentShader.replace(
+    "#include <map_fragment>",
+    `#include <map_fragment>
+     #ifdef USE_MAP
+       vec2 texel = vMapUv * vec2(textureSize(map, 0));
+       vec2 gx = dFdx(texel), gy = dFdy(texel);
+       float far = max(0.0, 0.5 * log2(max(dot(gx, gx), dot(gy, gy))));
+       diffuseColor.a = min(1.0, diffuseColor.a * (1.0 + far * 0.55));
+     #endif`,
+  );
+}
+
+/** The light that catches an edge. */
+function rim(s: THREE.WebGLProgramParametersWithUniforms) {
       s.fragmentShader = s.fragmentShader.replace(
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>
          float rim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.5);
          totalEmissiveRadiance += rim * vec3(0.30, 0.15, 0.22) * (0.25 + diffuseColor.rgb);`,
       );
-    });
-  });
 }
 
 /** Fetches somebody, once. Call it early and they are there when needed. */
@@ -120,7 +151,7 @@ export function buildRig(look: Look, { fine = false } = {}): Rig {
   }
 
   const rig: Rig = {
-    look, root, bones: null, hipY: 1, bottle, joint, vibe, ready: Promise.resolve(),
+    look, root, bones: null, hipY: 1, faces: [], face: {}, bottle, joint, vibe, ready: Promise.resolve(),
     dispose: () => { alive = false; junk.forEach((j) => j.dispose()); },
   };
   rig.ready = fetchPerson(look, fine).then((src) => {
@@ -131,6 +162,7 @@ export function buildRig(look: Look, { fine = false } = {}): Rig {
     o.scale.setScalar(SCALE);
     const bones = Object.fromEntries(BONES.map((b) => [b, o.getObjectByName(b)!])) as Record<Bone, THREE.Object3D>;
     rig.hipY = bones.hips.position.y;
+    o.traverse((m) => { if (m instanceof THREE.Mesh && m.morphTargetDictionary) rig.faces.push(m); });
     bottle.position.set(-0.02, -0.09, 0.05);
     bottle.rotation.x = Math.PI / 2;
     bones.handR.add(bottle);
@@ -185,7 +217,32 @@ export type Pose = {
   lean: number;
   smoking: boolean;
   time: number;
+  mood?: Mood;
+  /** Their mouth is moving. */
+  talk?: boolean;
 };
+
+const MUSCLES: Muscle[] = ["blink", "smile", "open", "sad", "angry", "wow", "pain", "pout", "cocky"];
+
+/** Pulls a face, and blinks now and then like anybody would. */
+export function setFace(rig: Rig, mood: Mood, time: number, dt: number, talk = false) {
+  const want: Partial<Record<Muscle, number>> = (MOODS[mood] as Feeling).face;
+  const k = 1 - Math.exp(-dt * 11);
+  // Everyone blinks to their own clock.
+  const own = rig.look.id.charCodeAt(0) * 0.37 + rig.look.id.length;
+  const t = (time + own) % (2.7 + (own % 1.6));
+  const lid = t < 0.16 ? Math.sin((t / 0.16) * Math.PI) : 0;
+  for (const m of MUSCLES) {
+    let to = want[m] ?? 0;
+    if (m === "open" && talk) to = Math.max(to, 0.15 + 0.5 * Math.abs(Math.sin(time * 13) * Math.sin(time * 5.3 + 1)));
+    rig.face[m] = (rig.face[m] ?? 0) + (to - (rig.face[m] ?? 0)) * (m === "open" && talk ? Math.min(1, dt * 30) : k);
+  }
+  for (const f of rig.faces) {
+    const at = f.morphTargetDictionary!;
+    const w = f.morphTargetInfluences!;
+    for (const m of MUSCLES) if (at[m] !== undefined) w[at[m]] = m === "blink" ? Math.min(1, Math.max(rig.face.blink, lid)) : rig.face[m];
+  }
+}
 
 const ease = (a: number, b: number, k: number) => a + (b - a) * k;
 
@@ -254,6 +311,24 @@ export function setPose(rig: Rig, p: Pose, dt: number) {
   // The watch stays up where everyone can see it, whatever else is going on.
   if (rig.look.hold && p.mode !== "arrested" && p.mode !== "caught") { arms[0] = (p.mode === "idle" ? 0.55 : 0.9) + Math.sin(p.time * 5) * 0.04; elbows[0] = 1.6; out[0] = 0.02; }
   if (rig.look.thumb && p.mode === "idle") { arms[1] = 0.45 + breath * 0.03; elbows[1] = 1.65; }
+  // Whatever they feel goes through the whole body.
+  const mood = p.mood ?? "calm";
+  const f: Feeling = MOODS[mood];
+  const still = p.mode === "run" || p.mode === "idle";
+  const swing = f.sway ? Math.sin(p.time * (f.pace ?? 2)) * f.sway : 0;
+  const shiver = f.shake ? Math.sin(p.time * 47) * f.shake : 0;
+  if (p.mode !== "slide") {
+    bow += (f.bow ?? 0) * (still ? 1 : 0.5);
+    nod += f.nod ?? 0;
+    tilt += (f.tilt ?? 0) + swing * 0.7;
+    roll += swing + shiver * 0.5;
+    twist += shiver;
+    if (still) {
+      out = [out[0] + (f.out ?? 0), out[1] + (f.out ?? 0)];
+      arms = [arms[0] + (f.arms ?? 0), arms[1] + (f.arms ?? 0)];
+    }
+  }
+  setFace(rig, mood, p.time, dt, p.talk);
   if (p.spin) { arms = [1.4, 1.4]; elbows = [0.15, 0.15]; out = [1.2, 1.2]; }
 
   rig.root.rotation.x = ease(rig.root.rotation.x, rootX, k);
