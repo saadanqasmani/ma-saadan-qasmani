@@ -7,7 +7,7 @@ import type { GameId, RoomView } from "@/lib/play/types";
 export type Realtime = { url: string; key: string } | null;
 
 let client: SupabaseClient | null = null;
-function realtimeClient(cfg: Realtime): SupabaseClient | null {
+export function realtimeClient(cfg: Realtime): SupabaseClient | null {
   if (!cfg) return null;
   if (!client) client = createClient(cfg.url, cfg.key, { auth: { persistSession: false } });
   return client;
@@ -27,6 +27,7 @@ export async function call<T = { view?: RoomView; token?: string }>(body: Record
 
 export const ERRORS: Record<string, string> = {
   full: "That room is full (30 max).",
+  "full-5": "Biryani Run is full (5 max). Wait for a free lane!",
   started: "A game is already running in there. Wait for the next one!",
   "host-only": "Only the host can do that 👑",
   "need-2": "Need at least 2 players.",
@@ -187,13 +188,14 @@ export function useRoom(cfg: Realtime, game: GameId, name: string, onKicked: (wh
   const act = useCallback(
     async (op: string, data: Record<string, unknown> = {}) => {
       if (!token.current) return;
-      setBusy(true);
+      // A heartbeat is not something the player is waiting for.
+      if (op !== "beat") setBusy(true);
       try {
         const res = await call({ op, code: game, token: token.current, ...data });
         if (res.view) setView(res.view);
         return res;
       } finally {
-        setBusy(false);
+        if (op !== "beat") setBusy(false);
       }
     },
     [game],

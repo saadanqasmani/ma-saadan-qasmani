@@ -1,8 +1,9 @@
 /** Shapes shared by the game server and the phones. */
 
-export type GameId = "who" | "cards" | "never" | "truth" | "mafia";
+export type GameId = "who" | "cards" | "never" | "truth" | "mafia" | "run";
 
-export const GAMES: { id: GameId; title: string; tag: string; min: number }[] = [
+export const GAMES: { id: GameId; title: string; tag: string; min: number; max?: number }[] = [
+  { id: "run", title: "Biryani Run", tag: "Race through Istanbul. Last one uncooked wins.", min: 1, max: 5 },
   { id: "who", title: "Who Am I?", tag: "Everyone knows who you are. Except you.", min: 2 },
   { id: "cards", title: "Cards Against Saadan's Biryani", tag: "Fill the blank. Be filthy. Win the judge.", min: 3 },
   { id: "never", title: "Never Has Saadan Ever", tag: "One line, secret answers. Guess who has. Story time.", min: 3 },
@@ -108,6 +109,22 @@ export type MafiaView = {
   mafiaCount: number;
 };
 
+export type RunView = {
+  phase: "racing" | "done";
+  /** Goes up by one every race, so a late message can't land in the next. */
+  race: number;
+  /** Every phone builds the same street from this. */
+  seed: number;
+  /** The starting gun, and what the server's clock said just now. */
+  startAt: number;
+  now: number;
+  lanes: Record<string, number>;
+  /** How far I had got when this phone last reported in. */
+  metres: number;
+  out: { id: string; place: number; metres: number }[];
+  winnerId: string | null;
+};
+
 export type RoomView = {
   room: { id: string; code: string; game: GameId; phase: string; round: number; hostId: string | null };
   meId: string;
@@ -117,4 +134,5 @@ export type RoomView = {
   never?: NeverView;
   truth?: TruthView;
   mafia?: MafiaView;
+  run?: RunView;
 };

@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { GAMES, type GameId } from "@/lib/play/types";
+import { GAMES, MAX_PLAYERS, type GameId } from "@/lib/play/types";
 import { errorText, usePresence, useRoom, useRooms, type Realtime } from "./hooks";
 import { Avatar, Background, Pop, Toast, Waiting, useToast } from "./ui";
 import { WhoGame } from "./games/WhoGame";
@@ -10,6 +10,7 @@ import { CardsGame } from "./games/CardsGame";
 import { NeverGame } from "./games/NeverGame";
 import { TruthGame } from "./games/TruthGame";
 import { MafiaGame } from "./games/MafiaGame";
+import { RunGame, RunGuide, RunWaiting } from "./games/RunGame";
 
 const LOOK: Record<GameId, { emoji: string; color: string; tilt: number }> = {
   who: { emoji: "🕵️", color: "var(--cyan)", tilt: -2 },
@@ -17,6 +18,7 @@ const LOOK: Record<GameId, { emoji: string; color: string; tilt: number }> = {
   never: { emoji: "🫣", color: "var(--lime)", tilt: -1 },
   truth: { emoji: "🍾", color: "var(--orange)", tilt: 2 },
   mafia: { emoji: "🔪", color: "var(--violet)", tilt: -1.5 },
+  run: { emoji: "🏃", color: "var(--yellow)", tilt: -1.5 },
 };
 
 const noop = () => () => undefined;
@@ -312,6 +314,7 @@ function Room({
       ) : view.room.phase === "lobby" ? (
         <RoomLobby
           view={view}
+          max={meta.max ?? MAX_PLAYERS}
           isHost={isHost}
           busy={busy}
           here={here}
@@ -328,6 +331,22 @@ function Room({
         <NeverGame view={view} run={run} busy={busy} isHost={isHost} />
       ) : game === "truth" ? (
         <TruthGame view={view} run={run} busy={busy} isHost={isHost} />
+      ) : game === "run" && view.run && !(view.meId in view.run.lanes) ? (
+        <RunWaiting view={view} act={act} run={run} busy={busy} isHost={isHost} />
+      ) : game === "run" ? (
+        <RunGame
+          key={view.run?.race}
+          view={view}
+          run={run}
+          act={act}
+          busy={busy}
+          isHost={isHost}
+          realtime={realtime}
+          onLeave={async () => {
+            await leave();
+            onExit();
+          }}
+        />
       ) : (
         <MafiaGame view={view} run={run} busy={busy} isHost={isHost} />
       )}
@@ -387,6 +406,7 @@ function RoomLobby({
   busy,
   here,
   min,
+  max,
   tag,
   onStart,
   onKick,
@@ -396,6 +416,7 @@ function RoomLobby({
   busy: boolean;
   here: Set<string>;
   min: number;
+  max: number;
   tag: string;
   onStart: () => void;
   onKick: (id: string) => void;
@@ -410,7 +431,7 @@ function RoomLobby({
       <section className="panel p-4">
         <div className="mb-4 flex items-center justify-between">
           <span className="font-display text-sm">In the room</span>
-          <span className="chip">{view.players.length}/30</span>
+          <span className="chip">{view.players.length}/{max}</span>
         </div>
         <div className="grid grid-cols-4 gap-y-6 pt-2">
           <AnimatePresence>
@@ -457,6 +478,7 @@ function RoomLobby({
           <Waiting text={`Waiting for ${host?.name ?? "the host"} to start…`} />
         </div>
       )}
+      {view.room.game === "run" && <RunGuide solo={view.players.length === 1} />}
     </div>
   );
 }
