@@ -609,6 +609,16 @@
 .fight__btn--power { right: 78px; bottom: 100px; background: #3a2560; color: rgba(255, 255, 255, 0.65); }
 .fight__btn--power i { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(#2de2e6 var(--xp), transparent 0); -webkit-mask: radial-gradient(closest-side, transparent 80%, #000 82%); mask: radial-gradient(closest-side, transparent 80%, #000 82%); }
 .fight__btn--lit { color: var(--ink); background: radial-gradient(circle, #fff3b0, #ffd23f 45%, #ff3d9a); box-shadow: 0 5px 0 var(--ink), 0 0 26px #ffd23f; animation: race-ready 0.55s ease-in-out infinite; }
+.fight__swap { position: absolute; right: 156px; bottom: 122px; height: 40px; padding: 0 10px; display: flex; align-items: center; gap: 4px; border-radius: 99px; border: 3px solid var(--ink); background: var(--paper); box-shadow: 0 3px 0 var(--ink); font-size: 18px; pointer-events: auto; touch-action: none; }
+.fight__swap span { font-size: 13px; }
+.fight__swap:active { transform: translateY(3px); box-shadow: none; }
+.fight__stream { position: absolute; left: calc(14px + var(--sl)); bottom: calc(14px + var(--sb)); width: 240px; pointer-events: none; font-size: 13px; }
+.fight__stream ul { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; }
+.fight__stream li { width: fit-content; max-width: 100%; padding: 4px 10px; border-radius: 12px; background: rgba(18, 5, 31, 0.72); font-weight: 700; }
+.fight__stream li b { color: var(--cyan); }
+.fight__live { display: flex; gap: 6px; font-weight: 800; }
+.fight__live b { padding: 2px 9px; border-radius: 6px; background: #ff2d4a; color: #fff; }
+.fight__live span { padding: 2px 9px; border-radius: 6px; background: rgba(18, 5, 31, 0.72); }
 .fight__watch { position: absolute; left: 50%; bottom: calc(12px + var(--sb)); transform: translateX(-50%); padding: 5px 16px; border-radius: 99px; background: rgba(18, 5, 31, 0.72); font-size: 14px; white-space: nowrap; }
 
 .fight__vs { position: absolute; inset: 0; z-index: 1; background: #1b0a3a; overflow: hidden; }

@@ -129,6 +129,10 @@ export const kitOf = (look: string): Kit => KITS[look] ?? KITS.saddy;
 
 export type Super = {
   title: string;
+  /** It takes the fight out of them: their XP goes too. */
+  drains?: boolean;
+  /** On the button, for those with more than one to choose from. */
+  icon?: string;
   dur: number;
   /** When it hurts, and how much. */
   hits: [number, number][];
@@ -141,33 +145,69 @@ export const FLASH = 0.95;
 
 export const SUPERS: Record<string, Super> = {
   jakho: {
-    title: "AURA OVERLOAD", dur: 5, hits: [[1.9, 7], [2.5, 7], [3.1, 7], [3.9, 14]],
-    lines: [[0.1, "a", "You're standing in my aura."], [2.2, "v", "I... can't... move..."]],
+    title: "AURA OVERLOAD", dur: 6.2, hits: [[2, 7], [2.65, 7], [3.3, 7], [4.5, 14]],
+    lines: [[0.1, "a", "You're standing in my aura."], [1.2, "a", "Hah! Huh! Hoo!"], [2.7, "v", "Why... is he... so cool?!"], [4.9, "a", "Plus ten thousand aura."]],
   },
   mujahid: {
-    title: "THE FART", dur: 5.4, hits: [[1.7, 5], [2.3, 6], [2.9, 7], [3.9, 15]],
+    title: "THE FART", icon: "💨", dur: 5.4, hits: [[1.7, 5], [2.3, 6], [2.9, 7], [3.9, 15]],
     lines: [[0.1, "a", "I had beans for breakfast."], [1.95, "v", "Did you just FART?!"], [4.4, "a", "Better out than in."]],
   },
   lilichka: {
-    title: "STARDUST", dur: 5, hits: [[1.7, 5], [2.05, 5], [2.4, 5], [2.75, 5], [3.7, 14]],
+    title: "STARDUST", icon: "🌟", dur: 5, hits: [[1.7, 5], [2.05, 5], [2.4, 5], [2.75, 5], [3.7, 14]],
     lines: [[0.1, "a", "You need more sparkle, darling."], [4, "a", "Better."]],
   },
-  saddy: {
-    title: "THE LECTURE", dur: 11.5, hits: [[8.6, 10], [9.8, 25]],
+  dread: {
+    title: "SAD QUESTIONS", icon: "🥺", dur: 12.4, drains: true, hits: [[4.5, 7], [6.7, 7], [8.2, 7], [10.2, 13]],
     lines: [
-      [0.1, "a", "Sit down. This will not be short."],
-      [2, "a", "Intercultural competence development in international higher education."],
-      [4.6, "a", "My research looks at how it really develops. Slide 84 of 212."],
-      [5.4, "v", "Zzz..."],
-      [7.2, "a", "Which brings me to my methodology..."],
+      [0.1, "a", "Pause."],
+      [1.4, "a", "Do you want to win this match because you've never won at anything else in your life?"],
+      [4.8, "a", "When was the last time a friend texted you first?"],
+      [6.8, "v", "...My birthday. Two years ago."],
+      [8.3, "a", "And who's going to remember this fight?"],
+      [10.1, "v", "WAAAAAAH!"],
+      [11.6, "a", "Okay. Unpause."],
+    ],
+  },
+  lulu: {
+    title: "LULU!", icon: "🐈", dur: 7.9, hits: [[2.9, 4], [3.4, 5], [3.9, 5], [4.4, 5], [5.2, 15]],
+    lines: [
+      [0.1, "a", "LULUUUUUU!!!"],
+      [1.1, "v", "Who's Lulu?"],
+      [3, "v", "AAAH! GET IT OFF! GET IT OFF!"],
+      [6, "a", "Good job, Lulu. Mwah."],
+    ],
+  },
+  saddy: {
+    title: "THE LECTURE", icon: "📚", dur: 10.8, hits: [[9, 35]],
+    lines: [
+      [0.1, "a", "Take a seat. Class is in session."],
+      [1.7, "a", "Topic one: intercultural competence development."],
+      [3.6, "a", "Topic two: international academic relations."],
+      [5.1, "v", "Boooooring..."],
+      [6.2, "a", "Topic three: international higher education."],
+      [7.7, "v", "Zzz... zzz..."],
+      [9.6, "a", "That will be on the exam."],
+    ],
+  },
+  biryani: {
+    title: "THE BIRYANI", icon: "🍛", dur: 9.6, hits: [[6.1, 4], [6.6, 5], [7.1, 5], [7.6, 5], [8.1, 16]],
+    lines: [
+      [0.1, "a", "Wait. Have you eaten?"],
+      [2.7, "a", "Here. I made it myself."],
+      [4.5, "v", "Mmm! This is so good..."],
+      [5.75, "v", "SPICY!!! SPICYYYYY!!!"],
+      [8.6, "a", "That was the mild one."],
     ],
   },
   pleeboo: {
-    title: "THE VLOG", dur: 8.2, hits: [[3.6, 16], [4.3, 18]],
+    title: "LIVE STREAM", dur: 10.2, hits: [[8.02, 34]],
     lines: [
-      [0.1, "a", "What's up guys, we're live from Istanbul!"],
-      [2.2, "a", "Say hi to the vlog!"],
-      [5, "a", "According to Wikimedia, this person just got KO'd."],
+      [0.1, "a", "Hey yo, what's up, gang!"],
+      [1.6, "a", "Today we're gonna be beating this dumbass."],
+      [3.6, "v", "...Are you filming me?"],
+      [5, "a", "Look at this dumbass. Say hi to the gang!"],
+      [7, "a", "Gang, watch this."],
+      [8.7, "a", "Don't forget to like and subscribe!"],
     ],
   },
   nada: {
@@ -180,7 +220,7 @@ export const SUPERS: Record<string, Super> = {
   },
   moses: {
     title: "THE PHONE CALL", dur: 7.4, hits: [[3.6, 4], [3.95, 4], [4.3, 4], [4.65, 4], [5, 4], [5.7, 14]],
-    lines: [[0.1, "a", "Hello? Bhai, send the boys."], [2.5, "v", "Who did you just call?"], [6.3, "a", "Pakistan zindabad."]],
+    lines: [[0.1, "a", "Hello? HELP ME BABA!"], [2.5, "v", "Who did you just call?"], [6.3, "a", "Pakistan zindabad."]],
   },
   assel: {
     title: "NI HAO", dur: 5.2, hits: [[2, 14], [2.9, 20]],
@@ -191,7 +231,9 @@ export const SUPERS: Record<string, Super> = {
     lines: [[0.1, "a", "Say one more thing about my scarf."], [2.5, "v", "It's... a very... nice... scarf..."]],
   },
 };
-export const superOf = (look: string): Super => SUPERS[look] ?? SUPERS.saddy;
+export const superOf = (id: string): Super => SUPERS[id] ?? SUPERS.saddy;
+/** Which specials somebody has. Most people have the one that carries their name. */
+export const specialsOf = (look: string): string[] => (look === "saddy" ? ["saddy", "biryani"] : look === "lilichka" ? ["lilichka", "lulu"] : look === "mujahid" ? ["mujahid", "dread"] : [look]);
 
 /* --- what falls out of the sky ------------------------------------------------------- */
 

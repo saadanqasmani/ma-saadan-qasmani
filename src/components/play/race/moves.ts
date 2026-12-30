@@ -107,8 +107,10 @@ export const cycleOf = (name: string, tall: number) => (clips?.get(name)?.len ??
 export function sway(name: string, time: number, pace = 1): number {
   const c = clips?.get(name);
   if (!c?.fps) return 0;
-  const long = (c.f - 1) / c.fps / pace;
-  return 0.5 - 0.5 * Math.cos((time / long) * PI);
+  // He gets bored and crouches after a while. We only want him while he stands.
+  const some = name === "w_easy" ? 0.13 : 1;
+  const long = max(2.2, ((c.f - 1) / c.fps) * some) / pace;
+  return some * (0.5 - 0.5 * Math.cos((time / long) * PI));
 }
 
 /** Which parts of somebody take the recording, and how much. */

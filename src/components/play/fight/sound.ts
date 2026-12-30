@@ -102,7 +102,7 @@ export class Sound extends Synth {
     const s = this.g.special;
     if (!s) { this.scene = null; return; }
     if (this.scene !== s) { this.scene = s; this.cue = 0; }
-    const cues = SCENES[s.look] ?? [];
+    const cues = SCENES[s.id] ?? [];
     while (this.cue < cues.length && s.t >= cues[this.cue][0]) { cues[this.cue][1](this); this.cue += 1; }
   }
 
@@ -227,6 +227,7 @@ export class Sound extends Synth {
         return this.grunt(e.who, at.heavy ? "ow" : "hurt");
       }
       case "beat":
+        if (e.soft) { this.run([3, 0, -5], 294, 0.16, 0.7, 0.14, "sine"); return this.grunt(e.who, "hurt"); }
         this.thud(e.last ? 1.4 : 0.95);
         if (e.last) { this.boom(1); this.crowd(1.3, 2); }
         return this.grunt(e.who, e.last ? "ow" : "hurt");
@@ -244,7 +245,7 @@ export class Sound extends Synth {
       case "super":
         this.t(60, 700, 0.75, 0.3, "sawtooth"); this.n(300, 0.8, 0.45, 5000); this.boom(0.7); this.ding(1175, 1.6, 0.2, 0.12);
         this.crowd(1, 1.6);
-        return this.call(superOf(e.who.look).title.toLowerCase());
+        return this.call(superOf(e.id).title.toLowerCase());
     }
   }
 }
@@ -255,13 +256,19 @@ const inOrder = (...c: (Cue | Cue[])[]): Cue[] => (c.flatMap((x) => (typeof x[0]
 /** What each special sounds like from the inside. */
 const SCENES: Record<string, Cue[]> = {
   // A drone that will not resolve.
-  jakho: inOrder([0.9, (s) => { s.t(55, 58, 3, 0.3, "sawtooth"); s.t(82, 87, 3, 0.16, "sawtooth"); s.t(110, 220, 3, 0.1, "square"); }], every(1.1, 3.6, 0.6, (s, i) => s.t(330 + i * 60, 90, 0.5, 0.18)), [3.6, (s) => s.t(900, 60, 0.3, 0.35, "sawtooth")]),
+  jakho: inOrder([0.9, (s) => { s.t(55, 58, 3, 0.3, "sawtooth"); s.t(82, 87, 3, 0.16, "sawtooth"); s.t(110, 220, 3, 0.1, "square"); }], every(1.1, 3.6, 0.6, (s, i) => s.t(330 + i * 60, 90, 0.5, 0.18)), ...[1.2, 1.95, 2.6, 3.25, 3.85].map((t, i): Cue => [t, (s) => { s.whoosh(false); s.mouth(150 - i * 6, 120, 0.2, 0.3, ["a", "a"], 0.05); s.ding(1760 + i * 220, 0.4, 0.08, 0.1); }]), [4.2, (s) => s.t(900, 60, 0.3, 0.35, "sawtooth")]),
   // A tap left running, flies, and one unmistakable noise.
   mujahid: inOrder([1.7, (s) => s.fart(0.4, 1, 88)], [2.3, (s) => s.fart(0.5, 1.1, 112)], [2.9, (s) => s.fart(0.3, 0.9, 150)], [2.05, (s) => s.mouth(230, 170, 0.6, 0.2, ["u", "e"], 0, 0.12)], [3.15, (s) => s.fart(0.5, 0.35, 190)], [3.76, (s) => { s.fart(1.25, 1.7, 66); s.boom(0.8); }], [5.05, (s) => s.fart(0.16, 0.7, 170)]),
   lilichka: inOrder([0.1, (s) => s.run([0, 4, 7, 11, 14, 16, 19], 659, 0.09, 0.6, 0.12, "sine")], ...[1.35, 1.7, 2.05, 2.4].map((t, i): Cue => [t, (s) => { s.n(2400, 0.3, 0.25, 6000); s.ding(1320 + i * 220, 0.6, 0.14); }]), [3.05, (s) => s.t(1900, 300, 0.65, 0.2)], [3.75, (s) => s.run([19, 16, 14, 11, 7, 4, 0], 1046, 0.05, 0.6, 0.1, "sine")]),
-  // Chalk, a clock, snoring, and then the book.
-  saddy: inOrder([0.72, (s) => { s.thud(0.8); s.n(500, 0.12, 0.4, 200); }], [1.15, (s) => s.clack()], every(1.9, 7.8, 1, (s, i) => s.t(i % 2 ? 900 : 1150, 800, 0.03, 0.1, "square")), ...[2, 3.4, 4.6, 6, 7.2].map((t): Cue => [t, (s) => { s.clack(); s.n(1500, 0.25, 0.12, 2600); }]), every(5.4, 8.4, 1.05, (s, i) => (i % 2 ? s.n(900, 0.7, 0.12, 500) : s.mouth(78, 92, 0.75, 0.24, ["u", "o"], 0, 0.3))), [8.35, (s) => s.whoosh(true)], [8.62, (s) => s.mouth(190, 420, 0.3, 0.25, ["a", "e"])], [9.5, (s) => { s.t(90, 700, 0.3, 0.25, "sawtooth"); s.whoosh(true); }]),
-  pleeboo: inOrder([0.1, (s) => { s.run([0, 0, 7, 5], 220, 0.1, 0.12, 0.16, "square"); s.t(1250, 1250, 0.12, 0.2); }], ...[1.2, 1.9, 2.6].map((t): Cue => [t, (s) => { s.clack(); s.n(5000, 0.09, 0.3, 2500); }]), [3.2, (s) => s.whoosh(true)], [3.62, (s) => { s.n(4200, 0.3, 0.5, 1500); s.t(1400, 500, 0.2, 0.2, "square"); }], [3.75, (s) => s.t(400, 1200, 0.5, 0.12)], [4.32, (s) => { s.n(5200, 0.5, 0.5, 1200); s.ding(1700, 0.7, 0.14); }], [5, (s) => s.run([0, 4, 7], 523, 0.12, 0.3, 0.12, "square")]),
+  // Everything stops. A slow piano, rain, and somebody trying not to.
+  dread: inOrder([0.15, (s) => { s.t(700, 90, 0.5, 0.25, "square"); s.clack(); }], ...[1.2, 3, 4.8, 6.6, 8.4, 10.2].map((t, i): Cue => [t, (s) => s.run([[0, 7, 12, 15], [-4, 3, 8, 12], [-7, 0, 5, 8], [-5, 2, 7, 11]][i % 4], 220, 0.42, 1.5, 0.16, "sine")]), every(4.8, 11.6, 0.3, (s) => s.n(3800, 0.34, 0.07, 3000)), every(7, 10, 0.6, (s, i) => s.mouth(300 - (i % 2) * 40, 230, 0.26, 0.13, ["u", "e"], 0, 0.2)), [10.1, (s) => s.mouth(330, 520, 1.3, 0.3, ["a", "a"], 0, 0.15)], [11.6, (s) => { s.t(90, 700, 0.4, 0.2, "square"); s.clack(); }]),
+  // A scream, small feet very fast, and everything a cat can say.
+  lulu: inOrder([0.1, (s) => { s.mouth(520, 760, 0.45, 0.3, ["u", "u"]); s.mouth(760, 600, 0.6, 0.3, ["u", "u"], 0.42); }], every(1.35, 2.45, 0.09, (s, i) => s.n(700, 0.03, 0.12 + i * 0.015, 260)), [1.9, (s) => s.mouth(560, 780, 0.3, 0.2, ["e", "a"])], [2.42, (s) => { s.whoosh(true); s.mouth(700, 1150, 0.55, 0.3, ["a", "e"]); s.n(5200, 0.5, 0.3, 3600); }], ...[2.9, 3.4, 3.9, 4.4].map((t, i): Cue => [t, (s) => { s.n(6500, 0.09, 0.45, 2200); s.n(4200, 0.12, 0.3, 1500); s.mouth(620 + i * 60, 980, 0.32, 0.22, ["e", "a"], 0.08); }]), [4.7, (s) => s.n(5000, 0.45, 0.35, 3800)], [5.15, (s) => { s.whoosh(true); s.mouth(900, 1300, 0.3, 0.25, ["a", "e"]); }], every(5.65, 6.4, 0.13, (s) => s.n(700, 0.03, 0.1, 260)), [7, (s) => s.mouth(520, 680, 0.4, 0.24, ["i", "a"])], every(7.2, 7.8, 0.05, (s) => s.t(62, 58, 0.04, 0.1))),
+  // Furniture, chalk, a clock, snoring, and then the floor.
+  saddy: inOrder([0.72, (s) => { s.thud(0.8); s.n(500, 0.12, 0.4, 200); }], [0.95, (s) => { s.thud(0.7); s.clack(); }], every(1.7, 8.4, 1, (s, i) => s.t(i % 2 ? 900 : 1150, 800, 0.03, 0.1, "square")), ...[1.7, 3.6, 6.2].map((t): Cue => [t, (s) => { s.clack(); s.n(1500, 0.25, 0.12, 2600); }]), [5, (s) => s.mouth(210, 120, 0.9, 0.2, ["a", "o"], 0, 0.3)], every(6.9, 8.5, 0.8, (s, i) => (i % 2 ? s.n(900, 0.6, 0.12, 500) : s.mouth(78, 92, 0.65, 0.24, ["u", "o"], 0, 0.3))), [8.55, (s) => s.t(700, 160, 0.42, 0.2)], [9.5, (s) => s.run([7, 4, 0], 392, 0.12, 0.3, 0.12, "square")]),
+  // Ladle on copper, a happy mouthful, and then the kettle goes.
+  biryani: inOrder([0.1, (s) => s.run([0, 1, 4, 5, 7], 294, 0.09, 0.3, 0.14, "sawtooth")], [0.8, (s) => { s.thud(0.6); s.ding(420, 0.8, 0.2); }], every(1.15, 2.5, 0.35, (s, i) => { s.n(1400, 0.16, 0.22, 3200); if (i % 2) s.ding(980, 0.25, 0.1); }), every(1, 2.6, 0.5, (s) => s.n(5200, 0.5, 0.06, 3800)), [3.8, (s) => s.ding(1568, 0.7, 0.14)], ...[4.95, 5.4].map((t): Cue => [t, (s) => { s.n(1100, 0.07, 0.3, 500); s.n(900, 0.07, 0.25, 420); }]), [5.45, (s) => s.t(300, 1900, 0.5, 0.14)], [5.75, (s) => { s.t(1900, 2500, 1.1, 0.12); s.t(1420, 1900, 1.1, 0.08, "square"); s.n(500, 0.9, 0.6, 3000); s.boom(0.8); }], every(6.2, 8.4, 0.12, (s, i) => s.n(1200 + (i % 3) * 700, 0.09, 0.2, 400)), every(6, 8, 0.4, (s) => s.mouth(420, 620, 0.34, 0.24, ["a", "e"])), [8.5, (s) => s.n(6000, 0.9, 0.2, 2500)]),
+  pleeboo: inOrder([0.1, (s) => { s.run([0, 0, 7, 5], 220, 0.1, 0.12, 0.16, "square"); s.t(1250, 1250, 0.12, 0.2); }], ...[1.1, 1.9, 2.5, 3.2, 4.1, 4.7, 5.5, 6.1, 6.6, 8.4, 8.9, 9.3].map((t, i): Cue => [t, (s) => s.t(880 + (i % 3) * 220, 1320 + (i % 3) * 220, 0.07, 0.09, "sine")]), [7.6, (s) => s.whoosh(true)], [8.02, (s) => { s.n(4200, 0.3, 0.6, 1500); s.t(1400, 400, 0.2, 0.25, "square"); s.boom(0.8); }], [8.6, (s) => { s.clack(); s.n(5200, 0.3, 0.35, 1800); }], [9, (s) => s.run([0, 4, 7, 12], 523, 0.1, 0.3, 0.12, "square")]),
   nada: inOrder(every(0.2, 1.1, 0.1, (s, i) => s.t(392 * 2 ** ([0, 2, 4, 7, 9, 12, 14, 16, 19][i] / 12), 1200, 0.18, 0.12, "triangle")), [1.15, (s) => { s.t(300, 1500, 1.2, 0.18, "sawtooth"); s.t(450, 2200, 1.2, 0.12, "square"); s.n(3000, 1.2, 0.2, 7000); }], [2.4, (s) => s.run([0, 4, 7, 12, 7, 12, 16, 12], 523, 0.11, 0.25, 0.14, "square")], every(3.3, 4.3, 0.25, (s, i) => { s.t(130, 45, 0.18, 0.4); s.n(7000, 0.05, i % 2 ? 0.2 : 0.08); }), [5.7, (s) => { s.whoosh(true); s.t(400, 1800, 0.3, 0.14); }], [6.05, (s) => s.run([12, 16, 19, 24], 523, 0.06, 0.5, 0.13)]),
   // The chest is a drum; the clock never stops.
   time: inOrder(every(0.35, 1.8, 0.3, (s) => { s.t(95, 48, 0.26, 0.8); s.n(260, 0.12, 0.6, 120, "lowpass"); }), every(0.2, 6, 0.4, (s, i) => s.t(i % 2 ? 1500 : 2000, 1400, 0.025, 0.16, "square")), [2.4, (s) => { s.ding(330, 1.6, 0.3); s.ding(262, 1.6, 0.25, 0.3); }], [4.75, (s) => { s.whoosh(true); s.t(100, 900, 0.3, 0.25, "sawtooth"); }], [5.05, (s) => s.ding(440, 2, 0.34)]),

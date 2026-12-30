@@ -405,11 +405,11 @@ export function applyPose(rig: Rig, want: P, snap: number, dt: number, o: { mood
   b.foreR.rotation.set(-p.eR, 0, -p.hR);
   b.legL.rotation.set(-p.lL, -p.twist * 0.2, p.split);
   b.legR.rotation.set(-p.lR, -p.twist * 0.2, -p.split);
-  b.shinL.rotation.x = -p.kL;
-  b.shinR.rotation.x = -p.kR;
+  b.shinL.rotation.set(-p.kL, 0, 0);
+  b.shinR.rotation.set(-p.kR, 0, 0);
   // Soles stay flat on the ground unless told otherwise.
-  b.footL.rotation.x = p.lL + p.kL - p.fL;
-  b.footR.rotation.x = p.lR + p.kR - p.fR;
+  b.footL.rotation.set(p.lL + p.kL - p.fL, 0, 0);
+  b.footR.rotation.set(p.lR + p.kR - p.fR, 0, 0);
   const L1 = b.shinL.position.length();
   const L2 = b.footL.position.length();
   const deep = max(L1 * cos(p.lL) + L2 * cos(p.lL + p.kL), L1 * cos(p.lR) + L2 * cos(p.lR + p.kR)) * cos(p.split);

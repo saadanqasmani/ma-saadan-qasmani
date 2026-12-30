@@ -1,5 +1,5 @@
 import {
-  ATTACKS, BODY, CPU, DROP_STAYS, dropsFor, EDGE, ENTRANCE, HP, kitOf, OVER, READY, ROUND_SECONDS, superOf, WINS, XP,
+  ATTACKS, BODY, CPU, DROP_STAYS, dropsFor, EDGE, ENTRANCE, HP, kitOf, OVER, READY, ROUND_SECONDS, specialsOf, superOf, WINS, XP,
   type AttackId, type Drop, type DropId, type Kit, GRAB, THUD, type Grab } from "@/lib/play/fight/rules";
 import { castOf } from "@/lib/play/race/cast";
 import type { Mood } from "@/lib/play/race/moods";
@@ -20,7 +20,8 @@ type StateMsg = {
   a: AttackId | ""; n: number; t: number; f: number; g: number; c: number;
 };
 type HitMsg = { k: "h"; i: number; a: AttackId; d: number; r: number };
-type SuperMsg = { k: "u"; i: number; r: number; x: number; b: boolean };
+/** `m`: which of their specials, for those with a choice. */
+type SuperMsg = { k: "u"; i: number; r: number; x: number; b: boolean; m?: string };
 type PickMsg = { k: "p"; i: number; id: string };
 type EndMsg = { k: "ko"; i: number; r: number; t: boolean };
 export type Msg = StateMsg | HitMsg | SuperMsg | PickMsg | EndMsg;
@@ -59,6 +60,8 @@ export type Fighter = Corner & {
   safe: number;
   hot: number;
   charm: boolean;
+  /** Which of their specials is up next. */
+  ace: number;
   losses: number;
   /** Blows taken, so that old news cannot heal anybody. */
   taken: number;
@@ -73,7 +76,7 @@ export type Fighter = Corner & {
   net?: { x: number; y: number; vx: number; vy: number; at: number } | null;
 };
 
-export type Special = { by: Fighter; to: Fighter; t: number; dur: number; at: number; blocked: boolean; next: number; said: number; look: string };
+export type Special = { by: Fighter; to: Fighter; t: number; dur: number; at: number; blocked: boolean; next: number; said: number; id: string };
 
 export type FightEvent =
   | { e: "swing"; who: Fighter; a: AttackId }
@@ -81,8 +84,8 @@ export type FightEvent =
   | { e: "jump" | "land" | "step" | "down" | "rise" | "guard" | "full" | "enter" | "win" | "ko" | "dash" | "thud"; who: Fighter }
   | { e: "pick"; who: Fighter; kind: DropId }
   | { e: "drop"; drop: Drop }
-  | { e: "super"; who: Fighter }
-  | { e: "beat"; who: Fighter; i: number; last: boolean }
+  | { e: "super"; who: Fighter; id: string }
+  | { e: "beat"; who: Fighter; i: number; last: boolean; soft?: boolean }
   | { e: "say"; who: Fighter; text: string; long: number }
   | { e: "round"; n: number; last: boolean }
   | { e: "fight" | "timeup" | "perfect" }
@@ -145,7 +148,7 @@ export class Engine {
     const make = (c: Corner, seat: 0 | 1): Fighter => ({
       ...c, seat, kit: kitOf(c.look), mine: c.id === o.meId || (c.id === CPU && o.corners.some((q) => q.id === o.meId)), cpu: c.id === CPU,
       x: seat ? START : -START, y: 0, vx: 0, vy: 0, prep: 0, toward: 0, face: seat ? -1 : 1, hp: HP, ghost: HP, xp: 0, act: null, actT: 0, acts: 0, landed: false, combo: 0, comboT: 0,
-      block: false, crouch: false, stun: 0, hurtBy: null, down: 0, safe: 0, hot: 0, charm: false, losses: 0, taken: 0, heard: 0, walk: 0, held: null, grab: null, still: 0,
+      block: false, crouch: false, stun: 0, hurtBy: null, down: 0, safe: 0, hot: 0, charm: false, ace: 0, losses: 0, taken: 0, heard: 0, walk: 0, held: null, grab: null, still: 0,
     });
     this.f = [make(o.corners[0], 0), make(o.corners[1], 1)];
     this.me = this.f.find((x) => x.id === o.meId) ?? null;
@@ -208,6 +211,14 @@ export class Engine {
   press(what: Press) {
     this.presses.push({ what, at: this.life });
   }
+  /** The special that is up next, and changing it for the other one. */
+  aceOf(f: Fighter) {
+    const all = specialsOf(f.look);
+    return all[f.ace % all.length];
+  }
+  swap() {
+    if (this.me && !this.special) this.me.ace = (this.me.ace + 1) % specialsOf(this.me.look).length;
+  }
   get powered() {
     const m = this.me;
     return Boolean(m && this.stage === "fight" && m.xp >= XP && !this.special);
@@ -262,7 +273,7 @@ export class Engine {
       // Both at once: the left corner goes first, and the other keeps theirs for later.
       if (s && !(s.t < 0.9 && f.seat < s.by.seat)) return;
       if (s) s.by.xp = XP;
-      this.begin(f, m.x, m.b);
+      this.begin(f, m.x, m.b, specialsOf(f.look).includes(m.m ?? "") ? m.m! : f.look);
       return;
     }
     if (m.k === "p") { this.collect(f, m.id); return; }
@@ -372,23 +383,26 @@ export class Engine {
   private power(f: Fighter) {
     const v = this.other(f);
     if (f.xp < XP || this.special || this.stage !== "fight" || f.down > 0 || v.down > 0.3 || v.hp <= 0 || f.y > 0.2) return false;
-    this.begin(f, (f.x + v.x) / 2, v.block);
-    this.tell({ k: "u", i: f.seat, r: this.round, x: Math.round(this.special!.at * 100) / 100, b: v.block });
+    const id = this.aceOf(f);
+    this.begin(f, (f.x + v.x) / 2, v.block, id);
+    // Next time, the other one, unless they say otherwise.
+    f.ace = (f.ace + 1) % specialsOf(f.look).length;
+    this.tell({ k: "u", i: f.seat, r: this.round, x: Math.round(this.special!.at * 100) / 100, b: this.special!.blocked, m: id });
     return true;
   }
-  private begin(f: Fighter, x: number, blocked: boolean) {
+  private begin(f: Fighter, x: number, blocked: boolean, id: string) {
     const v = this.other(f);
     f.xp = 0;
-    this.special = { by: f, to: v, t: 0, dur: superOf(f.look).dur, at: Math.max(-EDGE + 2.6, Math.min(EDGE - 2.6, x)), blocked, next: 0, said: 0, look: f.look };
+    this.special = { by: f, to: v, t: 0, dur: superOf(id).dur, at: Math.max(-EDGE + 2.6, Math.min(EDGE - 2.6, x)), blocked, next: 0, said: 0, id };
     for (const q of this.f) Object.assign(q, { act: null, stun: 0, down: 0, block: false, crouch: false, vx: 0, vy: 0, prep: 0, net: null });
     f.face = f.x < v.x ? 1 : -1;
     v.face = f.face === 1 ? -1 : 1;
-    this.emit({ e: "super", who: f });
+    this.emit({ e: "super", who: f, id });
   }
   private stepSpecial(dt: number) {
     const s = this.special!;
     s.t += dt;
-    const { hits, lines } = superOf(s.look);
+    const { hits, lines, drains } = superOf(s.id);
     // They are put where the scene needs them.
     const k = 1 - Math.exp(-dt * 7);
     s.by.x += (s.at - s.by.face * 1.3 - s.by.x) * k;
@@ -405,16 +419,17 @@ export class Engine {
       const dmg = hits[s.next][1] * (s.blocked ? 0.4 : 1) * s.by.kit.power;
       s.to.hp = Math.max(s.to.mine ? 0 : 1, s.to.hp - dmg);
       s.to.taken += 1;
+      if (drains) s.to.xp *= 1 - (s.next + 1) / hits.length;
       s.next += 1;
       this.hold = last ? 0.16 : 0.05;
-      this.emit({ e: "beat", who: s.to, i: s.next - 1, last });
+      this.emit({ e: "beat", who: s.to, i: s.next - 1, last, soft: drains });
     }
     if (s.t < s.dur) return;
     this.special = null;
     s.to.down = 1; s.to.safe = 1.2;
     s.to.vx = s.by.face * 2;
     if (s.to.mine) {
-      this.earn(s.to, 25);
+      if (!drains) this.earn(s.to, 25);
       this.mail[s.to.seat].dirty = true;
       if (s.to.hp <= 0) this.lose(s.to, false);
     } else this.owed[s.to.seat] = 0;

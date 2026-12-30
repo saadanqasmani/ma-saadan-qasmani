@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { castOf } from "@/lib/play/race/cast";
 import type { Mood } from "@/lib/play/race/moods";
-import { CPU, DROPS, FLASH, HP, kitOf, superOf, WINS, XP } from "@/lib/play/fight/rules";
+import { CPU, DROPS, FLASH, HP, kitOf, specialsOf, superOf, WINS, XP } from "@/lib/play/fight/rules";
 import type { FightView } from "@/lib/play/types";
 import { clockOffset, realtimeClient, type Realtime } from "../hooks";
 import { Arena } from "../fight/arena";
@@ -16,7 +16,7 @@ import type { GameProps } from "./common";
 import { Face } from "./Face";
 
 type Side = { id: string; name: string; color: number; look: string; hp: number; ghost: number; xp: number; losses: number; mood: Mood; hot: boolean; charm: boolean; mine: boolean };
-type Hud = { t: number; stage: Stage; clock: number; f: [Side, Side]; powered: boolean; special: boolean; playing: boolean };
+type Hud = { t: number; stage: Stage; clock: number; f: [Side, Side]; powered: boolean; special: boolean; playing: boolean; ace: string; live: number };
 /** Words across the middle of the screen. */
 type Shout = { id: number; text: string; small?: string; tone: "gold" | "red" | "cyan" };
 type Title = { id: number; look: string; title: string; left: boolean };
@@ -26,7 +26,7 @@ function read(g: Engine): Hud {
     const f = g.f[i];
     return { id: f.id, name: f.name, color: f.color, look: f.look, hp: f.hp, ghost: f.ghost, xp: f.xp, losses: f.losses, mood: g.mood(f), hot: f.hot > 0, charm: f.charm, mine: f === g.me };
   };
-  return { t: g.t, stage: g.stage, clock: Math.ceil(g.clock), f: [side(0), side(1)], powered: g.powered, special: Boolean(g.special), playing: Boolean(g.me) };
+  return { t: g.t, stage: g.stage, clock: Math.ceil(g.clock), f: [side(0), side(1)], powered: g.powered, special: Boolean(g.special), playing: Boolean(g.me), ace: g.me ? g.aceOf(g.me) : "", live: g.special?.id === "pleeboo" ? g.special.t : 0 };
 }
 
 /**
@@ -165,7 +165,8 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
         if (e.e === "super") {
           const id = (ids += 1);
           setShout(null);
-          setTitle({ id, look: e.who.look, title: superOf(e.who.look).title, left: e.who.seat === 0 });
+          setTitle({ id, look: e.who.look, title: superOf(e.id).title, left: e.who.seat === 0 });
+          if (e.id === "dread") { later(FLASH * 1000 + 300, () => say("⏸ PAUSED", "cyan", 1100)); later(11600, () => say("▶ PLAY", "cyan", 800)); }
           later(FLASH * 1000 + 250, () => setTitle((s) => (s?.id === id ? null : s)));
         }
         if (e.e === "hit" && !e.blocked) {
@@ -212,7 +213,7 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
       };
       const onKey = (e: KeyboardEvent) => {
         const k = e.key.toLowerCase();
-        if (!["arrowleft", "arrowright", "arrowup", "arrowdown", "a", "d", "w", "s", "j", "k", "l", "shift", " "].includes(k)) return;
+        if (!["arrowleft", "arrowright", "arrowup", "arrowdown", "a", "d", "w", "s", "j", "k", "l", "shift", " ", "q"].includes(k)) return;
         e.preventDefault();
         if (e.type === "keyup") { held.delete(k); return pad(); }
         snd.wake();
@@ -223,6 +224,7 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
         if (k === "j") g.press("punch");
         if (k === "k") g.press("kick");
         if (k === " ") g.press("power");
+        if (k === "q") g.swap();
       };
       const drop = () => { held.clear(); pad(); };
       window.addEventListener("keydown", onKey);
@@ -304,10 +306,12 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
             )}
           </AnimatePresence>
 
+          {hud.live > FLASH + 0.2 && <Stream t={hud.live} />}
+
           {canPlay && !hud.special && (
             <>
               <Stick sideways={sideways} onPad={(x, y) => { const g = engine.current; if (g) { g.pad.x = x; g.pad.y = y; } }} onJump={() => engine.current?.press("jump")} />
-              <Buttons powered={hud.powered} xp={hud.f.find((x) => x.mine)?.xp ?? 0} onPress={press} onBlock={(on) => { touched(); if (engine.current) engine.current.pad.block = on; }} />
+              <Buttons look={hud.f.find((x) => x.mine)?.look ?? ""} ace={hud.ace} onSwap={() => { touched(); engine.current?.swap(); }} powered={hud.powered} xp={hud.f.find((x) => x.mine)?.xp ?? 0} onPress={press} onBlock={(on) => { touched(); if (engine.current) engine.current.pad.block = on; }} />
             </>
           )}
           {!hud.playing && !done && <div className="fight__watch"><b>Watching.</b> {fight.queue[0] === meId ? "You fight the winner!" : fight.queue.includes(meId) ? `You're number ${fight.queue.indexOf(meId) + 1} in line.` : ""}</div>}
@@ -354,7 +358,7 @@ function Versus({ fight, meId, t }: { fight: FightView; meId: string; t: number 
             <span>🕹️ walk · up jumps · down ducks</span>
             <span>👊 ×3 combo · 👇+👊 uppercut · 👇+🦶 sweep</span>
             <span>👉+🦶 <b>{kitOf(mine.look).sig.name}</b></span>
-            <span>⚡ fill your XP to unleash <b>{superOf(mine.look).title}</b></span>
+            <span>⚡ fill your XP to unleash <b>{specialsOf(mine.look).map((id) => superOf(id).title).join(" or ")}</b></span>
           </>
         ) : <span>Best of three. Winner stays on.</span>}
         {t === null && <span className="opacity-70">Setting up the terrace…</span>}
@@ -398,6 +402,21 @@ function Entrance({ f, left }: { f: Side; left: boolean }) {
       <b className="font-display stroke-text">{castOf(f.look).name}</b>
       <span>{kitOf(f.look).style}. {castOf(f.look).line}</span>
     </motion.div>
+  );
+}
+
+const CHAT: [number, string, string][] = [
+  [1.3, "beanie_gang", "GANG GANG 🔥🔥"], [1.9, "nada.exe", "NOT THE DUMBASS 💀"], [2.5, "chai_papi", "who is bro fighting 😭"], [3.2, "lulu_the_cat", "meow"],
+  [4.1, "mods", "respectfully, look at that stance"], [4.7, "kebab4life", "W stream"], [5.5, "ur_ex", "HI DUMBASS 👋"], [6.1, "gang_member_12", "throw something at them"],
+  [6.6, "gang_member_13", "THROW IT"], [8.4, "beanie_gang", "BROOOO 💀💀💀"], [8.9, "camera_guy", "that was a rental"], [9.3, "kebab4life", "CLIP IT"],
+];
+/** What his viewers have to say about it. */
+function Stream({ t }: { t: number }) {
+  return (
+    <div className="fight__stream" aria-hidden>
+      <div className="fight__live"><b>● LIVE</b><span>👁 {(4200 + Math.floor(t * 137) + (t > 8 ? 18400 : 0)).toLocaleString("en")}</span></div>
+      <ul>{CHAT.filter(([at]) => t > at).slice(-4).map(([at, who, text]) => <motion.li key={at} initial={{ x: -30, opacity: 0 }} animate={{ x: 0, opacity: 1 }}><b>{who}</b> {text}</motion.li>)}</ul>
+    </div>
   );
 }
 
@@ -466,15 +485,18 @@ function Stick({ sideways, onPad, onJump }: { sideways: boolean; onPad: (x: -1 |
   );
 }
 
-function Buttons({ powered, xp, onPress, onBlock }: { powered: boolean; xp: number; onPress: (w: "punch" | "kick" | "power") => void; onBlock: (on: boolean) => void }) {
+function Buttons({ look, ace, onSwap, powered, xp, onPress, onBlock }: { look: string; ace: string; onSwap: () => void; powered: boolean; xp: number; onPress: (w: "punch" | "kick" | "power") => void; onBlock: (on: boolean) => void }) {
   const cb = useRef(onBlock);
   useEffect(() => { cb.current = onBlock; });
   const holding = useRef(false);
   useEffect(() => () => { if (holding.current) cb.current(false); }, []);
+  // For those with two: the one that is not on the button.
+  const other = specialsOf(look).find((id) => id !== ace);
   const hold = (on: boolean) => { holding.current = on; onBlock(on); };
   return (
     <div className="fight__buttons">
-      <button type="button" className={`fight__btn fight__btn--power ${powered ? "fight__btn--lit" : ""}`} aria-label="Power" disabled={!powered} onPointerDown={() => powered && onPress("power")} style={{ "--xp": `${xp * 3.6}deg` } as React.CSSProperties}><i /><span>⚡<small>POWER</small></span></button>
+      <button type="button" className={`fight__btn fight__btn--power ${powered ? "fight__btn--lit" : ""}`} aria-label="Power" disabled={!powered} onPointerDown={() => powered && onPress("power")} style={{ "--xp": `${xp * 3.6}deg` } as React.CSSProperties}><i /><span>{superOf(ace).icon ?? "⚡"}<small>POWER</small></span></button>
+      {other && <button type="button" className="fight__swap" aria-label={`Change your power to ${superOf(other).title}`} onPointerDown={onSwap}><span>🔄</span>{superOf(other).icon}</button>}
       <button type="button" className="fight__btn fight__btn--block" aria-label="Block" onPointerDown={() => hold(true)} onPointerUp={() => hold(false)} onPointerCancel={() => hold(false)} onPointerLeave={() => holding.current && hold(false)}><span>🛡️<small>BLOCK</small></span></button>
       <button type="button" className="fight__btn fight__btn--kick" aria-label="Kick" onPointerDown={() => onPress("kick")}><span>🦶<small>KICK</small></span></button>
       <button type="button" className="fight__btn fight__btn--punch" aria-label="Punch" onPointerDown={() => onPress("punch")}><span>👊<small>PUNCH</small></span></button>

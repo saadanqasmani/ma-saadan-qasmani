@@ -33,7 +33,15 @@ function under(a: Act, time: number): Act["real"] {
   if (a.y || p.pitch || p.lift || p.lL !== undefined || p.lR !== undefined || p.spin) return undefined;
   return { clip: "w_easy", u: sway("w_easy", time), parts: { armL: 0, armR: 0, trunk: 0.4, head: 0 } };
 }
-const CLOSE: Record<string, [number, number]> = { nada: [2.35, 4.2], saddy: [5.1, 7.1], time: [1.65, 2.35], jakho: [2.1, 3], mujahid: [2.2, 3.1], aasiya: [2.4, 3.3] };
+/** From, to, on whom, how far up them the camera looks, and from how far away. */
+const CLOSE: Record<string, [number, number, "by" | "to", number, number?][]> = {
+  nada: [[2.35, 4.2, "to", 0.78]], time: [[1.65, 2.35, "to", 0.78]], jakho: [[1.05, 4.2, "by", 0.66, 4.3]],
+  pleeboo: [[1.05, 3.5, "by", 0.8], [5.4, 6.9, "to", 0.74]], mujahid: [[2.2, 3.1, "to", 0.78]], aasiya: [[2.4, 3.3, "to", 0.78]],
+  saddy: [[4.9, 6.1, "to", 0.62], [7.3, 8.45, "to", 0.6]],
+  dread: [[1.45, 3.1, "by", 0.78], [6.6, 8.1, "to", 0.74], [9.4, 11.4, "to", 0.42]],
+  lulu: [[2.95, 4.75, "to", 0.76], [6.05, 7.8, "by", 0.52, 4.3]],
+  biryani: [[1.05, 2.5, "by", 0.64], [4.25, 5.65, "to", 0.68]],
+};
 
 const WATER = {
   vertexShader: "varying vec3 vW; void main(){ vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }",
@@ -153,7 +161,7 @@ export class Arena {
 
     const fx: Fx = {
       puff: (x, y, z, c, s, life, v = [0, 0.5, 0], grow = 1.2) => this.puff(x, y, z, c, s, life, v, grow),
-      spark: (x, y, z, c, n, speed = 5) => this.burst(n, x, y, z, [c, 0xffffff], speed),
+      spark: (x, y, z, c, n, speed = 5, size = 1) => this.burst(n, x, y, z, size < 1 ? [c] : [c, 0xffffff], speed, size),
       star: (x, y, z, vx, vy, s = 1) => { if (this.stars.length < 150) this.stars.push({ x, y, z, vx, vy, vz: (Math.random() - 0.3) * 2, s: 0.12 * s * (0.7 + Math.random() * 0.7), life: 1.1 + Math.random() * 0.6, age: 0, c: new THREE.Color([0xffd45a, 0xfff3c0, 0xffb0e0][Math.floor(Math.random() * 3)]), grow: 0, spin: 4 + Math.random() * 8, fall: 9 }); },
       ring: (x, y, z, c, size) => this.ring(x, y, z, c, size),
       shake: (k) => { this.shake = max(this.shake, k); },
@@ -311,6 +319,8 @@ export class Arena {
     switch (e.e) {
       case "hit": this.struck(e.who, e.by, e.a, e.blocked, Boolean(e.saved)); if (e.dmg > 6) this.cheer = max(this.cheer, 0.8); break;
       case "beat": {
+        // Words do not knock anybody about.
+        if (e.soft) break;
         bodyOf(this.rigs[e.who.seat]).hit(e.last ? "chest" : e.i % 2 ? "head" : "chest", new THREE.Vector3(-e.who.face, e.last ? 0.6 : 0.1, 0), e.last ? 13 : 6);
         this.cheer = 1.4;
         break;
@@ -426,18 +436,24 @@ export class Arena {
     let acts: { by: Act; to: Act } | null = null;
     if (s) acts = this.supers.play(s, this.rigs[s.by.seat], this.rigs[s.to.seat], this.time, dt);
     else this.supers.hide();
+    // Hers takes the colour out of everything.
+    this.grey += ((s?.id === "dread" && s.t > 0.2 && s.t < 11.6 ? 1 : 0) - this.grey) * (1 - Math.exp(-dt * 6));
+    const wash = this.grey > 0.01 ? `saturate(${(1 - this.grey * 0.72).toFixed(2)}) brightness(${(1 - this.grey * 0.14).toFixed(2)})` : "";
+    if (wash !== this.washed) { this.washed = wash; this.renderer.domElement.style.filter = wash; }
     for (const f of g.f) {
       const rig = this.rigs[f.seat];
       const talk = this.words.some((w) => w.who === f && w.until > this.time);
       const act = s && acts ? (s.by === f ? acts.by : acts.to) : null;
+      // Nearer the front row for a moment, and back again.
+      this.deep[f.seat] = act ? (act.z ?? 0) : this.deep[f.seat] * Math.exp(-dt * 5);
       if (act) {
         const lying = act.pose === LYING;
         const mood = act.mood ?? g.mood(f);
-        applyPose(rig, poseFrom(act.pose), act.snap ?? 16, dt, { mood, time: this.time, talk: talk && mood !== "asleep", face: f.face, x: f.x + (act.x ?? 0), y: act.y ?? 0, feel: 0.5, real: act.real ?? under(act, this.time + f.seat), limp: lying ? 0.95 : (act.y ?? 0) > 0.3 && s!.to === f && s!.look !== "jakho" ? 0.75 : 0 });
+        applyPose(rig, poseFrom(act.pose), act.snap ?? 16, dt, { mood, time: this.time, talk: talk && mood !== "asleep", face: f.face, x: f.x + (act.x ?? 0), y: act.y ?? 0, feel: 0.5, real: act.real ?? under(act, this.time + f.seat), reach: act.reach, z: this.deep[f.seat], limp: lying ? 0.95 : (act.y ?? 0) > 0.3 && s!.to === f && s!.id !== "jakho" ? 0.75 : 0 });
       } else {
         const show = poseOf(f, g, this.time);
         const { shift, reach } = this.warp(f, dt);
-        applyPose(rig, show.pose, show.snap, dt, { mood: g.mood(f), time: this.time, talk, face: f.face, x: f.x + (show.x ?? 0) + shift, y: f.down > 0 ? f.y : hang(f.y, f.vy, GRAVITY), show, reach, feel: f.act ? 0.3 : 0.8 });
+        applyPose(rig, show.pose, show.snap, dt, { mood: g.mood(f), time: this.time, talk, face: f.face, x: f.x + (show.x ?? 0) + shift, y: f.down > 0 ? f.y : hang(f.y, f.vy, GRAVITY), show, reach, z: this.deep[f.seat], feel: f.act ? 0.3 : 0.8 });
       }
       // The second to arrive is not on the stage until their name is called.
       rig.root.visible = !(g.stage === "enter" && g.t < f.seat * ENTRANCE - 0.05);
@@ -451,7 +467,13 @@ export class Arena {
       if (f.hot > 0 && Math.random() < dt * 30) this.puff(f.x + (Math.random() - 0.5) * 0.7, f.y + 0.4 + Math.random() * 1.6, 0.2, [0xff5a1f, 0xffc12e][Math.floor(Math.random() * 2)], 0.4, 0.5, [0, 1.8, 0], -0.4);
       if (f.xp >= 100 && !s && g.stage === "fight" && Math.random() < dt * 22) this.burst(1, f.x + (Math.random() - 0.5) * 0.9, f.y + 0.2, 0.2, [0xffd23f, 0xff8ae0], 2.2, 0.8);
     }
+    // Whatever is in a hand is put there once the hand is where it is going to be.
+    if (s) this.supers.hold();
   }
+
+  private deep = [0, 0];
+  private grey = 0;
+  private washed = "";
 
   private placeCrowd(dt: number) {
     this.cheer = max(0, this.cheer - dt);
@@ -463,7 +485,7 @@ export class Arena {
       const loud = this.cheer > 0.1;
       const t = this.time + i * 0.7;
       const s = g.special;
-      const mood: Mood = s ? ({ mujahid: "disgusted", saddy: "sleepy", nada: "happy", lilichka: "happy" } as Record<string, Mood>)[s.look] ?? "shocked" : g.stage === "over" ? "happy" : loud ? "shocked" : g.f.some((f) => f.hp < 25) ? "scared" : castOf(c.look).rests;
+      const mood: Mood = s ? ({ mujahid: "disgusted", saddy: "sleepy", nada: "happy", lilichka: "happy", lulu: "happy", dread: "crying" } as Record<string, Mood>)[s.id] ?? "shocked" : g.stage === "over" ? "happy" : loud ? "shocked" : g.f.some((f) => f.hp < 25) ? "scared" : castOf(c.look).rests;
       setPose(c.rig, { mode: loud && !s && (g.stage !== "fight" || i % 2 === 0) ? "win" : "idle", stride: 0, air: 0, spin: 0, stumble: 0, lean: 0, smoking: false, time: t, mood, talk: loud }, dt);
       const root = c.rig.root;
       root.position.set(c.x, root.userData.y ?? 0, c.z);
@@ -544,15 +566,14 @@ export class Arena {
     } else if (s && s.t < FLASH) {
       x = s.by.x; ly = tallOf(s.by) * 0.86; y = ly - 0.12; d = 2.7 - s.t * 0.5; side = s.by.face * 0.7; k = 16;
     } else if (s) {
-      d = s.look === "moses" ? 8 : s.look === "assel" ? 8.4 : s.look === "jakho" || s.look === "saddy" ? 6 : 5.4;
-      x = s.at - (s.look === "moses" ? s.by.face * 0.9 : 0);
-      ly = s.look === "assel" ? 1.95 : s.look === "time" ? 1.75 : 1.5; y = 1.7 + (s.look === "jakho" ? 0.2 : 0);
+      d = s.id === "moses" ? 8 : s.id === "assel" ? 8.4 : s.id === "jakho" || s.id === "saddy" || s.id === "lulu" ? 6 : 5.4;
+      x = s.at - (s.id === "moses" ? s.by.face * 0.9 : 0);
+      ly = s.id === "assel" ? 1.95 : s.id === "time" ? 1.75 : 1.5; y = 1.7 + (s.id === "jakho" ? 0.2 : 0);
       side = sin(s.t * 0.5) * 0.8;
-      const { hits } = superOf(s.look);
-      const v = s.to.x;
-      // A look at whoever is having the worst of it, while they still have something to say.
-      const [from, to] = CLOSE[s.look] ?? [0, 0];
-      if (s.t > from && s.t < to) { x = v; ly = tallOf(s.to) * (s.look === "saddy" ? 0.6 : 0.78); y = ly + 0.05; d = 3.3; side = -s.by.face * 0.5; k = 6; }
+      const { hits } = superOf(s.id);
+      // A look at whoever has the best or the worst of it, while they still have something to say.
+      const shot = (CLOSE[s.id] ?? []).find(([from, to]) => s.t > from && s.t < to);
+      if (shot) { const who = s[shot[2]]; x = who.x; ly = tallOf(who) * shot[3]; y = ly + (s.id === "biryani" ? 0.35 : 0.05); d = shot[4] ?? 3.3; side = who.face * 0.5; k = 6; }
       else if (s.t > hits[hits.length - 1][0]) { x = s.at + s.by.face * 0.9; ly = 1.3; y = 1.5; k = 5; }
     } else if (g.stage === "over" && g.st < 1.5) {
       const loser = g.f.find((f) => f !== g.roundWinner)!;
