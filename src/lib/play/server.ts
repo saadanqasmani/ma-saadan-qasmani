@@ -1,13 +1,14 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
-import { GAMES, MAX_PLAYERS, type GameId, type RoomView } from "./types";
+import { GAMES, MAX_PLAYERS, maxPlayers, type GameId, type RoomView } from "./types";
 import { hashToken, newPlayerToken, nudge } from "./util";
 import * as who from "./games/who";
 import * as cards from "./games/cards";
 import * as never from "./games/never";
 import * as truth from "./games/truth";
 import * as mafia from "./games/mafia";
+import * as race from "./games/race";
 
 /*
  * The one place the game state is read and written.
@@ -166,6 +167,7 @@ async function view(ctx: Ctx): Promise<RoomView> {
       color: p.color,
       score: p.score,
       isHost: p.id === ctx.room.host_id,
+      ...(ctx.room.game === "race" && p.assigned ? { look: p.assigned } : {}),
     })),
   };
   if (ctx.room.phase === "lobby") return base;
@@ -185,6 +187,9 @@ async function view(ctx: Ctx): Promise<RoomView> {
     case "mafia":
       base.mafia = await mafia.view(ctx);
       break;
+    case "race":
+      base.race = await race.view(ctx);
+      break;
   }
   return base;
 }
@@ -192,7 +197,7 @@ async function view(ctx: Ctx): Promise<RoomView> {
 /* --- the calls ---------------------------------------------------------- */
 
 type Body = Record<string, unknown>;
-type Result = { view?: RoomView; token?: string; code?: string };
+type Result = { view?: RoomView; token?: string; code?: string; now?: number };
 
 /**
  * One standing room per game. Walking in creates it if it is not there, and
@@ -217,6 +222,10 @@ async function join(body: Body): Promise<Result> {
   const game = String(body.game ?? body.code ?? "").toLowerCase() as GameId;
   if (!GAMES.some((g) => g.id === game)) fail("game");
   const room = await openRoom(client, game);
+  if (game === "race" && race.abandoned(room)) {
+    check(await client.from("play_rooms").update({ phase: "lobby", state: {} }).eq("id", room.id));
+    Object.assign(room, { phase: "lobby", state: {} });
+  }
   const players = await loadPlayers(client, room.id);
   const name = cleanName(body.name);
   const token = String(body.token ?? "");
@@ -233,8 +242,8 @@ async function join(body: Body): Promise<Result> {
       check(await client.from("play_players").update({ token_hash: await hashToken(issued) }).eq("id", byName.id));
       me = byName;
     } else {
-      if (players.length >= MAX_PLAYERS) fail("full");
-      if (room.phase !== "lobby" && !joinableMidGame(room.game)) fail("started");
+      if (players.length >= maxPlayers(game)) fail("full");
+      if (room.phase !== "lobby" && !joinableMidGame(room.game) && !(game === "race" && room.phase === "done")) fail("started");
       const seat = players.reduce((max, p) => Math.max(max, p.seat), -1) + 1;
       me = check(
         await client
@@ -243,7 +252,16 @@ async function join(body: Body): Promise<Result> {
           .select("*")
           .single(),
       ) as PlayerRow;
-      players.push(me);
+      // Two knocks at once (a phone on bad signal, say) must not seat one person twice.
+      const first = (await loadPlayers(client, room.id))
+        .filter((p) => p.name.toLowerCase() === name.toLowerCase())
+        .sort((x, y) => x.joined_at.localeCompare(y.joined_at) || x.id.localeCompare(y.id))[0];
+      if (first && first.id !== me.id) {
+        check(await client.from("play_players").update({ token_hash: await hashToken(issued) }).eq("id", first.id));
+        check(await client.from("play_players").delete().eq("id", me.id));
+        me = first;
+      }
+      if (!players.some((p) => p.id === me!.id)) players.push(me);
       if (room.phase !== "lobby") {
         const ctx: Ctx = { db: client, room, players, me };
         if (room.game === "cards") await cards.joined(ctx);
@@ -294,6 +312,7 @@ async function leave(ctx: Ctx, playerId: string) {
     if (ctx.room.game === "never") await never.left(ctx, playerId);
     if (ctx.room.game === "truth") await truth.left(ctx, playerId);
     if (ctx.room.game === "mafia") await mafia.left(ctx, playerId);
+    if (ctx.room.game === "race") await race.left(ctx);
   }
 }
 
@@ -318,6 +337,8 @@ async function roomOp(op: string, body: Body): Promise<Result> {
     const min = GAMES.find((g) => g.id === ctx.room.game)?.min ?? 2;
     if (ctx.players.length < min) fail(`need-${min}`);
     await startGame(ctx);
+  } else if (op === "look" && ctx.room.game === "race") {
+    await race.pick(ctx, String(body.look ?? ""));
   } else if (op === "again") {
     // Restart: same players, scores back to zero.
     requireHost(ctx);
@@ -344,6 +365,9 @@ async function roomOp(op: string, body: Body): Promise<Result> {
       case "mafia":
         await mafia.act(ctx, op, body);
         break;
+      case "race":
+        await race.act(ctx, op, body);
+        break;
     }
   }
 
@@ -366,6 +390,8 @@ async function startGame(ctx: Ctx, again = false) {
       return truth.start(ctx);
     case "mafia":
       return mafia.start(ctx);
+    case "race":
+      return race.start(ctx);
   }
 }
 
@@ -373,5 +399,7 @@ export async function handle(body: Body): Promise<Result> {
   const op = String(body.op ?? "");
   if (op === "join") return join(body);
   if (op === "rooms") return rooms();
+  // The race starts by the server's clock, so the phones ask what it says.
+  if (op === "time") return { now: Date.now() };
   return roomOp(op, body);
 }
