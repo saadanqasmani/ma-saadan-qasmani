@@ -4,7 +4,7 @@ import { SCALE } from "@/lib/play/race/cast";
 import { MOODS, type Feeling, type Mood } from "@/lib/play/race/moods";
 import { setFace, type Rig } from "../race/people";
 import { arc, bodyOf, forgetBody, type Drive } from "../race/motion";
-import { cycleOf, frame, put, sample, sway, type Parts } from "../race/moves";
+import { clipOf, cycleOf, frame, put, sample, sway, type Parts } from "../race/moves";
 import { GRAVITY, type Fighter } from "./engine";
 import { OPEN, schoolOf } from "./styles";
 
@@ -67,7 +67,7 @@ const POINT: Move = m([{ aR: 0.8, eR: 2.2, twist: -0.2, nod: -0.1 }], [{ aR: 1.6
 const front = (h: number): Move => m([{ lR: 1.35, kR: -2, bow: -0.1 }], [{ lR: h, kR: -0.05, fR: 0.5, bow: -0.42 - max(0, h - 1.6) * 0.5, lL: -0.12, kL: -0.12, aL: 0.5, aR: -0.5, eL: 1, eR: 0.6, oL: 0.5, oR: 0.5, nod: 0.25 }]);
 const knee = m([{ lR: -0.5, kR: -0.8, aL: 1.6, aR: 1.6, eL: 0.4, eR: 0.4 }], [{ lR: 1.75, kR: -2.1, bow: 0.25, aL: 0.6, aR: 0.6, eL: 1.3, eR: 1.3, lift: 0.12 }]);
 const STOMP: Move = m([{ lR: 1.55, kR: -1.7, aL: 0.6, aR: 0.6, oL: 0.9, oR: 0.9, bow: -0.15 }], [{ lR: 0.95, kR: -0.15, bow: 0.35, aL: 0.4, aR: 0.4, oL: 0.9, oR: 0.9, lL: -0.35, kL: -0.6 }]);
-const LOW: Move = m([{ lL: 1.5, kL: -2.3, lR: 0.4, kR: -1.5, bow: 0.5 }], [{ lL: 1.6, kL: -2.4, lR: 1.45, kR: -0.05, fR: 0.4, bow: 0.55, aL: 0.2, aR: -0.4, oL: 0.8, oR: 0.8, nod: -0.3 }]);
+const LOW: Move = m([{ lL: 1.45, kL: -2.2, lR: 1.05, kR: -2, bow: 0.5 }], [{ lL: 1.6, kL: -2.4, lR: 1.45, kR: -0.05, fR: 0.4, bow: 0.55, aL: 0.2, aR: -0.4, oL: 0.8, oR: 0.8, nod: -0.3 }]);
 const UPPER = (l: boolean): Move => m([side(l, { a: -0.5, e: 1.7 }), { lL: 1.2, kL: -1.9, lR: 0.5, kR: -1.4, bow: 0.55, twist: l ? 0.5 : -0.5 }], [side(l, { a: 2.65, e: 0.55, o: -0.1 }), { lL: 0.15, kL: -0.1, lR: -0.35, kR: -0.2, bow: -0.22, nod: -0.35, twist: l ? -0.5 : 0.5, lift: 0.18 }]);
 const FLY: Move = m([{ lR: 1.2, kR: -1.7, lL: 0.8, kL: -1.8 }], [{ lR: 1.1, kR: -0.05, fR: 0.4, lL: 0.7, kL: -2, bow: -0.15, aL: 0.8, aR: -0.6, eL: 1.2, eR: 0.7, oL: 0.6, oR: 0.6 }]);
 const with_ = (a: Move, w: Q, s: Q = w): Move => ({ w: { ...a.w, ...w }, s: { ...a.s, ...s } });
@@ -217,29 +217,44 @@ function chain(t: number, keys: [number, P][], from: number): P {
   return out;
 }
 
-/** Which hand or foot a blow lands with, if it is one that should find its mark. */
-type Limb = "handL" | "handR" | "footL" | "footR";
-const LANDS: Record<string, Limb> = { jab: "handL", cross: "handR", jab2: "handL", cross2: "handR", hay: "handR", lunge: "handR", front: "footR", snap: "footR", round: "footR", high: "footR", side: "footR", mid: "footR", low: "footL", swat: "handR", claw: "handR", knife: "handL" };
+/** What a blow lands with: a fist, a foot, or the point of an elbow ("fore") or a knee ("shin"). */
+export type Limb = "handL" | "handR" | "footL" | "footR" | "foreL" | "foreR" | "shinL" | "shinR";
+const LANDS: Record<string, Limb[]> = { jab: ["handL"], cross: ["handR"], jab2: ["handL"], cross2: ["handR"], hay: ["handR"], lunge: ["handR"], front: ["footR"], snap: ["footR"], round: ["footR"], high: ["footR"], side: ["footR"], mid: ["footR"], low: ["footL"], axe: ["handL", "handR"], swat: ["handR"], claw: ["handR"], knife: ["handL"] };
+const other = (l: Limb) => (l.endsWith("L") ? l.replace(/L$/, "R") : l.replace(/R$/, "L")) as Limb;
 const LIMBS = new Map<string, Limb[]>();
-export function limbsOf(look: string, act: AttackId) {
-  const id = `${look}${act}`;
-  let got = LIMBS.get(id);
-  const blow = schoolOf(look).blows[act];
-  if (!got && blow) {
-    const [clip, flip] = blow.then ? ["", false] : [blow.clip, blow.flip];
-    const side = LANDS[clip];
-    got = side ? [(flip ? (side.endsWith("L") ? side.replace("L", "R") : side.replace(/R$/, "L")) : side) as "handL"] : [];
-    LIMBS.set(id, got);
+/** One of a string of blows: how long each takes, so that one of them lands exactly when it counts. */
+function split(act: AttackId, n: number) {
+  const at = ATTACKS[act];
+  if (n < 2) return at.dur;
+  return at.from / (Math.ceil(at.from / ((at.dur * 0.92) / n) - 0.4) + 0.4);
+}
+/** What they are hitting with at this moment, from when to when, and whether it is meant for the legs. */
+export function aimOf(f: Fighter): { limbs: Limb[]; t: number; from: number; to: number; dur: number; low: boolean; more: boolean } | null {
+  const act = f.act;
+  if (!act) return null;
+  const at = ATTACKS[act];
+  const blow = schoolOf(f.look).blows[act];
+  if (blow) {
+    const parts: [string, boolean?][] = [[blow.clip, blow.flip], ...(blow.then ?? [])];
+    const n = parts.length;
+    const long = split(act, n);
+    const i = min(n - 1, Math.floor(f.actT / long));
+    const [clip, flip] = parts[i];
+    const limbs = LANDS[clip] ?? [];
+    return { limbs: flip ? limbs.map(other) : limbs, t: f.actT - i * long, from: n > 1 ? long * 0.4 : at.from, to: n > 1 ? long * 0.6 : at.to, dur: long, low: clip === "low", more: n > 1 && f.actT < long * (n - 1) + long * 0.6 };
   }
-  if (!got) {
-    const mv = styleOf(look).moves[act] ?? DEFAULTS[act];
-    const w = full(mv.w, full(styleOf(look).guard)), s = full(mv.s, full(styleOf(look).guard));
-    const go = (a: number, b: number, c: number, d: number) => abs(a - b) + abs(c - d);
-    const l = s.eL < 1.2 && s.aL > 0.8 ? go(s.aL, w.aL, s.eL, w.eL) : 0, r = s.eR < 1.2 && s.aR > 0.8 ? go(s.aR, w.aR, s.eR, w.eR) : 0;
-    got = s.lR > 0.9 && s.kR > -0.6 ? ["footR"] : max(l, r) < 0.6 ? [] : abs(l - r) < 0.35 ? ["handL", "handR"] : [l > r ? "handL" : "handR"];
-    LIMBS.set(id, got);
+  const id = `${f.look}${act}`;
+  let limbs = LIMBS.get(id);
+  if (!limbs) {
+    const guard = full(styleOf(f.look).guard);
+    const mv = styleOf(f.look).moves[act] ?? DEFAULTS[act];
+    const w = full(mv.w, guard), s = full(mv.s, guard);
+    const l = s.aL > 0.5 ? abs(s.aL - w.aL) + abs(s.eL - w.eL) : 0, r = s.aR > 0.5 ? abs(s.aR - w.aR) + abs(s.eR - w.eR) : 0;
+    const hand = (left: boolean): Limb => ((left ? s.eL : s.eR) > 2 ? (left ? "foreL" : "foreR") : left ? "handL" : "handR");
+    limbs = s.lR > 0.7 && s.kR > -0.6 ? ["footR"] : s.lR > 0.9 ? ["shinR"] : abs(l - r) < 0.35 ? [hand(true), hand(false)] : [hand(l > r)];
+    LIMBS.set(id, limbs);
   }
-  return got;
+  return { limbs, t: f.actT, from: at.from, to: at.to, dur: at.dur, low: Boolean(at.low), more: false };
 }
 
 export function poseOf(f: Fighter, g: { stage: string; t: number; st: number }, time: number): Show {
@@ -253,13 +268,13 @@ export function poseOf(f: Fighter, g: { stage: string; t: number; st: number }, 
     delete q.x;
     // The moment before the bell, everybody finds their stance.
     const pose = t > ENTRANCE - 0.35 ? guard : full(q);
-    const real: Show["real"] = t > ENTRANCE - 0.35 ? stance(f, own) : q.ph !== undefined ? { clip: schoolOf(f.look).walk, path: f.x * f.face + at, parts: { armL: 0.35, armR: 0.35 } } : (q.lift ?? 0) > 0.02 || q.spin && t < 1.3 && f.look === "assel" ? undefined : { ...stance(f, own), clip: "w_easy", u: sway("w_easy", own), parts: { armL: 0, armR: 0, trunk: 0.5, head: 0.3 } };
+    const real: Show["real"] = t > ENTRANCE - 0.35 ? stance(f, own) : q.ph !== undefined ? { clip: schoolOf(f.look).walk, path: f.x * f.face + at, parts: { armL: 0.35, armR: 0.35 } } : undefined;
     return { real, pose, x: at * f.face, snap: 13, key: t > ENTRANCE - 0.35 ? "guard" : `in${q.ph !== undefined}${Math.floor(t * 1.4)}`, feet: q.ph !== undefined && t <= ENTRANCE - 0.35 ? "gait" : "plant", phase: q.ph };
   }
   if ((g.stage === "over" || g.stage === "done") && f.down <= 0 && g.st > 1.4) {
     const w = schoolOf(f.look).win;
     // Who floats, floats.
-    const real: Show["real"] = w && { clip: w.clip, u: sway(w.clip, own, w.pace), parts: w.parts };
+    const real: Show["real"] = w && !w.clip.startsWith("w_") && w.clip !== "teach" ? { clip: w.clip, u: sway(w.clip, own, w.pace), parts: w.parts } : undefined;
     return { pose: full({ ...s.win(own), lift: 0, spin: -0.45 }), real, snap: 9, key: "win", feet: "plant" };
   }
   if (f.held) return { pose: heldPose(f.held.k, f.held.t), snap: 22, key: "held", feet: "free", limp: 0.35 };
@@ -277,7 +292,7 @@ export function poseOf(f: Fighter, g: { stage: string; t: number; st: number }, 
     const parts: [string, boolean?][] = [[blow.clip, blow.flip], ...(blow.then ?? [])];
     // One blow, or as many as fit, each a real one from start to finish.
     const n = parts.length;
-    const long = (n > 1 ? at.dur * 0.92 : at.dur) / n;
+    const long = split(f.act, n);
     const i = min(n - 1, Math.floor(f.actT / long));
     const t = f.actT - i * long;
     const [clip, flip] = parts[i];
@@ -300,8 +315,8 @@ export function poseOf(f: Fighter, g: { stage: string; t: number; st: number }, 
   if (f.stun > 0 && !f.block) {
     const low = f.hurtBy === "low" || f.hurtBy === "kick" || f.hurtBy === "sig";
     const k = min(1, f.stun * 4);
-    const q: Q = low ? { bow: 0.75, nod: 0.3, aL: 0.8, aR: 0.8, eL: 1.8, eR: 1.8, hL: -0.7, hR: -0.7, lL: 0.3, kL: -0.7, lR: -0.3, kR: -0.6 } : { bow: -0.4, nod: -0.55, twist: f.acts % 2 ? 0.5 : -0.5, tilt: 0.3, aL: 0.5, aR: 0.4, oL: 0.7, oR: 0.7, eL: 0.8, eR: 0.8, lL: 0.5, kL: -0.3, lR: -0.4, kR: -0.4 };
-    return { pose: mix(guard, full(q), k), snap: 34, key: `hurt${f.taken}`, feet: "plant", limp: f.hurtBy && ATTACKS[f.hurtBy].heavy ? 0.6 * smooth(f.stun * 5 - 0.3) : 0 };
+    const q: Q = low ? { bow: 0.72, nod: 0.25, twist: 0.3 * f.side, aL: 0.8, aR: 0.8, eL: 1.8, eR: 1.8, hL: -0.7, hR: -0.7, lL: 0.3, kL: -0.7, lR: -0.3, kR: -0.6 } : { bow: -0.4, nod: -0.55, twist: 0.55 * f.side, tilt: -0.3 * f.side, aL: 0.5, aR: 0.4, oL: 0.7, oR: 0.7, eL: 0.8, eR: 0.8, lL: 0.5, kL: -0.3, lR: -0.4, kR: -0.4 };
+    return { pose: mix(guard, full(q), k), snap: 34, key: `hurt${f.taken}`, feet: "plant", limp: f.hurtBy && ATTACKS[f.hurtBy].heavy ? (low ? 0 : 0.6) * smooth(f.stun * 5 - 0.3) : 0 };
   }
   if (f.prep > 0) return { pose: full({ ...CROUCH, aL: -0.7, aR: -0.7, eL: 0.4, eR: 0.4, bow: 0.6 }, guard), snap: 40, key: "prep", feet: "plant" };
   if (f.y > 0.05) {
@@ -437,7 +452,7 @@ export function applyPose(rig: Rig, want: P, snap: number, dt: number, o: { mood
   }
   bodyOf(rig).tick({
     dt, key: o.show?.key ?? `scene${r?.clip ?? ""}`, air: o.y, limp: o.limp ?? o.show?.limp, reach: o.reach, lean: 0.8,
-    ...(real ? { down: worn.down, hip: hipAt } : {}),
+    ...(real ? { down: worn.down, hip: hipAt, still: clipOf(r!.clip)?.k === "hold" } : {}),
     feet: off > 0.04 || p.pitch > 0.3 ? "free" : real ? "real" : (o.show?.feet ?? "plant"),
     gait: ph === undefined ? undefined : { phase: ph, high: highOf(rig.look.id) },
   });

@@ -6,7 +6,7 @@ export const MAX_PLAYERS = 30;
 
 export const GAMES: { id: GameId; title: string; tag: string; min: number; max?: number }[] = [
   { id: "race", title: "Biryani Run", tag: "Race through Istanbul. Throw a beer at a friend. Last one standing wins.", min: 2, max: 10 },
-  { id: "fight", title: "Biryani Brawl", tag: "Two of you fight. Everyone else shouts. Turn your phone sideways.", min: 1, max: 10 },
+  { id: "fight", title: "Clash of Clowns", tag: "One on one. Open a room, invite somebody, or watch a fight.", min: 1, max: 20 },
   { id: "who", title: "Who Am I?", tag: "Everyone knows who you are. Except you.", min: 2 },
   { id: "cards", title: "Cards Against Saadan's Biryani", tag: "Fill the blank. Be filthy. Win the judge.", min: 3 },
   { id: "never", title: "Never Has Saadan Ever", tag: "One line, secret answers. Guess who has. Story time.", min: 3 },
@@ -22,8 +22,20 @@ export type PublicPlayer = {
   color: number;
   score: number;
   isHost: boolean;
-  /** Biryani Run and Biryani Brawl: the character they have picked. */
+  /** Biryani Run and Clash of Clowns: the character they have picked. */
   look?: string;
+  /** Clash of Clowns: here for the show, not in the line to fight. */
+  watching?: boolean;
+};
+
+/** One fight room, as seen from outside. */
+export type FightRoom = {
+  code: string;
+  phase: string;
+  host: string;
+  /** Whoever is in the ring, or sitting down to be. */
+  fighters: { name: string; look: string | null }[];
+  watching: string[];
 };
 
 export type FightView = {

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { Mood } from "@/lib/play/race/moods";
 import { castOf, SCALE } from "@/lib/play/race/cast";
+import { Emotes } from "./emotes";
 import { buildRig, moveBody, PICKS, setPose, type Rig } from "./people";
 
 /* The dressing room: one character on a turntable. */
@@ -19,14 +20,15 @@ function lights(scene: THREE.Scene) {
 /** Between looking like themselves, they try on a few faces for you. */
 const MOODY: (Mood | null)[] = [null, null, "proud", null, "shocked", null, "sassy", null, "sleepy", null, "fierce"];
 
-const turned = (x: number) => { const v = Math.max(0, Math.min(1, (x - 0.1) / 0.75)); return v * v * (3 - 2 * v); };
-
 export class Turntable {
   private r: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private cam = new THREE.PerspectiveCamera(30, 1, 0.1, 30);
   private env: THREE.WebGLRenderTarget;
   private rig: Rig | null = null;
+  private emotes = new Emotes(this.scene);
+  private said: string | null = null;
+  private face = 0;
   private raf = 0;
   private last = 0;
   private since = 0;
@@ -34,7 +36,7 @@ export class Turntable {
   /** Set by a finger dragging across. */
   push = 0;
 
-  constructor(private canvas: HTMLCanvasElement, private onReady: (id: string, ok: boolean) => void = () => {}) {
+  constructor(private canvas: HTMLCanvasElement, private onReady: (id: string, ok: boolean) => void = () => {}, private onSay: (words: string | null) => void = () => {}) {
     this.r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.r.toneMapping = THREE.ACESFilmicToneMapping;
     lights(this.scene);
@@ -51,7 +53,7 @@ export class Turntable {
     this.last = performance.now();
     const loop = (now: number) => {
       this.raf = requestAnimationFrame(loop);
-      const dt = Math.min(0.05, (now - this.last) / 1000);
+      const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000));
       this.last = now;
       this.since += dt;
       this.angle += this.push;
@@ -76,8 +78,14 @@ export class Turntable {
         const picked = this.since < long;
         setPose(this.rig, { mode: picked ? "pick" : "idle", stride: 0, air: 0, spin: 0, stumble: 0, lean: 0, smoking: false, time: this.since, mood: picked && pick ? pick.mood : MOODY[Math.floor((this.since - long) / 2.6) % MOODY.length] ?? this.rig.look.rests }, dt);
         this.rig.root.position.y = this.rig.root.userData.y ?? 0;
-        this.rig.root.rotation.y = this.angle + Math.sin(this.since * 0.6 + 0.6) * (picked ? 0.35 : 0.6) + (picked && pick?.turn ? pick.turn * turned(this.since / long) : 0);
+        // Eased, so the end of an emote is not a jerk.
+        const face = picked ? (pick?.face ?? 0) + Math.sin(this.since * 0.6 + 0.6) * (pick?.say ? 0.12 : 0.35) : Math.sin((this.since - long) * 0.6) * 0.5;
+        this.face = this.since < 0.1 ? face : this.face + (face - this.face) * (1 - Math.exp(-dt * 5));
+        this.rig.root.rotation.y = this.angle + this.face;
         moveBody(this.rig);
+        this.emotes.tick(this.rig, this.since, long);
+        const line = pick?.say?.find(([a, b]) => this.since >= a && this.since < b)?.[2] ?? (picked && pick?.say ? "" : null);
+        if (line !== this.said) { this.said = line; this.onSay(line); }
       }
       this.rig?.vibe?.tick(this.since + 3, 0, this.rig.look.tall * SCALE);
       this.r.render(this.scene, this.cam);
@@ -102,6 +110,7 @@ export class Turntable {
   dispose() {
     cancelAnimationFrame(this.raf);
     this.rig?.dispose();
+    this.emotes.dispose();
     this.env.dispose();
     this.r.dispose();
     // The canvas may be handed straight back by React in development, so the

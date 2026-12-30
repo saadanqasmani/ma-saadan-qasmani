@@ -1,3 +1,5 @@
+import { Band, type Song } from "./band";
+
 /*
  * The instrument both games play on. Nothing is a file: tones, noise, a
  * throat that can grunt, a drum, a crowd, a little room to ring in.
@@ -8,9 +10,9 @@ export class Synth {
   private room!: ConvolverNode;
   private noise!: AudioBuffer;
   private timer: ReturnType<typeof setInterval> | null = null;
-  /** When the next beat falls, and which one it is. */
-  protected next = 0;
-  protected step = 0;
+  /** What they play, if anything. */
+  protected song: Song | null = null;
+  protected band: Band | null = null;
   protected level = 0.5;
   muted = false;
 
@@ -42,7 +44,7 @@ export class Synth {
     const wet = ac.createGain();
     wet.gain.value = 0.22;
     this.room.connect(wet).connect(this.out);
-    this.next = ac.currentTime + 0.1;
+    if (this.song) this.band = new Band(ac, this.out, this.song, 0.85);
     this.timer = setInterval(() => this.music(), 60);
   }
   mute(on: boolean) {
@@ -53,6 +55,7 @@ export class Synth {
     if (this.timer) clearInterval(this.timer);
     void this.ac?.close().catch(() => undefined);
     this.ac = null;
+    this.band = null;
   }
   protected get live() {
     return this.ac?.state === "running";
@@ -60,7 +63,7 @@ export class Synth {
   protected get now() {
     return this.ac!.currentTime;
   }
-  /** Overridden: whatever plays in the background, a beat at a time. */
+  /** Overridden: tells the band how it is going, several times a second. */
   protected music() {}
 
   private through(g: GainNode, wet: boolean) {

@@ -4,7 +4,8 @@ import { AnimatePresence, motion } from "motion/react";
 import dynamic from "next/dynamic";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { GAMES, maxPlayers, type GameId } from "@/lib/play/types";
-import { errorText, usePresence, useRoom, useRooms, type Realtime } from "./hooks";
+import { errorText, FIGHT_CODE, usePresence, useRoom, useRooms, walkOut, type Online, type Realtime } from "./hooks";
+import { FightRooms, Invite, Invited } from "./FightRooms";
 import { Avatar, Background, Pop, Toast, Waiting, useToast } from "./ui";
 import { WhoGame } from "./games/WhoGame";
 import { CardsGame } from "./games/CardsGame";
@@ -39,21 +40,28 @@ export function PlayApp({ realtime }: { realtime: Realtime }) {
   const [name, setName] = useState<string | null>(() =>
     typeof window === "undefined" ? null : localStorage.getItem("play:name"),
   );
-  const [room, setRoom] = useState<GameId | null>(() => {
+  const [spot, setSpot] = useState<Spot | null>(() => {
     if (typeof window === "undefined") return null;
-    const last = localStorage.getItem("play:room") as GameId | null;
-    return last && GAMES.some((g) => g.id === last) ? last : null;
+    // A link from a friend goes first.
+    const sent = new URLSearchParams(window.location.search).get("room") ?? "";
+    if (FIGHT_CODE.test(sent)) return { game: "fight", code: sent };
+    const [last, code] = (localStorage.getItem("play:room") ?? "").split("/") as [GameId, string?];
+    if (!GAMES.some((g) => g.id === last)) return null;
+    return { game: last, ...(code && FIGHT_CODE.test(code) ? { code } : {}) };
   });
+  const room = spot?.game ?? null;
+  const setRoom = (game: GameId | null) => setSpot(game ? { game } : null);
   const [color, setColor] = useState(0);
   const toast = useToast();
 
   useEffect(() => {
     if (!ready) return;
-    if (room) localStorage.setItem("play:room", room);
+    if (spot) localStorage.setItem("play:room", spot.code ? `${spot.game}/${spot.code}` : spot.game);
     else localStorage.removeItem("play:room");
-  }, [room, ready]);
+    if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
+  }, [spot, ready]);
 
-  const online = usePresence(realtime, name, room, color);
+  const { online, invite, invitation, answered } = usePresence(realtime, name, room, spot?.code ?? null, color);
 
   if (!ready) return <Background />;
 
@@ -61,6 +69,9 @@ export function PlayApp({ realtime }: { realtime: Realtime }) {
     <>
       <Background />
       <Toast message={toast.message} />
+      {name && invitation && invitation.code !== spot?.code && (
+        <Invited key={invitation.id} invitation={invitation} away={Boolean(spot && (spot.game !== "fight" || spot.code))} onNo={answered} onYes={() => { answered(); if (spot) void walkOut(spot.code ?? spot.game); setSpot({ game: "fight", code: invitation.code }); }} />
+      )}
       <main className="play-main">
         <AnimatePresence mode="wait">
           {!name ? (
@@ -72,17 +83,25 @@ export function PlayApp({ realtime }: { realtime: Realtime }) {
                 }}
               />
             </motion.div>
+          ) : room === "fight" && !spot?.code ? (
+            <motion.div key="fights" initial={{ x: 80, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: -80, opacity: 0 }}>
+              <FightRooms name={name} onBack={() => setSpot(null)} onEnter={(code, watch) => setSpot({ game: "fight", code, watch })} onError={(e) => toast.show(errorText(e), "bad")} />
+            </motion.div>
           ) : room ? (
-            <motion.div key={`room-${room}`} initial={{ x: 80, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: -80, opacity: 0 }}>
+            <motion.div key={`room-${spot?.code ?? room}`} initial={{ x: 80, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: -80, opacity: 0 }}>
               <Room
                 realtime={realtime}
                 game={room}
+                code={spot?.code ?? room}
+                watch={Boolean(spot?.watch)}
                 name={name}
                 online={online}
+                onInvite={invite}
                 onColor={setColor}
                 onExit={(why) => {
                   if (why) toast.show(why, "bad");
-                  setRoom(null);
+                  // Out of a fight is back to the noticeboard, not out of the building.
+                  setRoom(room === "fight" ? "fight" : null);
                 }}
               />
             </motion.div>
@@ -104,6 +123,9 @@ export function PlayApp({ realtime }: { realtime: Realtime }) {
     </>
   );
 }
+
+/** Where somebody is. The fights have a room each, so those have a code too. */
+type Spot = { game: GameId; code?: string; watch?: boolean };
 
 function NameStep({ onDone }: { onDone: (name: string) => void }) {
   const [value, setValue] = useState("");
@@ -160,7 +182,7 @@ function Lobby({
   onEnter: (g: GameId) => void;
   onRename: () => void;
 }) {
-  const rooms = useRooms(true);
+  const { rooms } = useRooms(true);
   const onlineNames = new Set(online.map((o) => o.name.toLowerCase()));
 
   return (
@@ -202,7 +224,7 @@ function Lobby({
       </section>
 
       <h2 className="font-display mt-1 text-xl">Pick a room</h2>
-      <div className="flex flex-col gap-5">
+      <div className="play-wide flex flex-col gap-5 lg:grid lg:grid-cols-2">
         {GAMES.map((g, i) => {
           const info = rooms[g.id];
           const inside = info?.players ?? [];
@@ -257,23 +279,30 @@ function Lobby({
 function Room({
   realtime,
   game,
+  code,
+  watch,
   name,
   online,
+  onInvite,
   onColor,
   onExit,
 }: {
   realtime: Realtime;
   game: GameId;
+  code: string;
+  watch: boolean;
   name: string;
-  online: { name: string; room: GameId | null }[];
+  online: Online[];
+  onInvite: (to: string, code: string) => void;
   onColor: (c: number) => void;
   onExit: (why?: string) => void;
 }) {
-  const { view, act, busy, leave } = useRoom(realtime, game, name, onExit);
+  const { view, act, busy, leave } = useRoom(realtime, game, code, watch, name, onExit);
   const toast = useToast();
   const [menu, setMenu] = useState(false);
   const me = view?.players.find((p) => p.id === view.meId);
   const isHost = Boolean(me && view?.room.hostId === me.id);
+  const fighters = view?.players.filter((p) => !p.watching) ?? [];
   const meta = GAMES.find((g) => g.id === game)!;
 
   // Fetch the race while people are still sitting down, so the gun is fair.
@@ -294,7 +323,7 @@ function Room({
     }
   }
 
-  const here = new Set(online.filter((o) => o.room === game).map((o) => o.name.toLowerCase()));
+  const here = new Set(online.filter((o) => (game === "fight" ? o.code === code : o.room === game)).map((o) => o.name.toLowerCase()));
 
   return (
     <div className="flex flex-col gap-4 pb-10">
@@ -336,8 +365,13 @@ function Room({
           tag={meta.tag}
           onStart={() => run("start")}
           onKick={(id) => run("kick", { playerId: id })}
+          start={game === "fight" ? (fighters.length > 1 ? "🥊 START THE FIGHT" : "🤖 FIGHT THE COMPUTER") : undefined}
+          waiting={game === "fight" ? fighters.length < 2 : false}
         >
-          {(game === "race" || game === "fight") && <CastPicker view={view} onPick={(look) => run("look", { look })} />}
+          {game === "fight" && (
+            <Invite code={code} players={view.players} online={online} me={me} busy={busy} onInvite={(to) => { onInvite(to, code); toast.show(`Asked ${to} to come and fight.`); }} onSeat={(w) => void run("seat", { watch: w })} />
+          )}
+          {(game === "race" || (game === "fight" && !me?.watching)) && <CastPicker view={view} moves={game === "fight"} onPick={(look) => run("look", { look })} />}
         </RoomLobby>
       ) : game === "race" ? (
         <RaceGame
@@ -433,6 +467,8 @@ function RoomLobby({
   tag,
   onStart,
   onKick,
+  start = "▶ START THE GAME",
+  waiting = false,
   children,
 }: {
   view: NonNullable<ReturnType<typeof useRoom>["view"]>;
@@ -443,12 +479,16 @@ function RoomLobby({
   tag: string;
   onStart: () => void;
   onKick: (id: string) => void;
+  /** What the big button says. */
+  start?: string;
+  /** Can start, but somebody better may still turn up. */
+  waiting?: boolean;
   children?: React.ReactNode;
 }) {
   const host = view.players.find((p) => p.id === view.room.hostId);
   const enough = view.players.length >= min;
   return (
-    <div className="flex flex-col gap-5">
+    <div className={`flex flex-col gap-5 ${children ? "play-wide play-room" : ""}`}>
       <Pop k="tag" className="text-center text-lg font-black opacity-90">
         {tag}
       </Pop>
@@ -474,6 +514,7 @@ function RoomLobby({
                   {p.name}
                   {p.id === view.meId ? " (you)" : ""}
                 </span>
+                {view.room.game === "fight" && <span className="text-[10px] font-black opacity-80">{p.watching ? "👁 watching" : "🥊 fighting"}</span>}
                 {isHost && p.id !== view.meId && (
                   <button type="button" className="text-[10px] font-bold underline opacity-60" onClick={() => onKick(p.id)}>
                     remove
@@ -493,11 +534,11 @@ function RoomLobby({
             type="button"
             disabled={!enough || busy}
             onClick={onStart}
-            className={`btn btn--lime btn--big btn--block ${enough ? "btn--pulse" : ""}`}
+            className={`btn ${waiting ? "btn--cyan" : "btn--lime"} btn--big btn--block ${enough && !waiting ? "btn--pulse" : ""}`}
           >
-            {enough ? "▶ START THE GAME" : `Need ${min - view.players.length} more`}
+            {enough ? start : `Need ${min - view.players.length} more`}
           </button>
-          <p className="text-center text-sm font-bold opacity-70">You&apos;re the host 👑 It starts for everyone when you press it.</p>
+          <p className="text-center text-sm font-bold opacity-70">{waiting ? "Waiting for somebody to fight. Or warm up on the computer." : "You're the host 👑 It starts for everyone when you press it."}</p>
         </div>
       ) : (
         <div className="panel p-4 text-center">

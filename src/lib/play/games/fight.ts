@@ -1,15 +1,16 @@
 import "server-only";
 import { CPU } from "../fight/rules";
 import { CAST, isCast } from "../race/cast";
-import type { FightView } from "../types";
-import { check, fail, savePlayer, saveRoom, type Ctx } from "../server";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { FightRoom, FightView } from "../types";
+import { check, fail, savePlayer, saveRoom, type Ctx, type PlayerRow, type RoomRow } from "../server";
 import { randomInt, shuffle } from "../util";
 import { mark, marks } from "./race";
 
 /*
- * Biryani Brawl.
+ * Clash of Clowns.
  *
- * Two fight, the rest watch, and the winner stays on. The blows are settled
+ * Two fight, the rest watch, and the winner stays on for whoever is in line. The blows are settled
  * between the two phones; the server only says who is up, when the bell goes,
  * and who won. On your own, you get the computer.
  */
@@ -17,6 +18,85 @@ import { mark, marks } from "./race";
 const LEAD_MS = 6500;
 const GRACE_MS = 13000;
 const LONGEST_MS = 9 * 60 * 1000;
+
+/*
+ * Rooms. Anybody can open one. The first two in it fight; anybody after that
+ * is there to watch, and can get in line for the winner. A player row has no
+ * columns of its own for this game, so two that only Who Am I uses are
+ * borrowed: `written` says "watch", and `finished_at` is when we last heard
+ * from that phone.
+ */
+export const CODE = /^fight-[a-z0-9]{5}$/;
+const LETTERS = "abcdefghjkmnpqrstuvwxyz23456789";
+export const newCode = (rnd: (n: number) => number) => `fight-${Array.from({ length: 5 }, () => LETTERS[rnd(LETTERS.length)]).join("")}`;
+
+const STAMP_MS = 15_000;
+const HOST_GONE_MS = 40_000;
+const GONE_MS = 120_000;
+const SWEEP_MS = 15 * 60_000;
+
+type Seated = Pick<PlayerRow, "written">;
+export const watches = (p: Seated) => p.written === "watch";
+const heard = (p: Pick<PlayerRow, "finished_at" | "joined_at">) => Date.parse(p.finished_at ?? p.joined_at);
+const inLine = (ctx: Ctx) => ctx.players.filter((p) => !watches(p));
+
+/** What a new arrival is here for. */
+export function seatFor(players: Seated[], watch: boolean) {
+  return { written: watch || players.filter((p) => !watches(p)).length >= 2 ? "watch" : null, finished_at: new Date().toISOString() };
+}
+
+/** Up out of the audience, or back into it. */
+export async function seat(ctx: Ctx, watch: boolean) {
+  if (watch === watches(ctx.me)) return;
+  if (watch && ctx.room.phase === "fight" && state(ctx).fighters.some((f) => f.id === ctx.me.id)) fail("phase");
+  if (!watch && inLine(ctx).length >= CAST.length) fail("full");
+  await savePlayer(ctx, ctx.me.id, { written: watch ? "watch" : null, assigned: null });
+}
+
+/** Notes that this phone is here, and who is not. */
+export async function seen(ctx: Ctx): Promise<{ gone: string[]; host: string | null }> {
+  const now = Date.now();
+  if (now - heard(ctx.me) > STAMP_MS) await savePlayer(ctx, ctx.me.id, { finished_at: new Date(now).toISOString() });
+  const others = ctx.players.filter((p) => p.id !== ctx.me.id);
+  const gone = others.filter((p) => now - heard(p) > GONE_MS).map((p) => p.id);
+  const boss = ctx.players.find((p) => p.id === ctx.room.host_id);
+  let host: string | null = null;
+  if (!boss || now - heard(boss) > HOST_GONE_MS || (watches(boss) && inLine(ctx).length)) {
+    const next = [...inLine(ctx), ctx.me].find((p) => now - heard(p) <= HOST_GONE_MS);
+    if (next && next.id !== ctx.room.host_id) host = next.id;
+  }
+  return { gone, host };
+}
+
+/** Every room with somebody in it, for the noticeboard. Sweeps the empty ones on the way. */
+export async function rooms(client: SupabaseClient, rows: Pick<RoomRow, "id" | "code" | "phase" | "updated_at">[]): Promise<FightRoom[]> {
+  if (!rows.length) return [];
+  const ids = rows.map((r) => r.id);
+  type Person = Pick<PlayerRow, "id" | "name" | "written" | "assigned" | "finished_at" | "joined_at"> & { room_id: string };
+  const people = (check(await client.from("play_players").select("id,room_id,name,written,assigned,finished_at,joined_at").in("room_id", ids).order("joined_at", { ascending: true })) ?? []) as Person[];
+  const more = (check(await client.from("play_rooms").select("id,host_id,state").in("id", ids)) ?? []) as Pick<RoomRow, "id" | "host_id" | "state">[];
+  const now = Date.now();
+  const out: FightRoom[] = [];
+  const dead: string[] = [];
+  for (const r of rows) {
+    const all = people.filter((p) => p.room_id === r.id);
+    const last = Math.max(Date.parse(r.updated_at), ...all.map(heard));
+    if (now - last > SWEEP_MS) dead.push(r.id);
+    const here = all.filter((p) => now - heard(p) < GONE_MS);
+    if (!here.length) continue;
+    const m = more.find((x) => x.id === r.id);
+    const ring = r.phase === "lobby" ? null : (m?.state as Partial<State> | undefined)?.fighters;
+    const seated = here.filter((p) => !watches(p));
+    const fighters = ring?.length ? ring.map((f) => ({ name: f.name, look: f.look })) : seated.map((p) => ({ name: p.name, look: p.assigned }));
+    out.push({
+      code: r.code, phase: r.phase, host: (all.find((p) => p.id === m?.host_id) ?? here[0]).name, fighters,
+      watching: here.filter((p) => !(ring?.length ? ring.some((f) => f.id === p.id) : !watches(p))).map((p) => p.name),
+    });
+  }
+  if (dead.length) await client.from("play_rooms").delete().in("id", dead);
+  // Fights first, then whoever is waiting for somebody.
+  return out.sort((a, b) => Number(b.phase === "fight") - Number(a.phase === "fight") || a.fighters.length - b.fighters.length);
+}
 
 type Fighter = { id: string; name: string; color: number; look: string };
 type State = {
@@ -37,9 +117,11 @@ function state(ctx: Ctx): State {
 
 export async function start(ctx: Ctx) {
   const was = state(ctx);
-  const here = new Set(ctx.players.map((p) => p.id));
+  const fighting = inLine(ctx);
+  if (!fighting.length) fail("nobody-fights");
+  const here = new Set(fighting.map((p) => p.id));
   const known = was.queue.filter((id) => here.has(id));
-  const fresh = shuffle(ctx.players.map((p) => p.id).filter((id) => !known.includes(id) && id !== was.winner));
+  const fresh = shuffle(fighting.map((p) => p.id).filter((id) => !known.includes(id) && id !== was.winner));
   const line = [...known, ...fresh];
   const champion = was.winner && here.has(was.winner) ? was.winner : line.shift()!;
   const rival = line.shift();
@@ -88,9 +170,9 @@ async function finish(ctx: Ctx, loser: string) {
 export async function act(ctx: Ctx, op: string, body: Record<string, unknown>) {
   if (!["next", "lost", "missing", "here"].includes(op)) fail("op");
   if (Number(body.round) !== ctx.room.round) return;
-  // Anybody can call for the next fight. Nobody wants to wait for the host with their gloves on.
+  // Anybody in the line can call for the next fight. Nobody wants to wait for the host with their gloves on.
   if (op === "next") {
-    if (ctx.room.phase === "done") await start(ctx);
+    if (ctx.room.phase === "done" && !watches(ctx.me)) await start(ctx);
     return;
   }
   if (ctx.room.phase !== "fight") return;
@@ -132,7 +214,7 @@ export async function view(ctx: Ctx): Promise<FightView> {
     seed: s.seed,
     startAt: s.startAt,
     fighters: s.fighters,
-    queue: s.queue.filter((id) => ctx.players.some((p) => p.id === id)),
+    queue: s.queue.filter((id) => inLine(ctx).some((p) => p.id === id)),
     lost: live ? null : ((ctx.room.state as { lost?: string }).lost ?? null),
     streak: s.streak,
     asked: missing.has(ctx.me.id),

@@ -1,8 +1,8 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
-import { GAMES, MAX_PLAYERS, maxPlayers, type GameId, type RoomView } from "./types";
-import { hashToken, newPlayerToken, nudge } from "./util";
+import { GAMES, MAX_PLAYERS, maxPlayers, type FightRoom, type GameId, type RoomView } from "./types";
+import { hashToken, newPlayerToken, nudge, randomInt } from "./util";
 import * as who from "./games/who";
 import * as cards from "./games/cards";
 import * as never from "./games/never";
@@ -174,6 +174,7 @@ async function view(ctx: Ctx): Promise<RoomView> {
       score: p.score,
       isHost: p.id === ctx.room.host_id,
       ...(hasCast(ctx.room.game) && p.assigned ? { look: p.assigned } : {}),
+      ...(ctx.room.game === "fight" && fight.watches(p) ? { watching: true } : {}),
     })),
   };
   if (ctx.room.phase === "lobby") return base;
@@ -226,11 +227,26 @@ async function openRoom(client: SupabaseClient, game: GameId): Promise<RoomRow> 
   return made.data as RoomRow;
 }
 
+/** Two to a fight, so there can be as many rooms as there are pairs. */
+async function fightRoom(client: SupabaseClient, body: Body): Promise<RoomRow> {
+  const code = String(body.code ?? "").toLowerCase();
+  if (!body.create) {
+    if (!fight.CODE.test(code)) fail("no-room", 404);
+    return loadRoom(client, code);
+  }
+  for (let i = 0; i < 4; i += 1) {
+    const made = await client.from("play_rooms").insert({ code: fight.newCode(randomInt), game: "fight" }).select("*").maybeSingle();
+    if (!made.error && made.data) return made.data as RoomRow;
+  }
+  return fail("server", 500);
+}
+
 async function join(body: Body): Promise<Result> {
   const client = db();
   const game = String(body.game ?? body.code ?? "").toLowerCase() as GameId;
   if (!GAMES.some((g) => g.id === game)) fail("game");
-  const room = await openRoom(client, game);
+  cleanName(body.name);
+  const room = game === "fight" ? await fightRoom(client, body) : await openRoom(client, game);
   if ((game === "race" && race.abandoned(room)) || (game === "fight" && fight.abandoned(room))) {
     check(await client.from("play_rooms").update({ phase: "lobby", state: {} }).eq("id", room.id));
     Object.assign(room, { phase: "lobby", state: {} });
@@ -257,7 +273,7 @@ async function join(body: Body): Promise<Result> {
       me = check(
         await client
           .from("play_players")
-          .insert({ room_id: room.id, name, token_hash: await hashToken(issued), color: freeColor(players), seat })
+          .insert({ room_id: room.id, name, token_hash: await hashToken(issued), color: freeColor(players), seat, ...(game === "fight" ? fight.seatFor(players, Boolean(body.watch)) : {}) })
           .select("*")
           .single(),
       ) as PlayerRow;
@@ -289,27 +305,31 @@ async function join(body: Body): Promise<Result> {
 }
 
 /** Who is sitting in each room, for the lobby. Names only. */
-async function rooms(): Promise<Result & { rooms: Record<string, { phase: string; players: string[] }> }> {
+async function rooms(): Promise<Result & { rooms: Record<string, { phase: string; players: string[] }>; fights: FightRoom[] }> {
   const client = db();
   const rows = check(await client.from("play_rooms").select("id,code,phase,updated_at")) as RoomRow[];
   const stale = Date.now() - 6 * 3600 * 1000;
-  const live = (rows ?? []).filter((r) => new Date(r.updated_at).getTime() >= stale);
+  const fights = await fight.rooms(client, (rows ?? []).filter((r) => fight.CODE.test(r.code)));
+  const live = (rows ?? []).filter((r) => GAMES.some((g) => g.id === r.code && g.id !== "fight") && new Date(r.updated_at).getTime() >= stale);
   const out: Record<string, { phase: string; players: string[] }> = {};
-  if (!live.length) return { rooms: out };
+  if (fights.length) {
+    out.fight = { phase: fights.some((f) => f.phase === "fight") ? "fight" : "lobby", players: fights.flatMap((f) => [...f.fighters.map((p) => p.name), ...f.watching]) };
+  }
+  if (!live.length) return { rooms: out, fights };
   const people = check(
     await client.from("play_players").select("room_id,name").in("room_id", live.map((r) => r.id)),
   ) as { room_id: string; name: string }[];
   for (const r of live) {
     out[r.code] = { phase: r.phase, players: (people ?? []).filter((p) => p.room_id === r.id).map((p) => p.name) };
   }
-  return { rooms: out };
+  return { rooms: out, fights };
 }
 
 async function leave(ctx: Ctx, playerId: string) {
   check(await ctx.db.from("play_players").delete().eq("id", playerId));
   ctx.players = ctx.players.filter((p) => p.id !== playerId);
   if (ctx.room.host_id === playerId) {
-    await saveRoom(ctx, { host_id: ctx.players[0]?.id ?? null });
+    await saveRoom(ctx, { host_id: (ctx.players.find((p) => !(ctx.room.game === "fight" && fight.watches(p))) ?? ctx.players[0])?.id ?? null });
   }
   if (!ctx.players.length) {
     await ctx.db.from("play_rooms").delete().eq("id", ctx.room.id);
@@ -329,7 +349,16 @@ async function leave(ctx: Ctx, playerId: string) {
 async function roomOp(op: string, body: Body): Promise<Result> {
   const ctx = await context(String(body.code ?? ""), String(body.token ?? ""));
 
-  if (op === "view") return { view: await view(ctx) };
+  if (op === "view") {
+    if (ctx.room.game === "fight") {
+      // Anybody whose phone went dark gives up their place, so nobody waits for a ghost.
+      const { gone, host } = await fight.seen(ctx);
+      for (const id of gone) await leave(ctx, id);
+      if (host) await saveRoom(ctx, { host_id: host });
+      if (gone.length || host) await nudge(ctx.room.id);
+    }
+    return { view: await view(ctx) };
+  }
 
   if (op === "leave") {
     await leave(ctx, ctx.me.id);
@@ -349,6 +378,8 @@ async function roomOp(op: string, body: Body): Promise<Result> {
     await startGame(ctx);
   } else if (op === "look" && hasCast(ctx.room.game)) {
     await race.pick(ctx, String(body.look ?? ""));
+  } else if (op === "seat" && ctx.room.game === "fight") {
+    await fight.seat(ctx, Boolean(body.watch));
   } else if (op === "again") {
     // Restart: same players, scores back to zero.
     requireHost(ctx);

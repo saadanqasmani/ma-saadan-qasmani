@@ -3,11 +3,11 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { castOf } from "@/lib/play/race/cast";
+import { CAST, castOf } from "@/lib/play/race/cast";
 import type { Mood } from "@/lib/play/race/moods";
 import { CPU, DROPS, FLASH, HP, kitOf, specialsOf, superOf, WINS, XP } from "@/lib/play/fight/rules";
 import type { FightView } from "@/lib/play/types";
-import { clockOffset, realtimeClient, type Realtime } from "../hooks";
+import { clockOffset, realtimeClient, useKeys, type Realtime } from "../hooks";
 import { Arena } from "../fight/arena";
 import { Engine, type FightEvent, type Msg, type Stage } from "../fight/engine";
 import { Sound } from "../fight/sound";
@@ -58,6 +58,7 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
   const labels = useRef<HTMLDivElement>(null);
   const engine = useRef<Engine | null>(null);
   const sound = useRef<Sound | null>(null);
+  const audience = useRef<((n: number) => void) | null>(null);
   const [hud, setHud] = useState<Hud | null>(null);
   const [shout, setShout] = useState<Shout | null>(null);
   const [title, setTitle] = useState<Title | null>(null);
@@ -67,6 +68,7 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
   const [muted, setMuted] = useState(() => localStorage.getItem("play:race-muted") === "1");
   const [leaving, setLeaving] = useState(false);
   const sideways = useSideways();
+  const keys = useKeys();
 
   const live = useRef({ fight, run, players: view.players });
   useEffect(() => {
@@ -79,6 +81,7 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
     localStorage.setItem("play:race-muted", muted ? "1" : "0");
   }, [muted]);
 
+  const here = view.players.find((p) => p.id === view.meId);
   const roomId = view.room.id;
   const meId = view.meId;
   const round = fight.round;
@@ -93,6 +96,8 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
       if (dead || !canvas.current || !labels.current) return;
       const { fight: f, players } = live.current;
       const watching = players.filter((p) => !f.fighters.some((q) => q.id === p.id));
+      // Whoever has nobody to be tonight sits in the crowd as somebody who is not fighting.
+      const spare = CAST.filter((c) => !f.fighters.some((q) => q.look === c.id) && !players.some((p) => p.look === c.id));
       const fighting = f.fighters.some((q) => q.id === meId);
       const rivals = fighting && f.fighters.every((q) => q.id !== CPU);
 
@@ -107,7 +112,7 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
       };
       const chans: Record<"duel" | "watch", ReturnType<typeof open> | undefined> = { duel: undefined, watch: undefined };
       const g = new Engine({
-        corners: f.fighters, meId, seed: f.seed, startAt: f.startAt - offset, round, saveKey: `play:fight:${roomId}:${round}`, watchers: watching.length,
+        corners: f.fighters, meId, seed: f.seed, startAt: f.startAt - offset, round, saveKey: `play:fight:${roomId}:${round}`,
         // Before the socket is up, send() would quietly go over HTTP instead.
         send: (m, to) => { if (joined[to]) void chans[to]?.send({ type: "broadcast", event: "m", payload: m }); },
         onLost: (id) => {
@@ -123,11 +128,16 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
         onQuiet: (id) => { if (joined.duel) void live.current.run("missing", { round, playerId: id }); },
       });
       if (rivals) chans.duel = open("duel", (m) => g.receive(m));
-      if (watching.length || !fighting) chans.watch = open("watch", (m) => { if (!fighting) g.receive(m); });
+      // An audience can walk in at any point.
+      audience.current = (n) => {
+        g.watchers = n;
+        if ((n || !fighting) && !chans.watch) chans.watch = open("watch", (m) => { if (!fighting) g.receive(m); });
+      };
+      audience.current(watching.length);
 
       let a: Arena;
       try {
-        a = new Arena(canvas.current, labels.current, g, watching.map((p) => ({ look: p.look ?? "", name: p.name })).filter((p) => p.look));
+        a = new Arena(canvas.current, labels.current, g, watching.map((p) => ({ look: p.look ?? spare.pop()?.id ?? "", name: p.name })).filter((p) => p.look));
       } catch (e) {
         console.error(e);
         setError(true);
@@ -241,6 +251,7 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
       undo.reverse().forEach((f) => f());
       undo = [];
       engine.current = null;
+      audience.current = null;
       sound.current = null;
       setHud(null);
       setShout(null);
@@ -249,6 +260,9 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
       setEntrant(null);
     };
   }, [realtime, roomId, meId, round]);
+
+  const crowd = view.players.filter((p) => !fight.fighters.some((q) => q.id === p.id)).length;
+  useEffect(() => { audience.current?.(crowd); }, [crowd]);
 
   useEffect(() => () => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); }, []);
 
@@ -270,7 +284,7 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
   const canPlay = Boolean(hud?.playing && !done && (hud.stage === "fight" || hud.stage === "ready"));
 
   const body = (
-    <div className={`fight ${sideways ? "fight--turned" : ""}`} onContextMenu={(e) => e.preventDefault()} onPointerDown={touched}>
+    <div className={`fight ${sideways ? "fight--turned" : ""} ${keys ? "fight--keys" : ""}`} onContextMenu={(e) => e.preventDefault()} onPointerDown={touched}>
       <canvas key={round} ref={canvas} className="race__view" />
       <div ref={labels} className="race__labels" aria-hidden />
 
@@ -282,6 +296,7 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
         <>
           {!hud.special && hud.stage !== "enter" && <Bars hud={hud} streak={fight.streak} />}
           <div className={`fight__corner ${hud.t < 0 ? "fight__corner--low" : ""}`}>
+            {crowd > 0 && <span className="fight__eyes" aria-label={`${crowd} watching`}>👁 {crowd}</span>}
             <button type="button" className="race__small" aria-label={muted ? "Sound on" : "Sound off"} onClick={() => { sound.current?.wake(); setMuted((m) => !m); }}>{muted ? "🔇" : "🔊"}</button>
             <button type="button" className="race__small" aria-label="Leave the fight" onClick={() => setLeaving(true)}>✕</button>
           </div>
@@ -310,15 +325,15 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
 
           {canPlay && !hud.special && (
             <>
-              <Stick sideways={sideways} onPad={(x, y) => { const g = engine.current; if (g) { g.pad.x = x; g.pad.y = y; } }} onJump={() => engine.current?.press("jump")} />
+              {keys ? <div className="fight__keys" aria-hidden><span><kbd>A</kbd><kbd>D</kbd> walk</span><span><kbd>W</kbd> jump</span><span><kbd>S</kbd> duck</span></div> : <Stick sideways={sideways} onPad={(x, y) => { const g = engine.current; if (g) { g.pad.x = x; g.pad.y = y; } }} onJump={() => engine.current?.press("jump")} />}
               <Buttons look={hud.f.find((x) => x.mine)?.look ?? ""} ace={hud.ace} onSwap={() => { touched(); engine.current?.swap(); }} powered={hud.powered} xp={hud.f.find((x) => x.mine)?.xp ?? 0} onPress={press} onBlock={(on) => { touched(); if (engine.current) engine.current.pad.block = on; }} />
             </>
           )}
-          {!hud.playing && !done && <div className="fight__watch"><b>Watching.</b> {fight.queue[0] === meId ? "You fight the winner!" : fight.queue.includes(meId) ? `You're number ${fight.queue.indexOf(meId) + 1} in line.` : ""}</div>}
+          {!hud.playing && !done && <div className="fight__watch"><b>Watching.</b> {here?.watching ? <button type="button" disabled={busy} onClick={() => void run("seat", { watch: false })}>🥊 Fight the winner</button> : fight.queue.indexOf(meId) > 0 ? `You're number ${fight.queue.indexOf(meId) + 1} in line.` : "You fight the winner!"}</div>}
         </>
       )}
 
-      {done && hud && <After view={view} fight={fight} busy={busy} isHost={isHost} onNext={() => { touched(); void run("next", { round }); }} onLobby={() => void run("lobby")} />}
+      {done && hud && <After view={view} fight={fight} busy={busy} isHost={isHost} onNext={() => { touched(); void run("next", { round }); }} onSeat={() => void run("seat", { watch: false })} onLobby={() => void run("lobby")} />}
 
       {leaving && (
         <div className="race__center z-20 bg-black/60 p-5">
@@ -338,6 +353,7 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
 function Versus({ fight, meId, t }: { fight: FightView; meId: string; t: number | null }) {
   const [a, b] = fight.fighters;
   const mine = fight.fighters.find((f) => f.id === meId);
+  const keys = useKeys();
   return (
     <motion.div className="fight__vs" initial={{ opacity: 1 }} exit={{ opacity: 0 }}>
       {[a, b].map((f, i) => (
@@ -355,7 +371,7 @@ function Versus({ fight, meId, t }: { fight: FightView; meId: string; t: number 
       <div className="fight__how">
         {mine ? (
           <>
-            <span>🕹️ walk · up jumps · down ducks</span>
+            <span>{keys ? "⌨️ A D or arrows walk · W jumps · S ducks · J punch · K kick · L block · Space power" : "🕹️ walk · up jumps · down ducks"}</span>
             <span>👊 ×3 combo · 👇+👊 uppercut · 👇+🦶 sweep</span>
             <span>👉+🦶 <b>{kitOf(mine.look).sig.name}</b></span>
             <span>⚡ fill your XP to unleash <b>{specialsOf(mine.look).map((id) => superOf(id).title).join(" or ")}</b></span>
@@ -495,19 +511,21 @@ function Buttons({ look, ace, onSwap, powered, xp, onPress, onBlock }: { look: s
   const hold = (on: boolean) => { holding.current = on; onBlock(on); };
   return (
     <div className="fight__buttons">
-      <button type="button" className={`fight__btn fight__btn--power ${powered ? "fight__btn--lit" : ""}`} aria-label="Power" disabled={!powered} onPointerDown={() => powered && onPress("power")} style={{ "--xp": `${xp * 3.6}deg` } as React.CSSProperties}><i /><span>{superOf(ace).icon ?? "⚡"}<small>POWER</small></span></button>
-      {other && <button type="button" className="fight__swap" aria-label={`Change your power to ${superOf(other).title}`} onPointerDown={onSwap}><span>🔄</span>{superOf(other).icon}</button>}
-      <button type="button" className="fight__btn fight__btn--block" aria-label="Block" onPointerDown={() => hold(true)} onPointerUp={() => hold(false)} onPointerCancel={() => hold(false)} onPointerLeave={() => holding.current && hold(false)}><span>🛡️<small>BLOCK</small></span></button>
-      <button type="button" className="fight__btn fight__btn--kick" aria-label="Kick" onPointerDown={() => onPress("kick")}><span>🦶<small>KICK</small></span></button>
-      <button type="button" className="fight__btn fight__btn--punch" aria-label="Punch" onPointerDown={() => onPress("punch")}><span>👊<small>PUNCH</small></span></button>
+      <button type="button" className={`fight__btn fight__btn--power ${powered ? "fight__btn--lit" : ""}`} aria-label="Power" disabled={!powered} onPointerDown={() => powered && onPress("power")} style={{ "--xp": `${xp * 3.6}deg` } as React.CSSProperties}><i /><span>{superOf(ace).icon ?? "⚡"}<small>POWER</small></span><kbd>Space</kbd></button>
+      {other && <button type="button" className="fight__swap" aria-label={`Change your power to ${superOf(other).title}`} onPointerDown={onSwap}><span>🔄</span>{superOf(other).icon}<kbd>Q</kbd></button>}
+      <button type="button" className="fight__btn fight__btn--block" aria-label="Block" onPointerDown={() => hold(true)} onPointerUp={() => hold(false)} onPointerCancel={() => hold(false)} onPointerLeave={() => holding.current && hold(false)}><span>🛡️<small>BLOCK</small></span><kbd>L</kbd></button>
+      <button type="button" className="fight__btn fight__btn--kick" aria-label="Kick" onPointerDown={() => onPress("kick")}><span>🦶<small>KICK</small></span><kbd>K</kbd></button>
+      <button type="button" className="fight__btn fight__btn--punch" aria-label="Punch" onPointerDown={() => onPress("punch")}><span>👊<small>PUNCH</small></span><kbd>J</kbd></button>
     </div>
   );
 }
 
-function After({ view, fight, busy, isHost, onNext, onLobby }: { view: GameProps["view"]; fight: FightView; busy: boolean; isHost: boolean; onNext: () => void; onLobby: () => void }) {
+function After({ view, fight, busy, isHost, onNext, onSeat, onLobby }: { view: GameProps["view"]; fight: FightView; busy: boolean; isHost: boolean; onNext: () => void; onSeat: () => void; onLobby: () => void }) {
   const w = fight.fighters.find((f) => f.id !== fight.lost)!;
   const mine = w.id === view.meId;
   const next = view.players.find((p) => p.id === fight.queue[0]);
+  const watching = view.players.find((p) => p.id === view.meId)?.watching;
+  const line = view.players.filter((p) => !p.watching).length;
   const solo = fight.fighters.some((f) => f.id === CPU);
   return (
     <motion.div className="fight__after" initial={{ y: 60, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
@@ -515,7 +533,9 @@ function After({ view, fight, busy, isHost, onNext, onLobby }: { view: GameProps
       <h2 className="font-display stroke-text">{mine ? "YOU WIN!" : `${w.id === CPU ? castOf(w.look).name : w.name} WINS!`}</h2>
       <p>{fight.streak > 1 && w.id !== CPU ? `${fight.streak} in a row. ` : ""}{solo ? (mine ? "The computer wants a word." : "Beaten by a phone.") : next ? `${next.id === view.meId ? "You're" : `${next.name} is`} up next.` : ""}</p>
       <div className="flex gap-2">
-        <button type="button" disabled={busy} className="btn btn--lime flex-1" onClick={onNext}>{view.players.length > 2 ? "🥊 Next fight" : "🥊 Rematch"}</button>
+        {watching
+          ? <button type="button" disabled={busy} className="btn btn--lime flex-1" onClick={onSeat}>🥊 I want to fight</button>
+          : <button type="button" disabled={busy} className="btn btn--lime flex-1" onClick={onNext}>{line > 2 ? "🥊 Next fight" : "🥊 Rematch"}</button>}
         {isHost && <button type="button" disabled={busy} className="btn btn--cyan flex-1" onClick={onLobby}>🧑‍🎤 Characters</button>}
       </div>
     </motion.div>

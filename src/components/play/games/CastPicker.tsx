@@ -4,12 +4,13 @@ import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import type { RoomView } from "@/lib/play/types";
 import { BEKCI, CAST, castOf, speech } from "@/lib/play/race/cast";
+import { SUPERS, specialsOf, KITS } from "@/lib/play/fight/rules";
 import { fetchPerson } from "../race/people";
 import { Turntable } from "../race/stage";
 import { colorOf } from "../ui";
 
 /** Who are you tonight? One of each, first come first served. */
-export function CastPicker({ view, onPick }: { view: RoomView; onPick: (look: string) => void }) {
+export function CastPicker({ view, moves, onPick }: { view: RoomView; /** Say how they fight, too. */ moves?: boolean; onPick: (look: string) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const table = useRef<Turntable | null>(null);
   const drag = useRef<number | null>(null);
@@ -22,12 +23,16 @@ export function CastPicker({ view, onPick }: { view: RoomView; onPick: (look: st
   const mine = hope && !takenBy(hope) ? hope : (me?.look ?? null);
   const shown = mine ?? CAST.find((c) => !takenBy(c.id))?.id ?? CAST[0].id;
   const look = castOf(shown);
+  const kit = KITS[shown];
+  const specials = specialsOf(shown).map((id) => SUPERS[id]);
+  /** Null: nothing in particular to say. Empty: busy, and quiet. */
+  const [said, setSaid] = useState<string | null>(null);
   const [clock, setClock] = useState(0);
   useEffect(() => {
     const t = setInterval(() => setClock((c) => c + 0.5), 500);
     return () => clearInterval(t);
   }, []);
-  const words = speech(look, clock);
+  const words = said ?? speech(look, clock);
 
   useEffect(() => {
     const el = canvas.current;
@@ -36,7 +41,7 @@ export function CastPicker({ view, onPick }: { view: RoomView; onPick: (look: st
     // After paint, so the room appears first and the dressing room fills in.
     const id = setTimeout(() => {
       try {
-        t = new Turntable(el, (who, ok) => setHere({ id: who, ok }));
+        t = new Turntable(el, (who, ok) => setHere({ id: who, ok }), setSaid);
         table.current = t;
         t.show(el.dataset.look ?? CAST[0].id);
       } catch {
@@ -61,7 +66,7 @@ export function CastPicker({ view, onPick }: { view: RoomView; onPick: (look: st
   }, [looks]);
 
   return (
-    <section className="panel overflow-hidden p-4">
+    <section className="panel play-pick overflow-hidden p-4">
       <div className="mb-1 flex items-center justify-between">
         <span className="font-display text-sm">Who are you tonight?</span>
         <span className="chip" style={{ background: mine ? "var(--lime)" : "var(--yellow)" }}>{mine ? "Picked" : "Pick one"}</span>
@@ -92,6 +97,13 @@ export function CastPicker({ view, onPick }: { view: RoomView; onPick: (look: st
           </motion.div>
         </div>
       )}
+      {moves && (
+        <dl className="race-moves" aria-live="polite">
+          <div><dt>Style</dt><dd>🥋 {kit.style}</dd></div>
+          <div><dt>Signature</dt><dd>{kit.sig.name}</dd></div>
+          <div className="race-moves__power"><dt>{specials.length > 1 ? "Power moves" : "Power move"}</dt><dd>{specials.map((x) => <span key={x.title}>{x.icon ?? "⚡"} {x.title}</span>)}</dd></div>
+        </dl>
+      )}
       <div className="mt-4 grid grid-cols-4 gap-2" role="radiogroup" aria-label="Characters">
         {CAST.map((c) => {
           const by = takenBy(c.id);
@@ -110,7 +122,7 @@ export function CastPicker({ view, onPick }: { view: RoomView; onPick: (look: st
               {/* 240px and already webp: nothing to optimise. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={`/play/race/${c.id}.webp`} alt="" width={240} height={260} />
-              <span className="race-card__name">{by ? by.name : c.name}</span>
+              <span className="race-card__name">{by ? by.name : c.name}{moves && !by && <small>{KITS[c.id].style}</small>}</span>
             </button>
           );
         })}

@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { Shape } from "../race/models";
 
 /*
- * Lulu. Black, extremely fluffy, comes when she is called.
+ * Lulu. Black, extremely fluffy, white from under her chin down to her belly,
+ * comes when she is called.
  * Nose along +x. Fur is tufts: a few hundred little spikes per part, combed
  * towards the tail, dark at the root and a touch lighter at the tip.
  */
@@ -10,25 +11,27 @@ import { Shape } from "../race/models";
 const { sin, cos, abs, max, min, PI } = Math;
 const UP = new THREE.Vector3(0, 1, 0);
 const FUR = [0x0b0a10, 0x100e16, 0x15121c, 0x1c1824];
+const BIB = [0xf4efe8, 0xffffff, 0xe6dfd8, 0xfbf7f2];
 
-type Blob = { at: [number, number, number]; r: [number, number, number]; n: number; long: number; comb: [number, number, number] };
+type Blob = { at: [number, number, number]; r: [number, number, number]; n: number; long: number; comb: [number, number, number]; /** Which way out of the blob the fur is white. */ white?: (p: THREE.Vector3) => boolean };
 
 function fluff(s: Shape, blobs: Blob[], seed = 1) {
   let k = seed;
   const rnd = () => { k = (k * 16807) % 2147483647; return k / 2147483647; };
-  for (const { at, r, n, long, comb } of blobs) {
+  for (const { at, r, n, long, comb, white } of blobs) {
     s.ball(1, at[0], at[1], at[2], FUR[0], { sx: r[0], sy: r[1], sz: r[2] });
     const flow = new THREE.Vector3(...comb);
     for (let i = 0; i < n; i += 1) {
       const y = 1 - ((i + 0.5) / n) * 2, a = i * 2.39996, q = Math.sqrt(1 - y * y);
       const p = new THREE.Vector3(cos(a) * q, y, sin(a) * q);
+      const pale = white?.(p);
       const out = p.clone().divide(new THREE.Vector3(...r)).normalize().multiplyScalar(0.42).add(flow).normalize();
       out.x += (rnd() - 0.5) * 0.34; out.y += (rnd() - 0.5) * 0.34; out.z += (rnd() - 0.5) * 0.34;
       const l = long * (0.7 + rnd() * 0.7);
-      const g = new THREE.ConeGeometry(0.011 + rnd() * 0.008, l, 3, 1, true);
+      const g = new THREE.ConeGeometry((pale ? 0.017 : 0.011) + rnd() * 0.008, l, 3, 1, true);
       g.translate(0, l * 0.36, 0);
       g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, out.normalize()));
-      s.add(g, at[0] + p.x * r[0], at[1] + p.y * r[1], at[2] + p.z * r[2], FUR[Math.floor(rnd() * 4)]);
+      s.add(g, at[0] + p.x * r[0], at[1] + p.y * r[1], at[2] + p.z * r[2], (pale ? BIB : FUR)[Math.floor(rnd() * 4)]);
     }
   }
   return s;
@@ -71,15 +74,15 @@ export class Cat {
     // Turned about her hips, so she can sit down.
     this.body.position.set(-0.22, 0.36, 0);
     mesh(fluff(new Shape(), [
-      { at: [0.24, 0.0, 0], r: [0.3, 0.15, 0.135], n: 714, long: 0.094, comb: [-0.9, -0.25, 0] },
-      { at: [0.02, 0.0, 0], r: [0.17, 0.165, 0.15], n: 442, long: 0.101, comb: [-0.9, -0.3, 0] },
-      { at: [0.47, 0.05, 0], r: [0.14, 0.16, 0.13], n: 476, long: 0.115, comb: [-0.35, -0.7, 0] },
+      { at: [0.24, 0.0, 0], r: [0.3, 0.15, 0.135], n: 714, long: 0.094, comb: [-0.9, -0.25, 0], white: (p) => p.y < -0.6 },
+      { at: [0.02, 0.0, 0], r: [0.17, 0.165, 0.15], n: 442, long: 0.101, comb: [-0.9, -0.3, 0], white: (p) => p.y < -0.72 && p.x > -0.2 },
+      { at: [0.47, 0.05, 0], r: [0.14, 0.16, 0.13], n: 640, long: 0.115, comb: [-0.35, -0.7, 0], white: (p) => Math.abs(p.z) < 0.62 && p.x > -0.35 && p.y < 0.75 && p.x - p.y > 0.1 },
     ], 7), this.body);
 
     this.head.position.set(0.6, 0.2, 0);
     this.body.add(this.head);
     const h = fluff(new Shape(), [
-      { at: [0.03, 0.02, 0], r: [0.13, 0.125, 0.145], n: 391, long: 0.05, comb: [-0.9, 0.1, 0] },
+      { at: [0.03, 0.02, 0], r: [0.13, 0.125, 0.145], n: 391, long: 0.05, comb: [-0.9, 0.1, 0], white: (p) => p.y < -0.5 && Math.abs(p.z) < 0.6 },
       { at: [-0.02, -0.04, 0.1], r: [0.06, 0.07, 0.05], n: 102, long: 0.086, comb: [-0.6, -0.5, 0.7] },
       { at: [-0.02, -0.04, -0.1], r: [0.06, 0.07, 0.05], n: 102, long: 0.086, comb: [-0.6, -0.5, -0.7] },
     ], 21);
