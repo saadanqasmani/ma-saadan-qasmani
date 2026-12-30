@@ -1,9 +1,12 @@
 import * as THREE from "three";
+import { bodyOf, type Drive } from "./motion";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { SCALE, type Look } from "@/lib/play/race/cast";
+import { MOODS, type Feeling, type Mood, type Muscle } from "@/lib/play/race/moods";
 import { bendable, makePaint, Shape } from "./models";
+import { flesh, grain } from "./post";
 import { glowShell, makeVibe, type Vibe } from "./vibe";
 
 /*
@@ -22,10 +25,16 @@ export type Rig = {
   ready: Promise<void>;
   bones: Record<Bone, THREE.Object3D> | null;
   hipY: number;
+  /** The meshes that can pull a face. */
+  faces: THREE.Mesh[];
+  /** How much of each expression is showing. */
+  face: Record<string, number>;
   bottle: THREE.Mesh;
   joint: THREE.Mesh;
   /** What hangs in the air around them, if anything does. */
   vibe: Vibe | null;
+  /** What the body was last asked to do. */
+  drive?: Drive;
   dispose: () => void;
 };
 
@@ -51,18 +60,48 @@ function dress(o: THREE.Object3D, look: Look) {
     }
     // Hair is flat cards, some facing away: a rim light would set it on fire.
     if (mat.name === "hair" || mat.transparent) {
-      bendable(mat);
+      bendable(mat, mat.name === "hair" ? thick : undefined);
       return;
     }
-    bendable(mat, (s) => {
+    const skin = mat.name === "skin";
+    bendable(mat, skin ? (s) => {
+      grain(s, 170, 0.0006, 0.05);
+      flesh(s);
+      rim(s);
+    } : (s) => {
+      grain(s, 120, 0.0016, 0.12);
+      rim(s);
+    });
+  });
+}
+
+/** Seen from afar, fine strands blur into something see-through. This gives them their body back. */
+function thick(s: THREE.WebGLProgramParametersWithUniforms) {
+  s.fragmentShader = s.fragmentShader.replace(
+    "#include <map_fragment>",
+    `#include <map_fragment>
+     #ifdef USE_MAP
+       vec2 texel = vMapUv * vec2(textureSize(map, 0));
+       vec2 gx = dFdx(texel), gy = dFdy(texel);
+       float far = max(0.0, 0.5 * log2(max(dot(gx, gx), dot(gy, gy))));
+       diffuseColor.a = min(1.0, diffuseColor.a * (1.0 + far * 0.55));
+     #endif`,
+  ).replace(
+    "#include <opaque_fragment>",
+    // A sunset turns blonde to ginger. Hair keeps most of its own colour whatever the light.
+    `{ float lit = dot(outgoingLight, vec3(.3, .59, .11)) / max(.02, dot(diffuseColor.rgb, vec3(.3, .59, .11))); outgoingLight = mix(outgoingLight, diffuseColor.rgb * lit * vec3(1., .97, .9), .62); }
+     #include <opaque_fragment>`,
+  );
+}
+
+/** The light that catches an edge. */
+function rim(s: THREE.WebGLProgramParametersWithUniforms) {
       s.fragmentShader = s.fragmentShader.replace(
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>
          float rim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.5);
          totalEmissiveRadiance += rim * vec3(0.30, 0.15, 0.22) * (0.25 + diffuseColor.rgb);`,
       );
-    });
-  });
 }
 
 /** Fetches somebody, once. Call it early and they are there when needed. */
@@ -120,7 +159,7 @@ export function buildRig(look: Look, { fine = false } = {}): Rig {
   }
 
   const rig: Rig = {
-    look, root, bones: null, hipY: 1, bottle, joint, vibe, ready: Promise.resolve(),
+    look, root, bones: null, hipY: 1, faces: [], face: {}, bottle, joint, vibe, ready: Promise.resolve(),
     dispose: () => { alive = false; junk.forEach((j) => j.dispose()); },
   };
   rig.ready = fetchPerson(look, fine).then((src) => {
@@ -131,6 +170,7 @@ export function buildRig(look: Look, { fine = false } = {}): Rig {
     o.scale.setScalar(SCALE);
     const bones = Object.fromEntries(BONES.map((b) => [b, o.getObjectByName(b)!])) as Record<Bone, THREE.Object3D>;
     rig.hipY = bones.hips.position.y;
+    o.traverse((m) => { if (m instanceof THREE.Mesh && m.morphTargetDictionary) rig.faces.push(m); });
     bottle.position.set(-0.02, -0.09, 0.05);
     bottle.rotation.x = Math.PI / 2;
     bones.handR.add(bottle);
@@ -185,7 +225,36 @@ export type Pose = {
   lean: number;
   smoking: boolean;
   time: number;
+  mood?: Mood;
+  /** Their mouth is moving. */
+  talk?: boolean;
+  /** Metres a second up, for the shape of a jump. */
+  rise?: number;
+  /** 0 to 1: how little control they have over their own body. */
+  limp?: number;
 };
+
+const MUSCLES: Muscle[] = ["blink", "smile", "open", "sad", "angry", "wow", "pain", "pout", "cocky"];
+
+/** Pulls a face, and blinks now and then like anybody would. */
+export function setFace(rig: Rig, mood: Mood, time: number, dt: number, talk = false) {
+  const want: Partial<Record<Muscle, number>> = (MOODS[mood] as Feeling).face;
+  const k = 1 - Math.exp(-dt * 11);
+  // Everyone blinks to their own clock.
+  const own = rig.look.id.charCodeAt(0) * 0.37 + rig.look.id.length;
+  const t = (time + own) % (2.7 + (own % 1.6));
+  const lid = t < 0.16 ? Math.sin((t / 0.16) * Math.PI) : 0;
+  for (const m of MUSCLES) {
+    let to = want[m] ?? 0;
+    if (m === "open" && talk) to = Math.max(to, 0.15 + 0.5 * Math.abs(Math.sin(time * 13) * Math.sin(time * 5.3 + 1)));
+    rig.face[m] = (rig.face[m] ?? 0) + (to - (rig.face[m] ?? 0)) * (m === "open" && talk ? Math.min(1, dt * 30) : k);
+  }
+  for (const f of rig.faces) {
+    const at = f.morphTargetDictionary!;
+    const w = f.morphTargetInfluences!;
+    for (const m of MUSCLES) if (at[m] !== undefined) w[at[m]] = m === "blink" ? Math.min(1, Math.max(rig.face.blink, lid)) : rig.face[m];
+  }
+}
 
 const ease = (a: number, b: number, k: number) => a + (b - a) * k;
 
@@ -198,25 +267,33 @@ export function setPose(rig: Rig, p: Pose, dt: number) {
   const k = 1 - Math.exp(-dt * 16);
   const s = Math.sin(p.stride);
   const c = Math.cos(p.stride);
-  let up = Math.abs(c) * 0.055 - 0.02;
-  let bow = 0.2;
+  // The hips lead, the chest answers, the arms come after and the forearms last.
+  const chest = Math.sin(p.stride - 0.22);
+  const arm = Math.sin(p.stride - 0.38);
+  const fore = Math.sin(p.stride - 0.85);
+  // Highest between steps, lowest over the standing foot.
+  let up = Math.cos(p.stride * 2) * 0.034 - 0.045;
+  let bow = 0.2 + Math.cos(p.stride * 2 - 0.5) * 0.035;
   let roll = -p.lean * 0.22;
-  let twist = s * 0.24;
+  let twist = chest * 0.26;
+  let pelvis = -s * 0.17;
+  let list = c * 0.07;
   let legs = [s * 0.92 + 0.12, -s * 0.92 + 0.12];
   let knees = [-Math.max(0, c) * 1.5 - 0.22, -Math.max(0, -c) * 1.5 - 0.22];
   let feet = [-Math.max(0, -s) * 0.55 + 0.1, -Math.max(0, s) * 0.55 + 0.1];
-  let arms = [-s * 0.85 - 0.1, s * 0.85 - 0.1];
-  let elbows = [1.45 - s * 0.25, 1.45 + s * 0.25];
+  let arms = [-arm * 0.88 - 0.1, arm * 0.88 - 0.1];
+  let elbows = [1.45 - fore * 0.38, 1.45 + fore * 0.38];
   let out = [0.06, 0.06];
   let nod = -0.12;
   let tilt = 0;
   let rootX = 0;
   let rootY = 0;
-  let hair = -0.32 - Math.abs(s) * 0.12;
+  let hair = 0.22 + Math.abs(fore) * 0.12;
   const breath = Math.sin(p.time * 2.4);
 
+  if (p.mode !== "run" || p.air > 0.05) pelvis = list = 0;
   if (p.mode === "slide") {
-    rootX = 1.22; rootY = 0.24; up = 0; bow = 0.25; twist = 0.15; hair = -0.2;
+    rootX = 1.22; rootY = 0.24; up = 0; bow = 0.25; twist = 0.15; hair = 0.1;
     legs = [0.12, 0.5]; knees = [-0.08, -1.25]; feet = [0.2, 0]; arms = [-0.7, 0.9]; elbows = [0.2, 0.7]; out = [0.5, 0.45]; nod = 0.65;
   } else if (p.mode === "drink") {
     up = Math.sin(p.time * 9) * 0.008 - 0.005; bow = -0.14; twist = -0.1; hair = 0;
@@ -242,7 +319,12 @@ export function setPose(rig: Rig, p: Pose, dt: number) {
     }
     if (rig.look.aura) { nod = 0.14; tilt = 0.06; }
   } else if (p.air > 0.05) {
-    legs = [1.15, -0.45]; knees = [-1.35, -0.85]; feet = [-0.2, -0.5]; arms = [1.7, 0.4]; elbows = [0.6, 0.9]; out = [0.55, 0.65]; bow = 0.12; twist = -0.2; hair = 0.3;
+    // Drives up, opens out and floats, then reaches for the ground.
+    const rise = p.rise ?? 0;
+    const g = Math.max(0, rise), h = 1 - Math.abs(rise), d = Math.max(0, -rise);
+    const by = (a: number, b: number, e: number) => a * g + b * h + e * d;
+    legs = [by(1.35, 1.2, 0.75), by(-0.65, -0.5, 0.15)]; knees = [by(-1.5, -1.0, -0.3), by(-0.5, -1.05, -0.45)]; feet = [by(-0.1, -0.3, 0.2), by(-0.7, -0.6, 0)];
+    arms = [by(1.9, 1.35, 0.7), by(-0.6, 0.5, 0.9)]; elbows = [by(0.9, 0.5, 0.7), by(1.1, 0.6, 0.7)]; out = [by(0.25, 0.85, 0.6), by(0.25, 0.9, 0.6)]; bow = by(0.02, 0.16, 0.3); twist = by(-0.3, -0.12, 0); hair = by(-0.3, 0.2, 0.5); nod = by(-0.25, -0.1, 0.12);
   }
   if (p.stumble > 0) {
     const w = Math.sin(p.time * 22);
@@ -254,6 +336,24 @@ export function setPose(rig: Rig, p: Pose, dt: number) {
   // The watch stays up where everyone can see it, whatever else is going on.
   if (rig.look.hold && p.mode !== "arrested" && p.mode !== "caught") { arms[0] = (p.mode === "idle" ? 0.55 : 0.9) + Math.sin(p.time * 5) * 0.04; elbows[0] = 1.6; out[0] = 0.02; }
   if (rig.look.thumb && p.mode === "idle") { arms[1] = 0.45 + breath * 0.03; elbows[1] = 1.65; }
+  // Whatever they feel goes through the whole body.
+  const mood = p.mood ?? "calm";
+  const f: Feeling = MOODS[mood];
+  const still = p.mode === "run" || p.mode === "idle";
+  const swing = f.sway ? Math.sin(p.time * (f.pace ?? 2)) * f.sway : 0;
+  const shiver = f.shake ? Math.sin(p.time * 47) * f.shake : 0;
+  if (p.mode !== "slide") {
+    bow += (f.bow ?? 0) * (still ? 1 : 0.5);
+    nod += f.nod ?? 0;
+    tilt += (f.tilt ?? 0) + swing * 0.7;
+    roll += swing + shiver * 0.5;
+    twist += shiver;
+    if (still) {
+      out = [out[0] + (f.out ?? 0), out[1] + (f.out ?? 0)];
+      arms = [arms[0] + (f.arms ?? 0), arms[1] + (f.arms ?? 0)];
+    }
+  }
+  setFace(rig, mood, p.time, dt, p.talk);
   if (p.spin) { arms = [1.4, 1.4]; elbows = [0.15, 0.15]; out = [1.2, 1.2]; }
 
   rig.root.rotation.x = ease(rig.root.rotation.x, rootX, k);
@@ -264,13 +364,16 @@ export function setPose(rig: Rig, p: Pose, dt: number) {
   if (!b) return;
 
   // The model faces the other way inside the root, so x and z turn backwards.
-  const to = (o: THREE.Object3D, x: number, y = 0, z = 0) => o.rotation.set(ease(o.rotation.x, x, k), ease(o.rotation.y, y, k), ease(o.rotation.z, z, k));
-  b.hips.position.y = ease(b.hips.position.y, rig.hipY + up, k);
-  to(b.hips, 0, -twist * 0.45, 0);
-  to(b.spine, bow * 0.5, twist * 0.6, -roll * 0.6);
-  to(b.chest, bow * 0.5, twist * 0.7, -roll * 0.4);
-  to(b.neck, nod * 0.4 - bow * 0.3, -twist * 0.4, 0);
-  to(b.head, nod * 0.6 - bow * 0.5, -twist * 0.45, tilt);
+  // These are only what is wanted: the Body in motion.ts decides how they get there.
+  const to = (o: THREE.Object3D, x: number, y = 0, z = 0) => o.rotation.set(x, y, z);
+  const hips = pelvis || -twist * 0.45;
+  b.hips.position.y = rig.hipY + up;
+  to(b.hips, 0, hips, list);
+  // The chest undoes what the hips did and turns the other way; the head undoes both and looks ahead.
+  to(b.spine, bow * 0.5, twist * 0.6 - hips * 0.5, -roll * 0.6 - list * 0.7);
+  to(b.chest, bow * 0.5, twist * 0.7 - hips * 0.5, -roll * 0.4 - list * 0.5);
+  to(b.neck, nod * 0.4 - bow * 0.3, -twist * 0.6, list * 0.1);
+  to(b.head, nod * 0.6 - bow * 0.5, -twist * 0.7, tilt + list * 0.1);
   to(b.hair, hair);
   to(b.armL, -arms[0], 0, out[0]);
   to(b.armR, -arms[1], 0, -out[1]);
@@ -282,4 +385,17 @@ export function setPose(rig: Rig, p: Pose, dt: number) {
   to(b.shinR, -knees[1]);
   to(b.footL, -feet[0]);
   to(b.footR, -feet[1]);
+
+  const running = p.mode === "run" && p.air <= 0.05;
+  rig.drive = {
+    dt, air: p.air, limp: p.limp,
+    key: `${p.mode}${p.air > 0.05}${p.stumble > 0}${p.smoking}${p.spin !== 0}${mood}`,
+    feet: running ? "gait" : p.mode === "slide" || p.mode === "win" ? "free" : "plant",
+    gait: { phase: p.stride, high: 0.42 },
+  };
+}
+
+/** Once the root is where it belongs: feet on the ground, weight, and what was knocked loose. */
+export function moveBody(rig: Rig) {
+  if (rig.drive) bodyOf(rig).tick(rig.drive);
 }

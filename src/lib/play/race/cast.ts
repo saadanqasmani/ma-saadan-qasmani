@@ -5,6 +5,8 @@
  * {id}.run.glb (the street) and {id}.webp (the card). This is the rest of them.
  */
 
+import type { Mood } from "./moods";
+
 /** Everybody is drawn this much larger than life, to read well on a phone. */
 export const SCALE = 1.28;
 
@@ -14,6 +16,8 @@ export type Look = {
   line: string;
   /** Top of the head, hair and all, in metres. */
   tall: number;
+  /** Their face when nothing is happening to it. */
+  rests: Mood;
   /** Eyes that shine this colour, and a glow that follows them down the street. */
   aura?: number;
   /** A trail of sparkle in this colour. */
@@ -32,16 +36,16 @@ export type Look = {
 };
 
 export const CAST: Look[] = [
-  { id: "lilichka", name: "Lilichka", line: "The street is a runway. You're in the front row.", tall: 1.74, glamour: 0xffd86a },
-  { id: "jakho", name: "Jakho", line: "Aura farming. Do not interrupt.", tall: 1.93, aura: 0x9a3dff },
-  { id: "pleeboo", name: "Pleeboo", line: "Unstoppable. Mostly because of momentum.", tall: 1.9 },
-  { id: "nada", name: "Nada", line: "Smiling the whole time she overtakes you.", tall: 1.6 },
-  { id: "time", name: "Time", line: "He will tell you exactly how late you are.", tall: 1.84, hold: "watch", says: ["It's {time}, por favor!", "Move, por favor!", "Look at the time, por favor!", "Vamos, por favor!", "{time} already, por favor!", "One biryani, por favor!"], pleads: "Let me go, por favor!" },
-  { id: "moses", name: "Moses", line: "Legs for days. Uses all of them.", tall: 2.01, thumb: true },
-  { id: "assel", name: "AssEl", line: "Winged liner. Sharper corners.", tall: 1.68, says: ["你好!"], pleads: "你好!" },
-  { id: "mujahid", name: "Mujahid", line: "Fine. She'll run. It won't help.", tall: 1.66, sad: true, gas: 0x6dff3a },
-  { id: "saddy", name: "Saddy", line: "Built the street. Still has to outrun it.", tall: 1.87 },
-  { id: "aasiya", name: "Aasiya", line: "Not one pin out of place at full speed.", tall: 1.66 },
+  { id: "lilichka", rests: "smug", name: "Lilichka", line: "The street is a runway. You're in the front row.", tall: 1.74, glamour: 0xffd86a },
+  { id: "jakho", rests: "smug", name: "Jakho", line: "Aura farming. Do not interrupt.", tall: 1.93, aura: 0x9a3dff },
+  { id: "pleeboo", rests: "happy", name: "Pleeboo", line: "Unstoppable. Mostly because of momentum.", tall: 1.9 },
+  { id: "nada", rests: "happy", name: "Nada", line: "Smiling the whole time she overtakes you.", tall: 1.6 },
+  { id: "time", rests: "calm", name: "Time", line: "He will tell you exactly how late you are.", tall: 1.84, hold: "watch", says: ["It's {time}, por favor!", "Move, por favor!", "Look at the time, por favor!", "Vamos, por favor!", "{time} already, por favor!", "One biryani, por favor!"], pleads: "Let me go, por favor!" },
+  { id: "moses", rests: "calm", name: "Moses", line: "Legs for days. Uses all of them.", tall: 2.01, thumb: true },
+  { id: "assel", rests: "smug", name: "AssEl", line: "Winged liner. Sharper corners.", tall: 1.68, says: ["你好!"], pleads: "你好!" },
+  { id: "mujahid", rests: "sad", name: "Mujahid", line: "Fine. She'll run. It won't help.", tall: 1.66, sad: true, gas: 0x6dff3a },
+  { id: "saddy", rests: "calm", name: "Saddy", line: "Built the street. Still has to outrun it.", tall: 1.87 },
+  { id: "aasiya", rests: "proud", name: "Aasiya", line: "Not one pin out of place at full speed.", tall: 1.66 },
 ];
 
 /** What someone is saying at this moment, if anything. Bubbles come and go. */
@@ -58,4 +62,4 @@ export const castOf = (id: string | null | undefined): Look => CAST.find((c) => 
 export const isCast = (id: string) => CAST.some((c) => c.id === id);
 
 /** The one doing the chasing. Not on the menu. */
-export const BEKCI: Look = { id: "bekci", name: "The Bekçi", line: "Dur!", tall: 1.88 };
+export const BEKCI: Look = { id: "bekci", rests: "fierce", name: "The Bekçi", line: "Dur!", tall: 1.88 };

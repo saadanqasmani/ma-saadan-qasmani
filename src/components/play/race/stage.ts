@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import type { Mood } from "@/lib/play/race/moods";
 import { castOf, SCALE } from "@/lib/play/race/cast";
 import { buildRig, setPose, type Rig } from "./people";
 
@@ -14,6 +15,9 @@ function lights(scene: THREE.Scene) {
   cool.position.set(-5, 2.4, 3.5);
   scene.add(key, kick, cool);
 }
+
+/** Between looking like themselves, they try on a few faces for you. */
+const MOODY: (Mood | null)[] = [null, null, "proud", null, "shocked", null, "sassy", null, "sleepy", null, "fierce"];
 
 export class Turntable {
   private r: THREE.WebGLRenderer;
@@ -65,7 +69,7 @@ export class Turntable {
       this.cam.lookAt(0, top * 0.5, 0);
       this.cam.updateProjectionMatrix();
       if (this.rig?.bones) {
-        setPose(this.rig, { mode: this.since < 1.1 ? "win" : "idle", stride: 0, air: 0, spin: 0, stumble: 0, lean: 0, smoking: false, time: this.since }, dt);
+        setPose(this.rig, { mode: this.since < 1.1 ? "win" : "idle", stride: 0, air: 0, spin: 0, stumble: 0, lean: 0, smoking: false, time: this.since, mood: this.since < 1.1 ? "happy" : MOODY[Math.floor((this.since - 1.1) / 2.6) % MOODY.length] ?? this.rig.look.rests }, dt);
         this.rig.root.position.y = this.rig.root.userData.y ?? 0;
         this.rig.root.rotation.y = this.angle + Math.sin(this.since * 0.6 + 0.6) * 0.75;
       }
