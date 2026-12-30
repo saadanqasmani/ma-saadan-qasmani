@@ -18,6 +18,13 @@ export const LANE_ORDER = [2, 1, 3, 0, 4];
 export const laneX = (lane: number) => (lane - 2) * LANE_W;
 export const trackX = (lane: number, track: number) => laneX(lane) + (track - 1) * TRACK_W;
 
+/* --- the trivia ---------------------------------------------------------- */
+
+/** Time to answer, then time to laugh about it. */
+export const ASK_MS = 11000;
+export const TELL_MS = 4500;
+export const SLOT_MS = ASK_MS + TELL_MS;
+
 /* --- the clock ----------------------------------------------------------- */
 
 const PACE_0 = 13;

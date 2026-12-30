@@ -3,7 +3,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ITEMS, ITEM_KINDS, type ItemGroup } from "@/lib/play/run";
+import { ASK_MS, ITEMS, ITEM_KINDS, SLOT_MS, type ItemGroup } from "@/lib/play/run";
 import type { RoomView } from "@/lib/play/types";
 import { realtimeClient, type Realtime } from "../hooks";
 import { GROUP_COLOR, iconUrl, type IconName } from "../run/icons";
@@ -61,11 +61,12 @@ export function RunGame({ view, run, act, busy, isHost, realtime, onLeave }: Pro
   const who = useMemo(() => playerMap(view), [view]);
 
   // The race as it was when this screen opened. A new race is a new screen.
+  const clock = useRef({ offset: 0, startAt: race.startAt });
   const [first] = useState(() => ({
     race,
     me: view.meId,
     room: view.room.id,
-    racers: view.players.filter((p) => p.id in race.lanes).map((p) => ({ id: p.id, name: p.name, color: colorOf(p.color), lane: race.lanes[p.id] })),
+    racers: view.players.filter((p) => p.id in race.lanes).map((p) => ({ id: p.id, name: race.tags[p.id] ?? p.name, lines: race.lines[p.id], color: colorOf(p.color), lane: race.lanes[p.id] })),
     offset: race.now - Date.now(),
     metres: Math.max(race.metres, savedMetres(race)),
   }));
@@ -76,7 +77,7 @@ export function RunGame({ view, run, act, busy, isHost, realtime, onLeave }: Pro
 
   useEffect(() => {
     let alive = true;
-    let offset = first.offset;
+    clock.current.offset = first.offset;
     let bestTrip = Infinity;
     const id = first.race.race;
 
@@ -88,7 +89,7 @@ export function RunGame({ view, run, act, busy, isHost, realtime, onLeave }: Pro
         // The quickest answer is the one that says most about the server's clock.
         if (res?.view?.run && t1 - t0 < bestTrip) {
           bestTrip = t1 - t0;
-          offset = res.view.run.now - (t0 + t1) / 2;
+          clock.current.offset = res.view.run.now - (t0 + t1) / 2;
         }
       } catch {
         // The next one will do.
@@ -118,9 +119,9 @@ export function RunGame({ view, run, act, busy, isHost, realtime, onLeave }: Pro
         engine.current = new E({
           mount: mount.current,
           seed: first.race.seed,
-          startAt: first.race.startAt,
+          startAt: clock.current.startAt,
           metres: first.metres,
-          now: () => Date.now() + offset,
+          now: () => Date.now() + clock.current.offset,
           me: first.me,
           racers: first.racers,
           gone: first.race.out.map((o) => o.id),
@@ -176,6 +177,17 @@ export function RunGame({ view, run, act, busy, isHost, realtime, onLeave }: Pro
   useEffect(() => {
     engine.current?.setGone(race.out.map((o) => o.id));
   }, [race.out, loaded]);
+  useEffect(() => {
+    clock.current.startAt = race.startAt;
+    engine.current?.setStart(race.startAt);
+  }, [race.startAt, loaded]);
+  const { quiz } = race;
+  const points = quiz?.points[view.meId] ?? 0;
+  const perfect = quiz !== null && quiz.questions.length > 2 && points === quiz.questions.length;
+  useEffect(() => {
+    if (quiz) engine.current?.setBonus(points, perfect);
+  }, [quiz, points, perfect, loaded]);
+  const serverNow = useCallback(() => Date.now() + clock.current.offset, []);
   const done = race.phase === "done";
   useEffect(() => {
     if (!done) return;
@@ -373,7 +385,7 @@ export function RunGame({ view, run, act, busy, isHost, realtime, onLeave }: Pro
             </div>
           )}
 
-          {count !== null && count > 0 && (
+          {count !== null && count > 0 && count <= (quiz ? 5 : 99) && (
             <div className="run-count">
               {count > 3 ? (
                 <div className="run-how">
@@ -464,6 +476,8 @@ export function RunGame({ view, run, act, busy, isHost, realtime, onLeave }: Pro
         </div>
       )}
 
+      {quiz && !done && (!hud || hud.t < 0) && <Quiz race={race} me={first.me} racers={first.racers} now={serverNow} act={act} isHost={isHost} busy={busy} onSkip={() => void run("skip", { race: race.race })} />}
+
       {podium && done && <Podium view={view} who={who} run={run} busy={busy} isHost={isHost} onLeave={onLeave} />}
 
       {menu && !podium && (
@@ -486,6 +500,123 @@ export function RunGame({ view, run, act, busy, isHost, realtime, onLeave }: Pro
       )}
     </div>,
     document.body,
+  );
+}
+
+/**
+ * How well do you know each other? Everyone gets the same question at the
+ * same moment, by the server's clock, over the runners on the line.
+ */
+function Quiz({ race, me, racers, now, act, isHost, busy, onSkip }: {
+  race: NonNullable<RoomView["run"]>;
+  me: string;
+  racers: { id: string; name: string; color: string }[];
+  now: () => number;
+  act: Props["act"];
+  isHost: boolean;
+  busy: boolean;
+  onSkip: () => void;
+}) {
+  const quiz = race.quiz!;
+  const [at, setAt] = useState(() => race.now);
+  const [tapped, setTapped] = useState<Record<number, number>>({});
+  useEffect(() => {
+    const t = setInterval(() => setAt(now()), 200);
+    return () => clearInterval(t);
+  }, [now]);
+
+  const since = at - quiz.from;
+  const i = Math.floor(since / SLOT_MS);
+  const q = quiz.questions[i];
+  // A skip can cut a question short, so the gun has a say too.
+  const left = Math.min(ASK_MS - (since - i * SLOT_MS), race.startAt - 5000 - at);
+  const closed = left <= 0;
+
+  // The answer is only on the server until time is up, so go and ask for it.
+  const waiting = Boolean(q) && closed && q.answer === null;
+  useEffect(() => {
+    if (!waiting) return;
+    const ask = () => void act("beat", { race: race.race, metres: 0 }).catch(() => undefined);
+    ask();
+    const t = setInterval(ask, 900);
+    return () => clearInterval(t);
+  }, [waiting, act, race.race]);
+
+  if (since < 0) {
+    return (
+      <div className="run-quiz">
+        <div className="run-quiz__card">
+          <span className="chip">Before we run</span>
+          <h2>How well do you know each other?</h2>
+          <p>Every right answer is extra turbo. Get them all for a nazar.</p>
+        </div>
+      </div>
+    );
+  }
+  // The last seconds belong to the countdown.
+  if (!q || race.startAt - at < 2500) return null;
+  const mine = q.myPick ?? tapped[i] ?? null;
+
+  const pick = (choice: number) => {
+    setTapped((t) => ({ ...t, [i]: choice }));
+    // Lost on the way: let them tap again while there is time.
+    void act("answer", { race: race.race, question: i, choice }).catch(() =>
+      setTapped((t) => Object.fromEntries(Object.entries(t).filter(([k]) => Number(k) !== i))),
+    );
+  };
+
+  return (
+    <div className="run-quiz">
+      <motion.div key={i} className="run-quiz__card" initial={{ y: -40, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
+        <div className="run-quiz__top">
+          <span className="chip">
+            {i + 1} / {quiz.questions.length}
+          </span>
+          <i>
+            <i style={{ transform: `scaleX(${Math.max(0, left / ASK_MS)})` }} />
+          </i>
+          {isHost && (
+            <button type="button" disabled={busy} onClick={onSkip}>
+              Skip trivia
+            </button>
+          )}
+        </div>
+        <h2>{q.q}</h2>
+        <div className="run-quiz__options">
+          {q.options.map((o, k) => {
+            const right = q.answer === k;
+            const state = q.answer !== null ? (right ? "right" : mine === k ? "wrong" : "dim") : mine === k ? "mine" : "";
+            return (
+              <button key={o} type="button" className={state && `run-quiz--${state}`} disabled={closed || mine !== null || q.aboutMe} onClick={() => pick(k)}>
+                {q.answer !== null && right ? "✓ " : q.answer !== null && mine === k ? "✗ " : ""}
+                {o}
+                <span>
+                  {racers.filter((r) => q.picks[r.id] === k).map((r) => (
+                    <b key={r.id} style={{ background: r.color }} title={r.name}>
+                      {r.name.slice(0, 1).toUpperCase()}
+                    </b>
+                  ))}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <p aria-live="polite">
+          {q.answer !== null
+            ? (q.note ?? (q.aboutMe || mine === q.answer ? "You know your people." : "Now you know."))
+            : q.aboutMe
+              ? "This one's about you. Free point, act natural."
+              : mine !== null
+                ? "Locked in…"
+                : closed
+                  ? "Time!"
+                  : " "}
+        </p>
+        <small>
+          Your turbo bonus: {quiz.points[me] ?? 0} ⚡
+        </small>
+      </motion.div>
+    </div>
   );
 }
 
@@ -531,6 +662,7 @@ function Strip({ hud, racers, me }: { hud: Hud; racers: { id: string; name: stri
 
 function Podium({ view, who, run, busy, isHost, onLeave }: { view: RoomView; who: ReturnType<typeof playerMap>; run: GameProps["run"]; busy: boolean; isHost: boolean; onLeave: () => void }) {
   const race = view.run!;
+  const nick = (p: { id: string; name: string }) => race.tags[p.id] ?? p.name;
   const winner = who(race.winnerId);
   const mine = race.out.find((o) => o.id === view.meId);
   const rows = [...race.out].sort((a, b) => a.place - b.place);
@@ -541,8 +673,8 @@ function Podium({ view, who, run, busy, isHost, onLeave }: { view: RoomView; who
         {winner ? (
           <>
             <Avatar name={winner.name} color={winner.color} size={84} host />
-            <h2 className="font-display stroke-text">{winner.id === view.meId ? "You win!" : `${winner.name} wins!`}</h2>
-            <p>Last one standing in Istanbul</p>
+            <h2 className="font-display stroke-text">{winner.id === view.meId ? "You win!" : `${nick(winner)} wins!`}</h2>
+            <p>{race.lines[winner.id]?.win ?? "Last one standing in Istanbul"}</p>
           </>
         ) : (
           <>
@@ -560,7 +692,7 @@ function Podium({ view, who, run, busy, isHost, onLeave }: { view: RoomView; who
                 <li key={r.id}>
                   <b>{r.place}</b>
                   <Avatar name={p.name} color={p.color} size={32} />
-                  <span>{p.name}</span>
+                  <span>{nick(p)}</span>
                   <em>{r.metres === null ? "Uncooked" : `${r.metres} m`}</em>
                   <small>{p.score} 🏆</small>
                 </li>

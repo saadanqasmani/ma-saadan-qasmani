@@ -187,7 +187,7 @@ async function view(ctx: Ctx): Promise<RoomView> {
       base.mafia = await mafia.view(ctx);
       break;
     case "run":
-      base.run = run.view(ctx);
+      base.run = await run.view(ctx);
       break;
   }
   return base;
@@ -337,7 +337,7 @@ async function roomOp(op: string, body: Body): Promise<Result> {
   } else if (op === "again") {
     // Restart: same players, scores back to zero.
     requireHost(ctx);
-    await startGame(ctx);
+    await startGame(ctx, ctx.room.game === "run");
   } else if (op === "lobby") {
     // End game: everyone back to the room, still sitting together.
     requireHost(ctx);
@@ -387,7 +387,7 @@ async function startGame(ctx: Ctx, again = false) {
     case "mafia":
       return mafia.start(ctx);
     case "run":
-      return run.start(ctx);
+      return run.start(ctx, !again);
   }
 }
 

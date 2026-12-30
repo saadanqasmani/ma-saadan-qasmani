@@ -109,6 +109,28 @@ export type MafiaView = {
   mafiaCount: number;
 };
 
+/** Said about a runner in the race. All optional. */
+export type RunLines = { first?: string; out?: string; win?: string };
+
+export type RunQuiz = {
+  /** When the first question opens, by the server's clock. */
+  from: number;
+  questions: {
+    q: string;
+    options: string[];
+    /** Null until its time is up. */
+    answer: number | null;
+    note: string | null;
+    /** It is about me: nothing to answer, and the point is mine. */
+    aboutMe: boolean;
+    myPick: number | null;
+    /** Everyone's choice, once its time is up. */
+    picks: Record<string, number>;
+  }[];
+  /** Points from the questions that have closed. */
+  points: Record<string, number>;
+};
+
 export type RunView = {
   phase: "racing" | "done";
   /** Goes up by one every race, so a late message can't land in the next. */
@@ -119,6 +141,11 @@ export type RunView = {
   startAt: number;
   now: number;
   lanes: Record<string, number>;
+  /** Trivia before the gun, when there is any. */
+  quiz: RunQuiz | null;
+  /** Nicknames over the runners, by player. */
+  tags: Record<string, string>;
+  lines: Record<string, RunLines>;
   /** How far I had got when this phone last reported in. */
   metres: number;
   out: { id: string; place: number; metres: number }[];

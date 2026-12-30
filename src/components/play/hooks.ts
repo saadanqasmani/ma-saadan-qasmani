@@ -189,13 +189,13 @@ export function useRoom(cfg: Realtime, game: GameId, name: string, onKicked: (wh
     async (op: string, data: Record<string, unknown> = {}) => {
       if (!token.current) return;
       // A heartbeat is not something the player is waiting for.
-      if (op !== "beat") setBusy(true);
+      if (op !== "beat" && op !== "answer") setBusy(true);
       try {
         const res = await call({ op, code: game, token: token.current, ...data });
         if (res.view) setView(res.view);
         return res;
       } finally {
-        if (op !== "beat") setBusy(false);
+        if (op !== "beat" && op !== "answer") setBusy(false);
       }
     },
     [game],

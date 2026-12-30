@@ -3,6 +3,7 @@ import {
   ITEMS, ITEM_KINDS, LANES, OBSTACLES, TRACK_W, buildLane, isThrowable, laneX, obstacleZ, paceAt, potAt, trackX,
   type ItemKind, type LaneMap, type Obstacle, type ObstacleKind,
 } from "@/lib/play/run";
+import type { RunLines } from "@/lib/play/types";
 import { GROUP_COLOR, iconUrl } from "./icons";
 import { U, bend, canvasTexture, disposeTree, softDot, worldMaterial } from "./gfx";
 import { Pot, bowlGeometry, obstacleGeometry, throwGeometry } from "./models";
@@ -19,7 +20,7 @@ import { World } from "./world";
  * what their phone last said, carried forward at the speed they were going.
  */
 
-export type Racer = { id: string; name: string; color: string; lane: number };
+export type Racer = { id: string; name: string; color: string; lane: number; lines?: RunLines };
 
 export type Msg =
   | { e: "s"; l: number; d: number; v: number; k: number; y: number; f: number }
@@ -336,6 +337,18 @@ export class Engine {
     this.o.sound.play("slide");
   }
 
+  /** The trivia was skipped, so the gun is sooner. */
+  setStart(at: number) {
+    this.o.startAt = at;
+  }
+
+  /** What the trivia earned: turbo for every point, a nazar for a clean sheet. */
+  setBonus(points: number, all: boolean) {
+    if (this.clock > 0) return;
+    this.meter = Math.min(100, 35 + points * 13);
+    this.shield = all;
+  }
+
   setTurbo(on: boolean) {
     if (on && !this.turboHeld && this.meter > 4 && this.free) this.o.sound.play("boost");
     this.turboHeld = on;
@@ -434,7 +447,8 @@ export class Engine {
     if (Math.abs(d - r.dist) < 30) r.dist = d;
     r.speed = 0;
     r.flags = F.cooked;
-    this.tell(`${r.name} got cooked`, "pot");
+    const first = this.remotes.filter((x) => x.out).length === 1 && !this.out;
+    this.tell((first && r.lines?.first) || r.lines?.out || `${r.name} got cooked`, "pot");
     this.fx.burst(r.x, 0.8, -r.dist, 40, [0xffc93d, 0xfff3d0, 0xff8a3d], 8, { life: 1.1 });
   }
 

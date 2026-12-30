@@ -1,8 +1,9 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { RunView } from "../types";
-import { LANE_ORDER, potAt } from "../run";
-import { bySeat, check, fail, saveRoom, savePlayer, type Ctx, type PlayerRow, type RoomRow } from "../server";
+import type { RunLines, RunQuiz, RunView } from "../types";
+import { loadFriends, personFor, pickQuestions, type Asked } from "../friends";
+import { ASK_MS, LANE_ORDER, SLOT_MS, potAt } from "../run";
+import { bySeat, check, fail, requireHost, saveRoom, savePlayer, type Ctx, type PlayerRow, type RoomRow } from "../server";
 import { randomInt } from "../util";
 
 /*
@@ -18,6 +19,9 @@ import { randomInt } from "../util";
  *   round_points  metres run
  *   finished_at   when they were cooked
  *   score         races won in this room
+ *
+ * Trivia answers are one play_plays row per player per race, so two phones
+ * answering at once never write over each other.
  */
 
 /** Time for every phone to build the street before the gun goes. */
@@ -31,15 +35,27 @@ const EMPTY_MS = 45000;
 /** Metres past a runner the pot may be before the server calls it. */
 const POT_GRACE = 60;
 
-type State = { seed: number; startAt: number; lanes: Record<string, number>; winner: string | null };
+type State = { seed: number; startAt: number; lanes: Record<string, number>; winner: string | null; quiz: Asked[]; quizFrom: number; tags: Record<string, string>; lines: Record<string, RunLines> };
 
 function state(ctx: Ctx): State {
   const s = ctx.room.state as Partial<State>;
-  return { seed: s.seed ?? 1, startAt: s.startAt ?? 0, lanes: s.lanes ?? {}, winner: s.winner ?? null };
+  return { seed: s.seed ?? 1, startAt: s.startAt ?? 0, lanes: s.lanes ?? {}, winner: s.winner ?? null, quiz: s.quiz ?? [], quizFrom: s.quizFrom ?? 0, tags: s.tags ?? {}, lines: s.lines ?? {} };
 }
 
-export async function start(ctx: Ctx) {
-  const startAt = Date.now() + LEAD_MS;
+/** A fresh start opens with trivia; "race again" goes straight to the gun. */
+export async function start(ctx: Ctx, trivia: boolean) {
+  const friends = await loadFriends(ctx.db);
+  const quiz = trivia && friends && ctx.players.length > 1 ? pickQuestions(friends, ctx.players) : [];
+  const tags: State["tags"] = {};
+  const lines: State["lines"] = {};
+  for (const p of ctx.players) {
+    const person = friends && personFor(friends, p);
+    if (person?.nick) tags[p.id] = person.nick;
+    if (person?.lines) lines[p.id] = person.lines;
+  }
+  // A moment for the street to load before the first question.
+  const quizFrom = Date.now() + 3000;
+  const startAt = quiz.length ? quizFrom + quiz.length * SLOT_MS + 5000 : Date.now() + LEAD_MS;
   const lanes: Record<string, number> = {};
   bySeat(ctx.players).forEach((p, i) => {
     lanes[p.id] = LANE_ORDER[i % LANE_ORDER.length];
@@ -49,7 +65,7 @@ export async function start(ctx: Ctx) {
       savePlayer(ctx, p.id, { finished_at: null, round_points: 0, written: new Date(startAt).toISOString() }),
     ),
   );
-  const s: State = { seed: 1 + randomInt(1_000_000), startAt, lanes, winner: null };
+  const s: State = { seed: 1 + randomInt(1_000_000), startAt, lanes, winner: null, quiz, quizFrom, tags, lines };
   await saveRoom(ctx, { phase: "racing", round: ctx.room.round + 1, state: s });
 }
 
@@ -122,7 +138,7 @@ export async function reclaim(client: SupabaseClient, room: RoomRow, players: Pl
 
 /** Returns true when the other phones should be told something changed. */
 export async function act(ctx: Ctx, op: string, body: Record<string, unknown>): Promise<boolean> {
-  if (op !== "beat" && op !== "out") fail("op");
+  if (!["beat", "out", "answer", "skip"].includes(op)) fail("op");
   // A late message from the race before this one.
   if (Number(body.race) !== ctx.room.round) return false;
 
@@ -130,6 +146,22 @@ export async function act(ctx: Ctx, op: string, body: Record<string, unknown>): 
   const now = Date.now();
   const metres = metresOf(body.metres);
   const running = ctx.me.id in s.lanes && !ctx.me.finished_at && ctx.room.phase === "racing";
+
+  if (op === "answer") {
+    if (running) await answer(ctx, s, now, Number(body.question), Number(body.choice));
+    return false;
+  }
+
+  if (op === "skip") {
+    requireHost(ctx);
+    if (ctx.room.phase !== "racing" || !s.quiz.length || s.startAt - now <= LEAD_MS) return false;
+    const startAt = now + LEAD_MS;
+    // Questions not reached yet were never asked.
+    const asked = Math.max(0, Math.ceil((now - s.quizFrom) / SLOT_MS));
+    await saveRoom(ctx, { state: { ...s, startAt, quiz: s.quiz.slice(0, asked) } });
+    await Promise.all(ctx.players.map((p) => savePlayer(ctx, p.id, { written: new Date(startAt).toISOString() })));
+    return true;
+  }
 
   if (op === "out") {
     if (!running || now < s.startAt) return false;
@@ -164,11 +196,52 @@ export async function act(ctx: Ctx, op: string, body: Record<string, unknown>): 
   return true;
 }
 
+type PlayRow = { id: string; player_id: string; cards: number[] };
+
+async function plays(ctx: Ctx): Promise<PlayRow[]> {
+  return (check(await ctx.db.from("play_plays").select("id,player_id,cards").eq("room_id", ctx.room.id).eq("round", ctx.room.round)) as PlayRow[]) ?? [];
+}
+
+const closesAt = (s: State, i: number) => Math.min(s.quizFrom + i * SLOT_MS + ASK_MS, s.startAt - 5000);
+
+/** First answer counts, and only while the question is up. */
+async function answer(ctx: Ctx, s: State, now: number, i: number, choice: number) {
+  const q = s.quiz[i];
+  if (!q || !Number.isInteger(choice) || choice < 0 || choice >= q.options.length || q.about.includes(ctx.me.id)) fail("op");
+  // A little grace for a tap that spent a moment in the air.
+  if (now < s.quizFrom + i * SLOT_MS - 500 || now > closesAt(s, i) + 300) return;
+  const mine = (await plays(ctx)).find((p) => p.player_id === ctx.me.id);
+  const cards = mine?.cards ?? s.quiz.map(() => -1);
+  if (cards[i] >= 0) return;
+  cards[i] = choice;
+  if (mine) check(await ctx.db.from("play_plays").update({ cards }).eq("id", mine.id));
+  else check(await ctx.db.from("play_plays").insert({ room_id: ctx.room.id, player_id: ctx.me.id, round: ctx.room.round, cards }));
+}
+
+async function quizView(ctx: Ctx, s: State): Promise<RunQuiz | null> {
+  if (!s.quiz.length) return null;
+  const rows = await plays(ctx);
+  const now = Date.now();
+  const points: Record<string, number> = {};
+  const questions = s.quiz.map((q, i) => {
+    const closed = now >= closesAt(s, i);
+    const picks: Record<string, number> = {};
+    for (const id of Object.keys(s.lanes)) {
+      const pick = rows.find((r) => r.player_id === id)?.cards[i] ?? -1;
+      if (closed && pick >= 0) picks[id] = pick;
+      if (closed && (pick === q.answer || q.about.includes(id))) points[id] = (points[id] ?? 0) + 1;
+    }
+    const mine = rows.find((r) => r.player_id === ctx.me.id)?.cards[i] ?? -1;
+    return { q: q.q, options: q.options, answer: closed ? q.answer : null, note: closed ? q.note : null, aboutMe: q.about.includes(ctx.me.id), myPick: mine >= 0 ? mine : null, picks };
+  });
+  return { from: s.quizFrom, questions, points };
+}
+
 export async function left(ctx: Ctx) {
   await finish(ctx);
 }
 
-export function view(ctx: Ctx): RunView {
+export async function view(ctx: Ctx): Promise<RunView> {
   const s = state(ctx);
   const racers = ctx.players.filter((p) => p.id in s.lanes);
   const alive = racers.filter((p) => !p.finished_at).length;
@@ -185,6 +258,9 @@ export function view(ctx: Ctx): RunView {
     startAt: s.startAt,
     now: Date.now(),
     lanes: s.lanes,
+    quiz: await quizView(ctx, s),
+    tags: s.tags,
+    lines: s.lines,
     metres: ctx.me.round_points,
     out,
     winnerId: s.winner,

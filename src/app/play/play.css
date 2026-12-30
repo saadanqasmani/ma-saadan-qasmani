@@ -675,6 +675,24 @@
 }
 .run-turbo--on { background: radial-gradient(circle, #ff5a1f 57%, transparent 58%), conic-gradient(var(--yellow) var(--full), rgba(18, 5, 31, 0.65) 0); transform: scale(0.94); }
 
+.run-quiz { position: absolute; inset: 0; pointer-events: none; padding: calc(max(10px, env(safe-area-inset-top)) + 54px) 12px 12px; display: flex; justify-content: center; align-items: flex-start; }
+.run-quiz__card { pointer-events: auto; width: 100%; max-width: 460px; max-height: 100%; overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 3px solid var(--ink); border-radius: 22px; background: rgba(27, 10, 58, 0.93); box-shadow: 5px 5px 0 var(--ink); text-align: center; }
+.run-quiz__top { display: flex; align-items: center; gap: 10px; }
+.run-quiz__top > i { flex: 1; height: 9px; border-radius: 9px; overflow: hidden; background: rgba(255, 255, 255, 0.18); }
+.run-quiz__top > i > i { display: block; height: 100%; background: var(--lime); transform-origin: left; transition: transform 0.2s linear; }
+.run-quiz__top button { padding: 6px 4px; font-size: 12px; font-weight: 700; text-decoration: underline; }
+.run-quiz h2 { font-size: 20px; line-height: 1.25; font-weight: 900; text-wrap: balance; }
+.run-quiz p { min-height: 20px; font-size: 14px; font-weight: 700; }
+.run-quiz small { opacity: 0.8; font-weight: 700; }
+.run-quiz__options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.run-quiz__options button { min-height: 54px; padding: 7px 9px; border: 3px solid var(--ink); border-radius: 14px; background: var(--paper); color: var(--ink); font-size: 14px; line-height: 1.2; font-weight: 700; }
+.run-quiz__options .run-quiz--mine { background: var(--yellow); }
+.run-quiz__options .run-quiz--right { background: var(--lime); }
+.run-quiz__options .run-quiz--wrong { background: var(--coral); }
+.run-quiz__options .run-quiz--dim { opacity: 0.6; }
+.run-quiz__options span { display: flex; justify-content: center; gap: 3px; }
+.run-quiz__options span b { width: 21px; height: 21px; margin-top: 3px; border: 2px solid var(--ink); border-radius: 50%; font-size: 11px; line-height: 17px; }
+
 .run-sheet { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 18px; background: rgba(18, 5, 31, 0.6); touch-action: auto; }
 .run-sheet--end { overflow-y: auto; touch-action: pan-y; background: linear-gradient(rgba(18, 5, 31, 0.25), rgba(18, 5, 31, 0.86) 60%); }
 .run-podium { width: 100%; max-width: 420px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
