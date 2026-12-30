@@ -137,7 +137,8 @@ export function makeVibe(look: Pick<Look, "aura" | "gas" | "glamour">): Vibe | n
 }
 
 /** The light that clings to the outline: the same body again, a little larger, seen from inside. */
-export function glowShell(body: THREE.Object3D, color: number): { dispose(): void } {
+export function glowShell(body: THREE.Object3D, color: number): { shells: THREE.Object3D[]; dispose(): void } {
+  const shells: THREE.Object3D[] = [];
   const mats = [[0.016, 1.1, 0.7], [0.045, 0.7, 0.35]].map(([out, k, opacity]) => {
     const m = new THREE.MeshBasicMaterial({ color: bright(color, k), transparent: true, opacity, side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
     m.onBeforeCompile = (s) => {
@@ -161,6 +162,7 @@ export function glowShell(body: THREE.Object3D, color: number): { dispose(): voi
     s.frustumCulled = false;
     s.renderOrder = 3;
     o.parent!.add(s);
+    shells.push(s);
   }
-  return { dispose: () => mats.forEach((m) => m.dispose()) };
+  return { shells, dispose: () => mats.forEach((m) => m.dispose()) };
 }

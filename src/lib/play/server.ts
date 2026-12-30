@@ -8,6 +8,7 @@ import * as cards from "./games/cards";
 import * as never from "./games/never";
 import * as truth from "./games/truth";
 import * as mafia from "./games/mafia";
+import * as fight from "./games/fight";
 import * as race from "./games/race";
 
 /*
@@ -145,7 +146,12 @@ function freeColor(players: PlayerRow[]): number {
 }
 
 function joinableMidGame(game: GameId): boolean {
-  return game === "cards" || game === "truth" || game === "never";
+  return game === "cards" || game === "truth" || game === "never" || game === "fight";
+}
+
+/** Games where everybody picks one of the friends to be. */
+function hasCast(game: GameId): boolean {
+  return game === "race" || game === "fight";
 }
 
 /* --- views -------------------------------------------------------------- */
@@ -167,7 +173,7 @@ async function view(ctx: Ctx): Promise<RoomView> {
       color: p.color,
       score: p.score,
       isHost: p.id === ctx.room.host_id,
-      ...(ctx.room.game === "race" && p.assigned ? { look: p.assigned } : {}),
+      ...(hasCast(ctx.room.game) && p.assigned ? { look: p.assigned } : {}),
     })),
   };
   if (ctx.room.phase === "lobby") return base;
@@ -189,6 +195,9 @@ async function view(ctx: Ctx): Promise<RoomView> {
       break;
     case "race":
       base.race = await race.view(ctx);
+      break;
+    case "fight":
+      base.fight = await fight.view(ctx);
       break;
   }
   return base;
@@ -222,7 +231,7 @@ async function join(body: Body): Promise<Result> {
   const game = String(body.game ?? body.code ?? "").toLowerCase() as GameId;
   if (!GAMES.some((g) => g.id === game)) fail("game");
   const room = await openRoom(client, game);
-  if (game === "race" && race.abandoned(room)) {
+  if ((game === "race" && race.abandoned(room)) || (game === "fight" && fight.abandoned(room))) {
     check(await client.from("play_rooms").update({ phase: "lobby", state: {} }).eq("id", room.id));
     Object.assign(room, { phase: "lobby", state: {} });
   }
@@ -313,6 +322,7 @@ async function leave(ctx: Ctx, playerId: string) {
     if (ctx.room.game === "truth") await truth.left(ctx, playerId);
     if (ctx.room.game === "mafia") await mafia.left(ctx, playerId);
     if (ctx.room.game === "race") await race.left(ctx);
+    if (ctx.room.game === "fight") await fight.left(ctx, playerId);
   }
 }
 
@@ -337,7 +347,7 @@ async function roomOp(op: string, body: Body): Promise<Result> {
     const min = GAMES.find((g) => g.id === ctx.room.game)?.min ?? 2;
     if (ctx.players.length < min) fail(`need-${min}`);
     await startGame(ctx);
-  } else if (op === "look" && ctx.room.game === "race") {
+  } else if (op === "look" && hasCast(ctx.room.game)) {
     await race.pick(ctx, String(body.look ?? ""));
   } else if (op === "again") {
     // Restart: same players, scores back to zero.
@@ -368,6 +378,9 @@ async function roomOp(op: string, body: Body): Promise<Result> {
       case "race":
         await race.act(ctx, op, body);
         break;
+      case "fight":
+        await fight.act(ctx, op, body);
+        break;
     }
   }
 
@@ -392,6 +405,8 @@ async function startGame(ctx: Ctx, again = false) {
       return mafia.start(ctx);
     case "race":
       return race.start(ctx);
+    case "fight":
+      return fight.start(ctx);
   }
 }
 

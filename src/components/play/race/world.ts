@@ -601,7 +601,7 @@ export class World {
       const lean = Math.max(-1, Math.min(1, xOf(r.track, g.street.tracks) - r.x));
       const mode: Pose["mode"] = g.winner === r ? "win" : r.out ? "arrested" : r.quiz ? "caught" : g.t < 0 ? "idle" : r.drink > 0 ? "drink" : r.slide > 0 && r.y < 0.5 ? "slide" : "run";
       const spin = r.spin > 0 ? (1 - r.spin / DUR.spin) * Math.PI * 4 : r.slip > 0 ? r.slip * Math.PI * 4 : 0;
-      setPose(rig, { mode, stride: r.stride, air: r.y, spin, stumble: r.stumble, lean, smoking: r.smoke > 0, time: this.time, mood: g.mood(r), talk: r.quiz || g.winner === r, rise: arc(r.y, r.vy, GRAVITY), limp: this.limpOf(r) }, dt);
+      setPose(rig, { mode, stride: r.stride, air: r.y, spin, stumble: r.stumble, lean, smoking: r.smoke > 0, pace: r.v, time: this.time, mood: g.mood(r), talk: r.quiz || g.winner === r, rise: arc(r.y, r.vy, GRAVITY), limp: this.limpOf(r) }, dt);
       rig.root.position.set(x, y + (rig.root.userData.y ?? 0), z);
       if (!r.spin && !r.slip) rig.root.rotation.y = -lean * 0.35;
       if (rig.root.visible || i < 4) moveBody(rig);
@@ -658,7 +658,7 @@ export class World {
       const gap = gapOf(r);
       const held = r.quiz || r.out;
       cop.root.visible = true;
-      setPose(cop, { mode: held ? "idle" : "run", stride: this.time * 13, air: 0, spin: 0, stumble: 0, lean: 0, smoking: false, time: this.time, mood: r.out ? "proud" : "fierce", talk: held && !r.out }, dt);
+      setPose(cop, { mode: held ? "idle" : "run", stride: this.time * 15, pace: 20, air: 0, spin: 0, stumble: 0, lean: 0, smoking: false, time: this.time, mood: r.out ? "proud" : "fierce", talk: held && !r.out }, dt);
       const to = r.x + (held ? 0.62 : gap < 9 ? 0.55 : 0);
       cop.root.position.x = fresh ? to : cop.root.position.x + (to - cop.root.position.x) * Math.min(1, dt * 5);
       cop.root.position.y = 0;

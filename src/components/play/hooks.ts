@@ -25,6 +25,22 @@ export async function call<T = { view?: RoomView; token?: string }>(body: Record
   return data;
 }
 
+/** The server's clock against ours: the quickest of a few answers is the truest. */
+export async function clockOffset(): Promise<number> {
+  let best = { rtt: Infinity, off: 0 };
+  for (let i = 0; i < 4; i += 1) {
+    try {
+      const a = Date.now();
+      const { now } = await call<{ now: number }>({ op: "time" });
+      const b = Date.now();
+      if (b - a < best.rtt) best = { rtt: b - a, off: now - (a + b) / 2 };
+    } catch {
+      // the next one may get through
+    }
+  }
+  return best.off;
+}
+
 export const ERRORS: Record<string, string> = {
   full: "That room is full.",
   started: "A game is already running in there. Wait for the next one!",

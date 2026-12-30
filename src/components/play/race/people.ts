@@ -7,6 +7,7 @@ import { SCALE, type Look } from "@/lib/play/race/cast";
 import { MOODS, type Feeling, type Mood, type Muscle } from "@/lib/play/race/moods";
 import { bendable, makePaint, Shape } from "./models";
 import { flesh, grain } from "./post";
+import { blend, frame, loadMoves, put, sample, stride, sway, type Frame, type Parts } from "./moves";
 import { glowShell, makeVibe, type Vibe } from "./vibe";
 
 /*
@@ -33,6 +34,10 @@ export type Rig = {
   joint: THREE.Mesh;
   /** What hangs in the air around them, if anything does. */
   vibe: Vibe | null;
+  /** 0: hands loosely open. 1: fists. */
+  fist: number;
+  /** Whatever glows only when it has reason to. */
+  glow: THREE.Object3D[];
   /** What the body was last asked to do. */
   drive?: Drive;
   dispose: () => void;
@@ -137,6 +142,25 @@ function sparkle() {
   return spark;
 }
 
+const STILL = new THREE.Quaternion();
+
+/**
+ * Between every two bones sits a joint that turns half as far, and the skin at
+ * the bend belongs to it. Without them shoulders and hips shear open.
+ */
+function halfway(body: THREE.Object3D) {
+  body.traverse((o) => {
+    if (!o.name.startsWith("mid_")) return;
+    const bone = body.getObjectByName(o.name.slice(4));
+    if (!bone) return;
+    const base = o.updateMatrixWorld;
+    o.updateMatrixWorld = function (this: THREE.Object3D) {
+      this.quaternion.slerpQuaternions(STILL, bone.quaternion, 0.5);
+      base.call(this, true);
+    };
+  });
+}
+
 export function buildRig(look: Look, { fine = false } = {}): Rig {
   const root = new THREE.Group();
   const paint = makePaint();
@@ -159,10 +183,10 @@ export function buildRig(look: Look, { fine = false } = {}): Rig {
   }
 
   const rig: Rig = {
-    look, root, bones: null, hipY: 1, faces: [], face: {}, bottle, joint, vibe, ready: Promise.resolve(),
+    look, root, bones: null, hipY: 1, faces: [], face: {}, fist: 0, glow: [], bottle, joint, vibe, ready: Promise.resolve(),
     dispose: () => { alive = false; junk.forEach((j) => j.dispose()); },
   };
-  rig.ready = fetchPerson(look, fine).then((src) => {
+  rig.ready = Promise.all([fetchPerson(look, fine), loadMoves()]).then(([src]) => {
     if (!alive) return;
     const o = clone(src);
     // Modelled facing us in metres; the street runs away from us and is a little larger than life.
@@ -170,6 +194,7 @@ export function buildRig(look: Look, { fine = false } = {}): Rig {
     o.scale.setScalar(SCALE);
     const bones = Object.fromEntries(BONES.map((b) => [b, o.getObjectByName(b)!])) as Record<Bone, THREE.Object3D>;
     rig.hipY = bones.hips.position.y;
+    halfway(o);
     o.traverse((m) => { if (m instanceof THREE.Mesh && m.morphTargetDictionary) rig.faces.push(m); });
     bottle.position.set(-0.02, -0.09, 0.05);
     bottle.rotation.x = Math.PI / 2;
@@ -187,10 +212,13 @@ export function buildRig(look: Look, { fine = false } = {}): Rig {
           .ring(0.012, 0.004, 0, 0.066, 0, 0xffc94a, { glow: -0.9 }),
       );
       w.visible = true;
-      w.scale.setScalar(1.45);
-      // Hangs over the fist, its face to whoever is looking.
-      w.position.set(0, -0.18, 0);
-      w.rotation.set(2.15, 0, 0);
+      // Lies in the palm, chain running along the fingers, so it goes wherever the hand goes.
+      const { palm, face, along } = bones.handL.userData as Record<"palm" | "face" | "along", [number, number, number]>;
+      const z = new THREE.Vector3(...face).normalize();
+      const y = new THREE.Vector3(...along).addScaledVector(z, -z.dot(new THREE.Vector3(...along))).normalize();
+      w.scale.setScalar(0.8);
+      w.position.set(...palm).addScaledVector(z, 0.021);
+      w.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z));
       bones.handL.add(w);
     }
     if (look.aura) {
@@ -202,11 +230,12 @@ export function buildRig(look: Look, { fine = false } = {}): Rig {
         s.position.set(side * Math.abs(e[0]), e[1], e[2] + 0.035);
         s.scale.setScalar(0.085);
         bones.head.add(s);
+        rig.glow.push(s);
       }
     }
     rig.bones = bones;
     root.add(o);
-    if (look.aura) junk.push(glowShell(o, look.aura));
+    if (look.aura) { const g = glowShell(o, look.aura); junk.push(g); rig.glow.push(...g.shells); }
   });
   // Whoever cares will look at `ready` themselves.
   rig.ready.catch(() => {});
@@ -216,7 +245,7 @@ export function buildRig(look: Look, { fine = false } = {}): Rig {
 /* --- the poses ------------------------------------------------------------------------ */
 
 export type Pose = {
-  mode: "run" | "slide" | "drink" | "caught" | "win" | "idle" | "arrested";
+  mode: "run" | "slide" | "drink" | "caught" | "win" | "idle" | "arrested" | "pick";
   /** Where the feet are in their stride. */
   stride: number;
   air: number;
@@ -230,6 +259,8 @@ export type Pose = {
   talk?: boolean;
   /** Metres a second up, for the shape of a jump. */
   rise?: number;
+  /** Metres a second over the ground. */
+  pace?: number;
   /** 0 to 1: how little control they have over their own body. */
   limp?: number;
 };
@@ -253,6 +284,7 @@ export function setFace(rig: Rig, mood: Mood, time: number, dt: number, talk = f
     const at = f.morphTargetDictionary!;
     const w = f.morphTargetInfluences!;
     for (const m of MUSCLES) if (at[m] !== undefined) w[at[m]] = m === "blink" ? Math.min(1, Math.max(rig.face.blink, lid)) : rig.face[m];
+    if (at.fist !== undefined) w[at.fist] += (rig.fist - w[at.fist]) * Math.min(1, dt * 18);
   }
 }
 
@@ -310,6 +342,10 @@ export function setPose(rig: Rig, p: Pose, dt: number) {
     rootY = hop * 0.4; up = 0; bow = 0; twist = Math.sin(p.time * 6) * 0.15; hair = hop * 0.2;
     legs = [0.3 * hop, -0.3 * hop]; knees = [-0.6 * hop - 0.05, -0.6 * hop - 0.05]; feet = [-0.4 * hop, -0.4 * hop]; nod = -0.12; out = [0.35, 0.35];
     arms = [2.7 + Math.sin(p.time * 12) * 0.2, 2.7 - Math.sin(p.time * 12) * 0.2]; elbows = [0.4, 0.4];
+  } else if (p.mode === "pick") {
+    const h = PICKS[rig.look.id]?.hands?.(p.time);
+    up = 0; bow = 0; twist = 0; roll = 0; hair = 0; legs = [0.05, -0.05]; knees = [-0.06, -0.06]; feet = [0, 0]; arms = [0, 0]; elbows = [0.25, 0.25]; out = [0.06, 0.06]; nod = 0;
+    if (h) { arms = h.arms ?? arms; elbows = h.elbows ?? elbows; out = h.out ?? out; nod = h.nod ?? 0; tilt = h.tilt ?? 0; bow = h.bow ?? 0; rootY = h.up ?? 0; }
   } else if (p.mode === "idle") {
     up = breath * 0.004 - 0.004; bow = 0; twist = Math.sin(p.time * 0.9) * 0.05; roll = Math.sin(p.time * 1.2) * 0.02; hair = Math.sin(p.time * 1.7) * 0.02;
     legs = [0.05, -0.05]; knees = [-0.06, -0.06]; feet = [0, 0]; arms = [breath * 0.03, -breath * 0.03]; elbows = [0.22, 0.22]; out = [0.05, 0.05]; nod = Math.sin(p.time * 1.2) * 0.04; tilt = Math.sin(p.time * 0.8) * 0.04;
@@ -334,7 +370,7 @@ export function setPose(rig: Rig, p: Pose, dt: number) {
   if (p.smoking && p.mode === "run") { arms[1] = 1.25; elbows[1] = 2; out[1] = -0.1; nod = -0.2; }
   if (rig.look.sad && (p.mode === "idle" || p.mode === "run") && !p.smoking) nod += 0.2;
   // The watch stays up where everyone can see it, whatever else is going on.
-  if (rig.look.hold && p.mode !== "arrested" && p.mode !== "caught") { arms[0] = (p.mode === "idle" ? 0.55 : 0.9) + Math.sin(p.time * 5) * 0.04; elbows[0] = 1.6; out[0] = 0.02; }
+  if (rig.look.hold && p.mode !== "pick" && p.mode !== "arrested" && p.mode !== "caught") { arms[0] = (p.mode === "idle" ? 0.55 : 0.9) + Math.sin(p.time * 5) * 0.04; elbows[0] = 1.6; out[0] = 0.02; }
   if (rig.look.thumb && p.mode === "idle") { arms[1] = 0.45 + breath * 0.03; elbows[1] = 1.65; }
   // Whatever they feel goes through the whole body.
   const mood = p.mood ?? "calm";
@@ -353,6 +389,7 @@ export function setPose(rig: Rig, p: Pose, dt: number) {
       arms = [arms[0] + (f.arms ?? 0), arms[1] + (f.arms ?? 0)];
     }
   }
+  rig.fist = p.mode === "run" ? 0.4 : rig.look.hold ? 0.6 : p.mode === "win" ? 0.5 : p.mode === "pick" && ["nada", "moses", "pleeboo"].includes(rig.look.id) ? 0.95 : 0;
   setFace(rig, mood, p.time, dt, p.talk);
   if (p.spin) { arms = [1.4, 1.4]; elbows = [0.15, 0.15]; out = [1.2, 1.2]; }
 
@@ -387,13 +424,115 @@ export function setPose(rig: Rig, p: Pose, dt: number) {
   to(b.footR, -feet[1]);
 
   const running = p.mode === "run" && p.air <= 0.05;
+  const real = recorded(rig, p);
+  if (real) {
+    // Feelings go on top of the recording, a little at each joint.
+    const lift = still ? 1 : 0.5;
+    b.spine.rotateX((f.bow ?? 0) * 0.4 * lift);
+    b.chest.rotateX((f.bow ?? 0) * 0.4 * lift).rotateZ(-roll * 0.5 + swing * 0.3);
+    b.head.rotateX((f.nod ?? 0) + (rig.look.sad && still ? 0.16 : 0)).rotateZ((f.tilt ?? 0) + swing * 0.5);
+  }
   rig.drive = {
     dt, air: p.air, limp: p.limp,
-    key: `${p.mode}${p.air > 0.05}${p.stumble > 0}${p.smoking}${p.spin !== 0}${mood}`,
-    feet: running ? "gait" : p.mode === "slide" || p.mode === "win" ? "free" : "plant",
+    key: `${p.mode}${p.mode === "pick" && PICKS[rig.look.id] ? takeAt(PICKS[rig.look.id].go, p.time)[0] : ""}${p.air > 0.05}${p.stumble > 0}${p.smoking}${p.spin !== 0}${mood}`,
+    ...(real ? { down: real.down, hip: off } : {}),
+    feet: real && p.air <= 0.05 ? "real" : running ? "gait" : p.mode === "slide" || p.mode === "win" ? "free" : "plant",
     gait: { phase: p.stride, high: 0.42 },
   };
 }
+
+const now = frame(), next = frame(), off = new THREE.Vector3();
+/** What each of them does with themselves when nothing is going on. */
+const WAITS: Record<string, string> = { lilichka: "w_grace", jakho: "w_strong", pleeboo: "w_strong", time: "w_easy", nada: "w_easy", moses: "w_easy", assel: "w_grace", mujahid: "cry", saddy: "teach", aasiya: "w_grace" };
+const WAVES: Record<string, string> = { mujahid: "w_easy", jakho: "flex", pleeboo: "happy", moses: "laugh", time: "flex" };
+
+/** Finds the recording for what they are doing and puts it on. Null when there is none, and the pose stands as written. */
+function recorded(rig: Rig, p: Pose): Frame | null {
+  const own = p.time + rig.look.id.length * 1.7 + rig.look.id.charCodeAt(1);
+  if (p.spin) return null;
+  // A hand with something in it keeps to its own business.
+  const held = rig.look.hold ? 0 : 1;
+  if (p.mode === "run" && p.air > 0.05) {
+    // Up on the way up, down on the way down.
+    if (!sample("leap", 0.5 - (p.rise ?? 0) * 0.42, now, rig.look.id.length % 2 === 0)) return null;
+    now.hip.set(0, now.hip.y * 0.25 + 0.72, 0);
+    put(rig, now, { armL: held * 0.8, armR: p.smoking ? 0 : 0.8 }, off);
+    return now;
+  }
+  if (p.mode === "run") {
+    const phase = (p.stride - Math.PI / 2) / (2 * Math.PI);
+    const v = p.pace ?? 15, tall = rig.look.tall / 1.8;
+    const cycle = (v * 2 * Math.PI) / cadence(v);
+    if (!sample("run", stride("run", phase, cycle, tall), now)) return null;
+    if (sample("sprint", stride("sprint", phase, cycle, tall), next)) {
+      const fast = Math.max(0, Math.min(1, (v - 11) / 9)) * (p.stumble > 0 ? 0 : 1);
+      const down = fast > 0.5 ? [...next.down] as [boolean, boolean] : [...now.down] as [boolean, boolean];
+      blend(now, next, fast);
+      now.down = down;
+    }
+    const arms = p.stumble > 0 ? 0.25 : 1;
+    put(rig, now, { armL: held * arms, armR: p.smoking ? 0 : arms, trunk: p.stumble > 0 ? 0.5 : 1, head: 0.7 }, off);
+    return now;
+  }
+  if (p.mode === "pick") {
+    const k = PICKS[rig.look.id];
+    if (!k) return null;
+    // Through the recordings one after the other, each at its own speed.
+    const [i, t] = takeAt(k.go, p.time);
+    const g = k.go[i];
+    if (!sample(g.clip, g.a + (g.b - g.a) * Math.min(1, t / g.s), now, g.flip)) return null;
+    put(rig, now, { head: 0.8, ...g.parts }, off);
+    off.multiplyScalar(0.35);
+    return now;
+  }
+  if (p.mode === "idle" || p.mode === "win") {
+    const name = p.mode === "win" ? WAVES[rig.look.id] ?? "happy" : WAITS[rig.look.id] ?? "w_easy";
+    if (!sample(name, sway(name, own, p.mode === "win" ? 1.25 : 1), now)) return null;
+    const free = rig.look.thumb && p.mode === "idle" ? 0 : 1;
+    put(rig, now, { armL: held, armR: free, head: 0.7 }, off);
+    return now;
+  }
+  if (p.mode === "caught" || p.mode === "arrested" || p.mode === "drink") {
+    if (!sample("w_easy", sway("w_easy", own), now)) return null;
+    put(rig, now, { armL: p.mode === "drink" ? held : 0, armR: 0, trunk: 0.5, head: 0 }, off);
+    return now;
+  }
+  return null;
+}
+type Take = { clip: string; a: number; b: number; s: number; flip?: boolean; parts?: Parts };
+const takeAt = (go: Take[], t: number): [number, number] => { let i = 0; while (i < go.length - 1 && t > go[i].s) { t -= go[i].s; i += 1; } return [i, t]; };
+type Hands = { arms?: [number, number]; elbows?: [number, number]; out?: [number, number]; nod?: number; tilt?: number; bow?: number; up?: number };
+const rise = (a: number, b: number, t: number) => { const v = Math.max(0, Math.min(1, (t - a) / (b - a))); return v * v * (3 - 2 * v); };
+const NONE: Parts = { armL: 0, armR: 0 };
+/*
+ * The selection animation: what each of them does the moment they are chosen.
+ * Nobody shares one.
+ */
+export const PICKS: Record<string, { s: number; mood: Mood; turn?: number; go: Take[]; hands?: (t: number) => Hands }> = {
+  // One slow turn, hair and all, and a hand on the hip.
+  lilichka: { s: 2.6, mood: "proud", turn: 2 * Math.PI, go: [{ clip: "w_grace", a: 0.1, b: 0.7, s: 2.6, parts: { armR: 0, armL: 0.2 } }], hands: (t) => ({ arms: [2.3 * rise(0.2, 0.8, t) * (1 - rise(1.5, 2.1, t)), -0.25], elbows: [1.9 * rise(0.2, 0.8, t) + 0.2, 0.95], out: [0.45, 0.62], tilt: 0.12, nod: -0.06 }) },
+  // Leaves the ground without moving a muscle. Arms crossed.
+  jakho: { s: 2.6, mood: "smug", go: [{ clip: "w_strong", a: 0.1, b: 0.4, s: 2.6, parts: { armL: 0, armR: 0, head: 0, trunk: 0.3 } }], hands: (t) => ({ arms: [0.5, 0.42], elbows: [1.55, 1.6], out: [-0.5, -0.5], nod: 0.3 - 0.42 * rise(0.9, 1.4, t), up: 0.24 * rise(0.2, 1.1, t) * (1 - rise(2, 2.55, t)) }) },
+  // Camera up: this is going in the vlog.
+  pleeboo: { s: 2.4, mood: "happy", go: [{ clip: "happy", a: 0.05, b: 0.5, s: 2.4, parts: { ...NONE, trunk: 0.5, head: 0.2 } }], hands: (t) => { const u = rise(0.1, 0.55, t), v = rise(0.5, 0.8, t); return { arms: [2.5 * v, 1.45 * u], elbows: [0.7 + 0.45 * Math.sin(t * 13) * v, 0.45], out: [0.35 * v + 0.06, 0.12], tilt: -0.14 * u, nod: -0.05 }; } },
+  // Shadow boxing.
+  nada: { s: 1.9, mood: "fierce", go: [{ clip: "jab", a: 0.1, b: 1, s: 0.32 }, { clip: "cross", a: 0, b: 1, s: 0.42 }, { clip: "jab", a: 0.1, b: 1, s: 0.3 }, { clip: "hay", a: 0, b: 0.95, s: 0.8 }] },
+  // Looks at the watch. Looks at you.
+  time: { s: 2.4, mood: "proud", go: [{ clip: "w_easy", a: 0, b: 0.6, s: 2.4, parts: { ...NONE, head: 0.2, trunk: 0.6 } }], hands: (t) => ({ arms: [0.35 + 1.1 * rise(0.15, 0.6, t), 1.5 * rise(1.3, 1.6, t)], elbows: [1.2, 1.4 - 1.2 * rise(1.3, 1.6, t)], out: [0, 0.05], nod: 0.35 * rise(0.2, 0.5, t) * (1 - rise(1.15, 1.35, t)), tilt: 0.1 * rise(1.3, 1.6, t) }) },
+  // One kick that arrives well above most people's heads.
+  moses: { s: 2, mood: "smug", go: [{ clip: "g_kick", a: 0.3, b: 0.9, s: 0.45 }, { clip: "front", a: 0, b: 1, s: 0.85 }, { clip: "g_kick", a: 0.6, b: 0.2, s: 0.7 }] },
+  // Fist in palm, a bow. Ni hao.
+  assel: { s: 2.3, mood: "happy", go: [{ clip: "g_up", a: 0, b: 0.6, s: 2.3, parts: { ...NONE, trunk: 0.2, head: 0 } }], hands: (t) => { const b = rise(0.5, 0.95, t) * (1 - rise(1.35, 1.8, t)); return { arms: [0.6, 0.6], elbows: [1.5, 1.5], out: [-0.42, -0.42], bow: b * 0.75, nod: b * 0.3 }; } },
+  // Kicks at nothing in particular.
+  mujahid: { s: 2.4, mood: "sad", go: [{ clip: "cry", a: 0.2, b: 0.45, s: 1 }, { clip: "low", a: 0, b: 1, s: 0.75, parts: { head: 0.4 } }, { clip: "w_easy", a: 0.2, b: 0.4, s: 0.65, parts: { head: 0.3 } }], hands: () => ({ nod: 0.4 }) },
+  // Begins the lecture.
+  saddy: { s: 2.6, mood: "proud", go: [{ clip: "teach", a: 0.03, b: 0.85, s: 2.6 }] },
+  // Claws out, then as if nothing had happened.
+  aasiya: { s: 1.9, mood: "fierce", go: [{ clip: "swat", a: 0, b: 0.9, s: 0.45 }, { clip: "swat", a: 0, b: 0.9, s: 0.45, flip: true }, { clip: "w_grace", a: 0.3, b: 0.5, s: 1 }] },
+};
+
+/** Steps, as radians a second: quicker feet the faster they go. */
+export const cadence = (v: number) => 7 + v * 0.4;
 
 /** Once the root is where it belongs: feet on the ground, weight, and what was knocked loose. */
 export function moveBody(rig: Rig) {

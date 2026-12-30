@@ -1,84 +1,20 @@
 import type { Engine, GameEvent } from "./engine";
+import { kitOf } from "@/lib/play/fight/rules";
+import { Synth } from "./synth";
 
 /*
- * All the noise, made on the spot. No files: a small synth, a darbuka-ish
- * groove in a Hijaz scale that speeds up with the race, and a whistle.
+ * A darbuka-ish groove in a Hijaz scale that speeds up with the race, a
+ * whistle, and everything that can happen to a runner.
  */
-export class Sound {
-  private ac: AudioContext | null = null;
-  private out!: GainNode;
-  private noise!: AudioBuffer;
-  private timer: ReturnType<typeof setInterval> | null = null;
-  private next = 0;
-  private step = 0;
+export class Sound extends Synth {
   private lastWhistle = 0;
-  muted = false;
+  private lastFoot = 0;
 
-  constructor(private g: Engine) {}
-
-  /** Browsers only allow sound after a touch, so this is called from one. */
-  wake() {
-    if (this.ac) {
-      if (this.ac.state === "suspended") void this.ac.resume();
-      return;
-    }
-    const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctor) return;
-    const ac = new Ctor();
-    this.ac = ac;
-    this.out = ac.createGain();
-    this.out.gain.value = this.muted ? 0 : 0.5;
-    const comp = ac.createDynamicsCompressor();
-    this.out.connect(comp).connect(ac.destination);
-    this.noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
-    const d = this.noise.getChannelData(0);
-    for (let i = 0; i < d.length; i += 1) d[i] = Math.random() * 2 - 1;
-    this.next = ac.currentTime + 0.1;
-    this.timer = setInterval(() => this.music(), 60);
-  }
-  mute(on: boolean) {
-    this.muted = on;
-    if (this.ac) this.out.gain.setTargetAtTime(on ? 0 : 0.5, this.ac.currentTime, 0.05);
-  }
-  stop() {
-    if (this.timer) clearInterval(this.timer);
-    void this.ac?.close().catch(() => undefined);
-    this.ac = null;
+  constructor(private g: Engine) {
+    super();
   }
 
-  private tone(f0: number, f1: number, len: number, vol: number, type: OscillatorType = "sine", at = 0) {
-    const ac = this.ac!;
-    const t = Math.max(ac.currentTime, at || ac.currentTime);
-    const o = ac.createOscillator();
-    const g = ac.createGain();
-    o.type = type;
-    o.frequency.setValueAtTime(f0, t);
-    o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + len);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-    o.connect(g).connect(this.out);
-    o.start(t);
-    o.stop(t + len + 0.03);
-  }
-  private hiss(freq: number, len: number, vol: number, at = 0, to = freq, type: BiquadFilterType = "bandpass") {
-    const ac = this.ac!;
-    const t = Math.max(ac.currentTime, at || ac.currentTime);
-    const s = ac.createBufferSource();
-    s.buffer = this.noise;
-    const f = ac.createBiquadFilter();
-    f.type = type;
-    f.frequency.setValueAtTime(freq, t);
-    f.frequency.exponentialRampToValueAtTime(to, t + len);
-    const g = ac.createGain();
-    g.gain.setValueAtTime(vol, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-    s.connect(f).connect(g).connect(this.out);
-    s.start(t);
-    s.stop(t + len);
-  }
-
-  private music() {
+  protected music() {
     const ac = this.ac;
     if (!ac || ac.state !== "running") return;
     if (this.next < ac.currentTime - 0.5) this.next = ac.currentTime;
@@ -142,10 +78,27 @@ export class Sound {
     for (let i = 0; i < 9; i += 1) this.tone(2350 + (i % 2) * 170, 2380, 0.05, 0.1, "square", this.ac!.currentTime + i * 0.045);
   }
 
+  /** Their own throat: Nada squeaks, Pleeboo rumbles. */
+  private gasp(kind: "hup" | "ow") {
+    const m = this.g.me;
+    if (!m) return;
+    const hz = kitOf(m.look).throat * (0.94 + Math.random() * 0.12);
+    if (kind === "hup") this.voice(hz, hz * 1.25, 0.12, 0.13, ["a", "e"]);
+    else this.voice(hz * 1.4, hz * 0.75, 0.34, 0.28, ["a", "u"]);
+  }
+
   tick() {
     const m = this.g.me;
-    if (!this.ac || !m || m.out || this.g.quiz || this.g.t < 2) return;
+    if (!this.live || !this.ac || !m || m.out || this.g.quiz || this.g.t < 0) return;
     const now = this.ac.currentTime;
+    // Shoes on cobbles.
+    if (m.y <= 0 && m.stumble <= 0 && m.slide <= 0 && now - this.lastFoot > 0.19) {
+      this.lastFoot = now;
+      const k = kitOf(m.look).weight;
+      this.tone(130 / k, 62, 0.045, 0.09 * k);
+      this.hiss(1900 / k, 0.03, 0.09, 0, 900);
+    }
+    if (this.g.t < 2) return;
     if (this.g.lead < 1.8 && now - this.lastWhistle > 2.2) {
       this.lastWhistle = now;
       this.whistle();
@@ -159,7 +112,7 @@ export class Sound {
     switch (e.e) {
       case "tick": return this.tone(440, 440, 0.16, 0.3, "square");
       case "go": return this.tone(880, 880, 0.5, 0.3, "square");
-      case "jump": return this.tone(260, 620, 0.17, 0.16, "triangle");
+      case "jump": this.gasp("hup"); return this.tone(260, 620, 0.17, 0.16, "triangle");
       case "land": return this.tone(120, 60, 0.08, 0.2);
       case "slide": return this.hiss(900, 0.35, 0.22, 0, 300);
       case "spin": return this.hiss(500, 0.3, 0.3, 0, 2600);
@@ -169,7 +122,7 @@ export class Sound {
       case "treat": return [0, 4, 7, 12].forEach((n, i) => this.tone(523 * 2 ** (n / 12), 523 * 2 ** (n / 12), 0.2, 0.18, "triangle", now + i * 0.07));
       case "pad": return this.tone(180, 1100, 0.5, 0.2, "sawtooth");
       case "smash": this.hiss(700, 0.22, 0.6, 0, 200); return this.tone(210, 70, 0.12, 0.3, "square");
-      case "crash": this.hiss(400, 0.35, 0.8, 0, 90, "lowpass"); return this.tone(150, 40, 0.3, 0.5, "sawtooth");
+      case "crash": this.gasp("ow"); this.hiss(400, 0.35, 0.8, 0, 90, "lowpass"); return this.tone(150, 40, 0.3, 0.5, "sawtooth");
       case "boom": this.hiss(900, 0.9, 1, 0, 50, "lowpass"); return this.tone(110, 25, 0.8, 0.8);
       case "pick":
         return this.picked(e.item, now);

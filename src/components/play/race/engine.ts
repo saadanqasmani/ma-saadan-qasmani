@@ -498,7 +498,7 @@ export class Engine {
     for (const r of this.runners) {
       if (r.me) this.stepMe(r, dt);
       else this.stepOther(r, dt, now);
-      r.stride += dt * (5 + r.v * 0.42) * (r.v > 0.5 ? 1 : 0);
+      r.stride += dt * (7 + r.v * 0.4) * (r.v > 0.5 ? 1 : 0);
     }
     this.stepFlights();
     this.broadcast(now);

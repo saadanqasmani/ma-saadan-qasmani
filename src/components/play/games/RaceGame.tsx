@@ -4,15 +4,16 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { castOf } from "@/lib/play/race/cast";
-import { portrait, type Mood } from "@/lib/play/race/moods";
+import type { Mood } from "@/lib/play/race/moods";
 import { DUR, HEARTS, ITEMS, PLATES_FOR_TREAT, type ItemId } from "@/lib/play/race/sim";
-import { call, realtimeClient, type Realtime } from "../hooks";
+import { clockOffset, realtimeClient, type Realtime } from "../hooks";
 import { Engine, type Flight, type Msg, type Note, type Quiz } from "../race/engine";
 import { iconUrl } from "../race/icons";
 import { Sound } from "../race/sound";
 import { World } from "../race/world";
 import { Confetti, colorOf } from "../ui";
 import type { GameProps } from "./common";
+import { Face } from "./Face";
 
 /** What the HUD needs to know, copied out of the engine ten times a second. */
 type Hud = {
@@ -68,22 +69,6 @@ function read(g: Engine): Hud {
       state: r.out ? "🚔" : r.quiz ? "❓" : r.drink > 0 ? "🍺" : r.trip > 0 ? "😵‍💫" : r.boost > 0 ? "🌶️" : r.stumble > 0 ? "💥" : "",
     })),
   };
-}
-
-/** The server's clock against ours: the quickest of a few answers is the truest. */
-async function clockOffset(): Promise<number> {
-  let best = { rtt: Infinity, off: 0 };
-  for (let i = 0; i < 4; i += 1) {
-    try {
-      const a = Date.now();
-      const { now } = await call<{ now: number }>({ op: "time" });
-      const b = Date.now();
-      if (b - a < best.rtt) best = { rtt: b - a, off: now - (a + b) / 2 };
-    } catch {
-      // the next one may get through
-    }
-  }
-  return best.off;
 }
 
 export function RaceGame({ view, run, busy, isHost, realtime, onExit }: GameProps & { realtime: Realtime; onExit: () => void }) {
@@ -399,19 +384,6 @@ export function RaceGame({ view, run, busy, isHost, realtime, onExit }: GameProp
   );
   // Outside the page's own sliding panels, which would trap a fixed box.
   return createPortal(body, document.body);
-}
-
-/** Every face they can pull is kept loaded, so a change never blinks. */
-function Face({ look, mood }: { look: string; mood: Mood }) {
-  const [seen, setSeen] = useState<string[]>([]);
-  const src = portrait(castOf(look).id, mood);
-  if (!seen.includes(src)) setSeen([...seen, src]);
-  return (
-    <span className="race__pic">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      {seen.map((s) => <img key={s} src={s} alt="" className={s === src ? "" : "race__hid"} />)}
-    </span>
-  );
 }
 
 /** The whole race on one line: a face for everybody, the leader at the right. Tap one to aim. */
