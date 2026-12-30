@@ -1,0 +1,285 @@
+import * as THREE from "three";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { SCALE, type Look } from "@/lib/play/race/cast";
+import { bendable, makePaint, Shape } from "./models";
+import { glowShell, makeVibe, type Vibe } from "./vibe";
+
+/*
+ * The people. Each is a skinned model in public/play/race: `id.glb` for the
+ * dressing room, `id.run.glb` (a quarter of the weight) for the street.
+ * They all share one skeleton, so one set of poses moves everybody.
+ */
+
+const BONES = ["hips", "spine", "chest", "neck", "head", "armL", "foreL", "handL", "armR", "foreR", "handR", "legL", "shinL", "footL", "legR", "shinR", "footR", "hair"] as const;
+type Bone = (typeof BONES)[number];
+
+export type Rig = {
+  look: Look;
+  root: THREE.Group;
+  /** Resolves once there is somebody to see. */
+  ready: Promise<void>;
+  bones: Record<Bone, THREE.Object3D> | null;
+  hipY: number;
+  bottle: THREE.Mesh;
+  joint: THREE.Mesh;
+  /** What hangs in the air around them, if anything does. */
+  vibe: Vibe | null;
+  dispose: () => void;
+};
+
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const cache = new Map<string, Promise<THREE.Group>>();
+
+function dress(o: THREE.Object3D, look: Look) {
+  const seen = new Set<THREE.Material>();
+  o.traverse((m) => {
+    if (!(m instanceof THREE.Mesh)) return;
+    m.frustumCulled = false;
+    const mat = m.material as THREE.MeshStandardMaterial;
+    // Lashes, brows and lenses are too thin to throw a shadow worth drawing.
+    m.castShadow = !mat.transparent;
+    if (seen.has(mat)) return;
+    seen.add(mat);
+    if (mat.map) mat.map.anisotropy = 4;
+    if (mat.name === "hair") mat.alphaToCoverage = true;
+    if (mat.name === "eyes" && look.aura) {
+      mat.emissive.set(look.aura);
+      mat.emissiveIntensity = 0.9;
+      mat.emissiveMap = mat.map;
+    }
+    // Hair is flat cards, some facing away: a rim light would set it on fire.
+    if (mat.name === "hair" || mat.transparent) {
+      bendable(mat);
+      return;
+    }
+    bendable(mat, (s) => {
+      s.fragmentShader = s.fragmentShader.replace(
+        "#include <emissivemap_fragment>",
+        `#include <emissivemap_fragment>
+         float rim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.5);
+         totalEmissiveRadiance += rim * vec3(0.30, 0.15, 0.22) * (0.25 + diffuseColor.rgb);`,
+      );
+    });
+  });
+}
+
+/** Fetches somebody, once. Call it early and they are there when needed. */
+export function fetchPerson(look: Look, fine: boolean): Promise<THREE.Group> {
+  const url = `/play/race/${look.id}${fine ? "" : ".run"}.glb`;
+  let p = cache.get(url);
+  if (!p) {
+    p = loader.loadAsync(url).catch(() => loader.loadAsync(url)).then((g) => {
+      dress(g.scene, look);
+      return g.scene;
+    });
+    cache.set(url, p);
+    // A dropped connection is not for ever: the next ask tries again.
+    p.catch(() => cache.delete(url));
+  }
+  return p;
+}
+
+let spark: THREE.CanvasTexture | null = null;
+function sparkle() {
+  if (!spark) {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const g = c.getContext("2d")!;
+    const f = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    f.addColorStop(0, "rgba(255,255,255,1)");
+    f.addColorStop(0.2, "rgba(255,255,255,.55)");
+    f.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = f;
+    g.fillRect(0, 0, 64, 64);
+    spark = new THREE.CanvasTexture(c);
+  }
+  return spark;
+}
+
+export function buildRig(look: Look, { fine = false } = {}): Rig {
+  const root = new THREE.Group();
+  const paint = makePaint();
+  const junk: { dispose(): void }[] = [paint];
+  const prop = (s: Shape) => {
+    const g = s.done();
+    junk.push(g);
+    const m = new THREE.Mesh(g, paint);
+    m.frustumCulled = false;
+    m.visible = false;
+    return m;
+  };
+  const bottle = prop(new Shape().cyl(0.038, 0.038, 0.14, 0, 0, 0, 0x8a4b12, { glow: 0.12 }).cyl(0.014, 0.036, 0.07, 0, 0.1, 0, 0x8a4b12).cyl(0.016, 0.016, 0.06, 0, 0.15, 0, 0xffd23f).cyl(0.04, 0.04, 0.06, 0, 0, 0, 0xfff1c9));
+  const joint = prop(new Shape().cyl(0.008, 0.006, 0.1, 0, 0, 0.05, 0xfff6e2, { rx: Math.PI / 2 }).ball(0.012, 0, 0, 0.105, 0xff5a1f, { glow: 3 }));
+  let alive = true;
+  const vibe = makeVibe(look);
+  if (vibe) {
+    junk.push(vibe);
+    root.add(vibe.group);
+  }
+
+  const rig: Rig = {
+    look, root, bones: null, hipY: 1, bottle, joint, vibe, ready: Promise.resolve(),
+    dispose: () => { alive = false; junk.forEach((j) => j.dispose()); },
+  };
+  rig.ready = fetchPerson(look, fine).then((src) => {
+    if (!alive) return;
+    const o = clone(src);
+    // Modelled facing us in metres; the street runs away from us and is a little larger than life.
+    o.rotation.y = Math.PI;
+    o.scale.setScalar(SCALE);
+    const bones = Object.fromEntries(BONES.map((b) => [b, o.getObjectByName(b)!])) as Record<Bone, THREE.Object3D>;
+    rig.hipY = bones.hips.position.y;
+    bottle.position.set(-0.02, -0.09, 0.05);
+    bottle.rotation.x = Math.PI / 2;
+    bones.handR.add(bottle);
+    joint.position.set(0.01, -0.12, 0.05);
+    bones.handR.add(joint);
+    if (look.hold === "watch") {
+      const w = prop(
+        new Shape()
+          .cyl(0.052, 0.052, 0.018, 0, 0, 0, 0xffc94a, { rx: Math.PI / 2, glow: -0.9, seg: 24 })
+          .cyl(0.044, 0.044, 0.004, 0, 0, -0.01, 0xfffaf0, { rx: Math.PI / 2, glow: 0.25, seg: 24 })
+          .cyl(0.044, 0.044, 0.004, 0, 0, 0.01, 0xfffaf0, { rx: Math.PI / 2, glow: 0.25, seg: 24 })
+          .box(0.005, 0.03, 0.003, 0, 0.012, 0.013, 0x111118, { r: 0 })
+          .box(0.024, 0.005, 0.003, 0.01, 0, 0.013, 0x111118, { r: 0 })
+          .ring(0.012, 0.004, 0, 0.066, 0, 0xffc94a, { glow: -0.9 }),
+      );
+      w.visible = true;
+      w.scale.setScalar(1.45);
+      // Hangs over the fist, its face to whoever is looking.
+      w.position.set(0, -0.18, 0);
+      w.rotation.set(2.15, 0, 0);
+      bones.handL.add(w);
+    }
+    if (look.aura) {
+      const e = bones.head.userData.eye as [number, number, number] | undefined;
+      if (e) for (const side of [-1, 1]) {
+        const m = new THREE.SpriteMaterial({ map: sparkle(), color: new THREE.Color(look.aura).multiplyScalar(1.6), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+        junk.push(m);
+        const s = new THREE.Sprite(m);
+        s.position.set(side * Math.abs(e[0]), e[1], e[2] + 0.035);
+        s.scale.setScalar(0.085);
+        bones.head.add(s);
+      }
+    }
+    rig.bones = bones;
+    root.add(o);
+    if (look.aura) junk.push(glowShell(o, look.aura));
+  });
+  // Whoever cares will look at `ready` themselves.
+  rig.ready.catch(() => {});
+  return rig;
+}
+
+/* --- the poses ------------------------------------------------------------------------ */
+
+export type Pose = {
+  mode: "run" | "slide" | "drink" | "caught" | "win" | "idle" | "arrested";
+  /** Where the feet are in their stride. */
+  stride: number;
+  air: number;
+  spin: number;
+  stumble: number;
+  lean: number;
+  smoking: boolean;
+  time: number;
+};
+
+const ease = (a: number, b: number, k: number) => a + (b - a) * k;
+
+/*
+ * Angles are written for somebody facing down the street: positive swings a
+ * limb forward. [shoulder or hip, elbow or knee], left then right.
+ */
+export function setPose(rig: Rig, p: Pose, dt: number) {
+  const b = rig.bones;
+  const k = 1 - Math.exp(-dt * 16);
+  const s = Math.sin(p.stride);
+  const c = Math.cos(p.stride);
+  let up = Math.abs(c) * 0.055 - 0.02;
+  let bow = 0.2;
+  let roll = -p.lean * 0.22;
+  let twist = s * 0.24;
+  let legs = [s * 0.92 + 0.12, -s * 0.92 + 0.12];
+  let knees = [-Math.max(0, c) * 1.5 - 0.22, -Math.max(0, -c) * 1.5 - 0.22];
+  let feet = [-Math.max(0, -s) * 0.55 + 0.1, -Math.max(0, s) * 0.55 + 0.1];
+  let arms = [-s * 0.85 - 0.1, s * 0.85 - 0.1];
+  let elbows = [1.45 - s * 0.25, 1.45 + s * 0.25];
+  let out = [0.06, 0.06];
+  let nod = -0.12;
+  let tilt = 0;
+  let rootX = 0;
+  let rootY = 0;
+  let hair = -0.32 - Math.abs(s) * 0.12;
+  const breath = Math.sin(p.time * 2.4);
+
+  if (p.mode === "slide") {
+    rootX = 1.22; rootY = 0.24; up = 0; bow = 0.25; twist = 0.15; hair = -0.2;
+    legs = [0.12, 0.5]; knees = [-0.08, -1.25]; feet = [0.2, 0]; arms = [-0.7, 0.9]; elbows = [0.2, 0.7]; out = [0.5, 0.45]; nod = 0.65;
+  } else if (p.mode === "drink") {
+    up = Math.sin(p.time * 9) * 0.008 - 0.005; bow = -0.14; twist = -0.1; hair = 0;
+    legs = [0.1, -0.1]; knees = [-0.08, -0.08]; feet = [0, 0]; arms = [0.05, 1.3]; elbows = [0.25, 1.95]; out = [0.1, -0.12]; nod = -0.38;
+  } else if (p.mode === "caught") {
+    up = -0.01; bow = 0; twist = 0; hair = 0;
+    legs = [0.05, -0.05]; knees = [-0.08, -0.08]; feet = [0, 0]; nod = -0.05; out = [0.3, 0.3];
+    arms = [2.75 + Math.sin(p.time * 14) * 0.05, 2.75 - Math.sin(p.time * 14) * 0.05]; elbows = [0.35, 0.35];
+  } else if (p.mode === "arrested") {
+    up = -0.01; bow = 0.3; twist = 0; hair = 0;
+    legs = [0, 0]; knees = [-0.05, -0.05]; feet = [0, 0]; arms = [-0.55, -0.55]; elbows = [0.45, 0.45]; out = [-0.14, -0.14]; nod = 0.45;
+  } else if (p.mode === "win") {
+    const hop = Math.abs(Math.sin(p.time * 6));
+    rootY = hop * 0.4; up = 0; bow = 0; twist = Math.sin(p.time * 6) * 0.15; hair = hop * 0.2;
+    legs = [0.3 * hop, -0.3 * hop]; knees = [-0.6 * hop - 0.05, -0.6 * hop - 0.05]; feet = [-0.4 * hop, -0.4 * hop]; nod = -0.12; out = [0.35, 0.35];
+    arms = [2.7 + Math.sin(p.time * 12) * 0.2, 2.7 - Math.sin(p.time * 12) * 0.2]; elbows = [0.4, 0.4];
+  } else if (p.mode === "idle") {
+    up = breath * 0.004 - 0.004; bow = 0; twist = Math.sin(p.time * 0.9) * 0.05; roll = Math.sin(p.time * 1.2) * 0.02; hair = Math.sin(p.time * 1.7) * 0.02;
+    legs = [0.05, -0.05]; knees = [-0.06, -0.06]; feet = [0, 0]; arms = [breath * 0.03, -breath * 0.03]; elbows = [0.22, 0.22]; out = [0.05, 0.05]; nod = Math.sin(p.time * 1.2) * 0.04; tilt = Math.sin(p.time * 0.8) * 0.04;
+    if (rig.look.glamour) {
+      // One hand on the hip. Obviously.
+      out = [0.05, 0.62]; elbows = [0.2, 0.95]; arms = [breath * 0.03, -0.25]; roll = -0.03; tilt = 0.09 + Math.sin(p.time * 0.8) * 0.03; twist = 0.12;
+    }
+    if (rig.look.aura) { nod = 0.14; tilt = 0.06; }
+  } else if (p.air > 0.05) {
+    legs = [1.15, -0.45]; knees = [-1.35, -0.85]; feet = [-0.2, -0.5]; arms = [1.7, 0.4]; elbows = [0.6, 0.9]; out = [0.55, 0.65]; bow = 0.12; twist = -0.2; hair = 0.3;
+  }
+  if (p.stumble > 0) {
+    const w = Math.sin(p.time * 22);
+    bow += Math.sin(p.stumble * 7) * 0.35 + 0.25;
+    arms = [1.5 + w * 0.7, 1.5 - w * 0.7]; elbows = [0.4, 0.4]; out = [0.7, 0.7];
+  }
+  if (p.smoking && p.mode === "run") { arms[1] = 1.25; elbows[1] = 2; out[1] = -0.1; nod = -0.2; }
+  if (rig.look.sad && (p.mode === "idle" || p.mode === "run") && !p.smoking) nod += 0.2;
+  // The watch stays up where everyone can see it, whatever else is going on.
+  if (rig.look.hold && p.mode !== "arrested" && p.mode !== "caught") { arms[0] = (p.mode === "idle" ? 0.55 : 0.9) + Math.sin(p.time * 5) * 0.04; elbows[0] = 1.6; out[0] = 0.02; }
+  if (rig.look.thumb && p.mode === "idle") { arms[1] = 0.45 + breath * 0.03; elbows[1] = 1.65; }
+  if (p.spin) { arms = [1.4, 1.4]; elbows = [0.15, 0.15]; out = [1.2, 1.2]; }
+
+  rig.root.rotation.x = ease(rig.root.rotation.x, rootX, k);
+  rig.root.userData.y = ease(rig.root.userData.y ?? 0, rootY, k);
+  rig.root.rotation.y = p.spin;
+  rig.bottle.visible = p.mode === "drink";
+  rig.joint.visible = p.smoking;
+  if (!b) return;
+
+  // The model faces the other way inside the root, so x and z turn backwards.
+  const to = (o: THREE.Object3D, x: number, y = 0, z = 0) => o.rotation.set(ease(o.rotation.x, x, k), ease(o.rotation.y, y, k), ease(o.rotation.z, z, k));
+  b.hips.position.y = ease(b.hips.position.y, rig.hipY + up, k);
+  to(b.hips, 0, -twist * 0.45, 0);
+  to(b.spine, bow * 0.5, twist * 0.6, -roll * 0.6);
+  to(b.chest, bow * 0.5, twist * 0.7, -roll * 0.4);
+  to(b.neck, nod * 0.4 - bow * 0.3, -twist * 0.4, 0);
+  to(b.head, nod * 0.6 - bow * 0.5, -twist * 0.45, tilt);
+  to(b.hair, hair);
+  to(b.armL, -arms[0], 0, out[0]);
+  to(b.armR, -arms[1], 0, -out[1]);
+  to(b.foreL, -elbows[0]);
+  to(b.foreR, -elbows[1]);
+  to(b.legL, -legs[0]);
+  to(b.legR, -legs[1]);
+  to(b.shinL, -knees[0]);
+  to(b.shinR, -knees[1]);
+  to(b.footL, -feet[0]);
+  to(b.footR, -feet[1]);
+}

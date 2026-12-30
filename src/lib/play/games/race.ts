@@ -1,0 +1,189 @@
+import "server-only";
+import { CAST, isCast } from "../race/cast";
+import type { RaceView } from "../types";
+import { check, fail, savePlayer, saveRoom, type Ctx } from "../server";
+import { randomInt, shuffle } from "../util";
+
+/*
+ * Biryani Run.
+ *
+ * The running happens on the phones: each one steers its own runner down the
+ * same seeded street and tells the others where it is over a broadcast
+ * channel. The server keeps the three things that must not be argued about:
+ * the seed and the starting gun, who is out and in what order, and who won.
+ *
+ * Exits live in play_guesses, one row each, so two people falling in the same
+ * second never overwrite one another.
+ */
+
+/** From pressing start to the gun: time to load the street and count down. */
+const LEAD_MS = 7000;
+/** How long a silent phone gets to say "still here" before it is out. */
+const GRACE_MS = 13000;
+/** The watchman has arrested all but one long before this. */
+const LONGEST_MS = 15 * 60 * 1000;
+
+type Racer = { id: string; name: string; color: number; look: string };
+type State = {
+  seed: number;
+  startAt: number;
+  lanes: Racer[];
+  /** Set once, when it ends: first place first. */
+  order: { id: string; dist: number }[];
+};
+
+function state(ctx: Ctx): State {
+  const s = ctx.room.state as Partial<State>;
+  return { seed: s.seed ?? 1, startAt: s.startAt ?? 0, lanes: s.lanes ?? [], order: s.order ?? [] };
+}
+
+type Mark = { t: "out"; dist: number } | { t: "missing" } | { t: "here" };
+
+async function marks(ctx: Ctx) {
+  const rows = (check(
+    await ctx.db
+      .from("play_guesses")
+      .select("player_id,guess,created_at")
+      .eq("room_id", ctx.room.id)
+      .eq("round", ctx.room.round)
+      .order("created_at", { ascending: true }),
+  ) ?? []) as { player_id: string; guess: string; created_at: string }[];
+
+  const outs = new Map<string, number>();
+  const missing = new Map<string, number>();
+  for (const row of rows) {
+    try {
+      const m = JSON.parse(row.guess) as Mark;
+      if (m.t === "out" && !outs.has(row.player_id)) outs.set(row.player_id, Number(m.dist) || 0);
+      if (m.t === "missing" && !missing.has(row.player_id)) missing.set(row.player_id, Date.parse(row.created_at));
+      if (m.t === "here") missing.delete(row.player_id);
+    } catch {
+      // ignore a garbled row
+    }
+  }
+  for (const id of outs.keys()) missing.delete(id);
+  return { outs, missing };
+}
+
+async function mark(ctx: Ctx, playerId: string, m: Mark) {
+  check(
+    await ctx.db.from("play_guesses").insert({
+      room_id: ctx.room.id,
+      player_id: playerId,
+      round: ctx.room.round,
+      guess: JSON.stringify(m),
+      correct: false,
+    }),
+  );
+}
+
+export async function start(ctx: Ctx) {
+  if (ctx.players.length < 2) fail("need-2");
+  // Whoever has not picked gets one of the ones nobody wants.
+  const taken = new Set(ctx.players.map((p) => p.assigned).filter(Boolean));
+  const spare = shuffle(CAST.filter((c) => !taken.has(c.id)));
+  const lanes = shuffle(ctx.players).map((p) => ({
+    id: p.id, name: p.name, color: p.color,
+    look: p.assigned && isCast(p.assigned) ? p.assigned : (spare.pop() ?? CAST[0]).id,
+  }));
+  const s: State = { seed: randomInt(2 ** 31), startAt: Date.now() + LEAD_MS, lanes, order: [] };
+  // Scores are races won, and they stay for as long as the room sits together.
+  await saveRoom(ctx, { phase: "race", round: ctx.room.round + 1, state: s, turn_player_id: null });
+}
+
+/** Picking a character, before a race or between two. One of each. */
+export async function pick(ctx: Ctx, look: string) {
+  if (ctx.room.phase === "race") fail("started");
+  if (!isCast(look)) fail("look");
+  if (ctx.players.some((p) => p.id !== ctx.me.id && p.assigned === look)) fail("taken");
+  await savePlayer(ctx, ctx.me.id, { assigned: look });
+}
+
+/** A race everybody walked away from. The next person in should not be locked out by it. */
+export function abandoned(room: { phase: string; state: Record<string, unknown> }): boolean {
+  return room.phase === "race" && Date.now() - Number(room.state.startAt ?? 0) > LONGEST_MS;
+}
+
+/** Ends the race when one is left. Only the first caller gets through. */
+async function settle(ctx: Ctx) {
+  if (ctx.room.phase !== "race") return;
+  const s = state(ctx);
+  const { outs } = await marks(ctx);
+  const here = new Set(ctx.players.map((p) => p.id));
+  const standing = s.lanes.filter((l) => here.has(l.id) && !outs.has(l.id));
+  if (standing.length > 1) return;
+
+  // Everyone fell at once: the last to fall wins. Whoever walked out does not, however late.
+  const all = [...outs].map(([id, dist]) => ({ id, dist })).reverse();
+  const fallen = [...all.filter((o) => here.has(o.id)), ...all.filter((o) => !here.has(o.id))];
+  const order = [...standing.map((l) => ({ id: l.id, dist: 0 })), ...fallen];
+
+  const claimed = check(
+    await ctx.db
+      .from("play_rooms")
+      .update({ phase: "done", state: { ...s, order }, updated_at: new Date().toISOString() })
+      .eq("id", ctx.room.id)
+      .eq("phase", "race")
+      .eq("round", ctx.room.round)
+      .select("id"),
+  ) as { id: string }[];
+  if (!claimed?.length) return;
+  ctx.room.phase = "done";
+  ctx.room.state = { ...s, order };
+
+  const winner = ctx.players.find((p) => p.id === order[0]?.id);
+  if (winner) await savePlayer(ctx, winner.id, { score: winner.score + 1 });
+}
+
+export async function act(ctx: Ctx, op: string, body: Record<string, unknown>) {
+  if (op !== "out" && op !== "missing" && op !== "here") fail("op");
+  // Late news about a race that is already over is not an error.
+  if (ctx.room.phase !== "race" || Number(body.round) !== ctx.room.round) return;
+  const s = state(ctx);
+  const racing = (id: string) => s.lanes.some((l) => l.id === id);
+  if (Date.now() < s.startAt) fail("phase");
+  const { outs, missing } = await marks(ctx);
+
+  if (op === "out") {
+    if (!racing(ctx.me.id)) fail("phase");
+    const dist = Math.max(0, Math.min(99999, Math.round(Number(body.dist) || 0)));
+    if (!outs.has(ctx.me.id)) await mark(ctx, ctx.me.id, { t: "out", dist });
+    return settle(ctx);
+  }
+
+  if (op === "here") {
+    if (missing.has(ctx.me.id)) await mark(ctx, ctx.me.id, { t: "here" });
+    return;
+  }
+
+  // Someone's phone has gone quiet. It gets a chance to answer first.
+  const target = String(body.playerId ?? "");
+  if (target === ctx.me.id || !racing(target) || outs.has(target) || !ctx.players.some((p) => p.id === target)) return;
+  const since = missing.get(target);
+  if (!since) return mark(ctx, target, { t: "missing" });
+  if (Date.now() - since < GRACE_MS) return;
+  await mark(ctx, target, { t: "out", dist: Math.max(0, Math.round(Number(body.dist) || 0)) });
+  return settle(ctx);
+}
+
+export async function left(ctx: Ctx) {
+  await settle(ctx);
+}
+
+export async function view(ctx: Ctx): Promise<RaceView> {
+  const s = state(ctx);
+  const live = ctx.room.phase === "race";
+  const { outs, missing } = live ? await marks(ctx) : { outs: new Map<string, number>(), missing: new Map<string, number>() };
+  // Someone who walked out is off the street at once, for everybody.
+  if (live) for (const l of s.lanes) if (!outs.has(l.id) && !ctx.players.some((p) => p.id === l.id)) outs.set(l.id, 0);
+  return {
+    phase: live ? "race" : "done",
+    round: ctx.room.round,
+    seed: s.seed,
+    startAt: s.startAt,
+    lanes: s.lanes,
+    outs: [...outs].map(([id, dist]) => ({ id, dist })),
+    asked: missing.has(ctx.me.id),
+    order: s.order,
+  };
+}

@@ -1,8 +1,9 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
+import dynamic from "next/dynamic";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { GAMES, type GameId } from "@/lib/play/types";
+import { GAMES, maxPlayers, type GameId } from "@/lib/play/types";
 import { errorText, usePresence, useRoom, useRooms, type Realtime } from "./hooks";
 import { Avatar, Background, Pop, Toast, Waiting, useToast } from "./ui";
 import { WhoGame } from "./games/WhoGame";
@@ -11,7 +12,13 @@ import { NeverGame } from "./games/NeverGame";
 import { TruthGame } from "./games/TruthGame";
 import { MafiaGame } from "./games/MafiaGame";
 
+// The race brings a 3D engine with it. Nobody else in the building pays for that.
+const loadRace = () => import("./games/RaceGame").then((m) => m.RaceGame);
+const CastPicker = dynamic(() => import("./games/CastPicker").then((m) => m.CastPicker), { ssr: false, loading: () => <Waiting text="Everyone's getting dressed…" /> });
+const RaceGame = dynamic(loadRace, { ssr: false, loading: () => <Waiting text="Paving the street…" /> });
+
 const LOOK: Record<GameId, { emoji: string; color: string; tilt: number }> = {
+  race: { emoji: "🏃", color: "var(--yellow)", tilt: 1 },
   who: { emoji: "🕵️", color: "var(--cyan)", tilt: -2 },
   cards: { emoji: "🍛", color: "var(--pink)", tilt: 1.5 },
   never: { emoji: "🫣", color: "var(--lime)", tilt: -1 },
@@ -265,6 +272,11 @@ function Room({
   const isHost = Boolean(me && view?.room.hostId === me.id);
   const meta = GAMES.find((g) => g.id === game)!;
 
+  // Fetch the race while people are still sitting down, so the gun is fair.
+  useEffect(() => {
+    if (game === "race") void loadRace();
+  }, [game]);
+
   useEffect(() => {
     if (me) onColor(me.color);
   }, [me, onColor]);
@@ -319,6 +331,20 @@ function Room({
           tag={meta.tag}
           onStart={() => run("start")}
           onKick={(id) => run("kick", { playerId: id })}
+        >
+          {game === "race" && <CastPicker view={view} onPick={(look) => run("look", { look })} />}
+        </RoomLobby>
+      ) : game === "race" ? (
+        <RaceGame
+          view={view}
+          run={run}
+          busy={busy}
+          isHost={isHost}
+          realtime={realtime}
+          onExit={async () => {
+            await leave();
+            onExit();
+          }}
         />
       ) : game === "who" ? (
         <WhoGame view={view} run={run} busy={busy} isHost={isHost} />
@@ -390,6 +416,7 @@ function RoomLobby({
   tag,
   onStart,
   onKick,
+  children,
 }: {
   view: NonNullable<ReturnType<typeof useRoom>["view"]>;
   isHost: boolean;
@@ -399,6 +426,7 @@ function RoomLobby({
   tag: string;
   onStart: () => void;
   onKick: (id: string) => void;
+  children?: React.ReactNode;
 }) {
   const host = view.players.find((p) => p.id === view.room.hostId);
   const enough = view.players.length >= min;
@@ -410,7 +438,7 @@ function RoomLobby({
       <section className="panel p-4">
         <div className="mb-4 flex items-center justify-between">
           <span className="font-display text-sm">In the room</span>
-          <span className="chip">{view.players.length}/30</span>
+          <span className="chip">{view.players.length}/{maxPlayers(view.room.game)}</span>
         </div>
         <div className="grid grid-cols-4 gap-y-6 pt-2">
           <AnimatePresence>
@@ -439,6 +467,8 @@ function RoomLobby({
           </AnimatePresence>
         </div>
       </section>
+
+      {children}
 
       {isHost ? (
         <div className="flex flex-col gap-2">

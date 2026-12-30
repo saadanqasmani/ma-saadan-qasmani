@@ -1,0 +1,100 @@
+import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { castOf, SCALE } from "@/lib/play/race/cast";
+import { buildRig, setPose, type Rig } from "./people";
+
+/* The dressing room: one character on a turntable. */
+
+function lights(scene: THREE.Scene) {
+  const key = new THREE.DirectionalLight(0xffeedb, 2.1);
+  key.position.set(2, 3.6, -4.5);
+  const kick = new THREE.DirectionalLight(0xff4fa3, 1.5);
+  kick.position.set(5, 2.4, 3.5);
+  const cool = new THREE.DirectionalLight(0x3fdfe6, 1.3);
+  cool.position.set(-5, 2.4, 3.5);
+  scene.add(key, kick, cool);
+}
+
+export class Turntable {
+  private r: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private cam = new THREE.PerspectiveCamera(30, 1, 0.1, 30);
+  private env: THREE.WebGLRenderTarget;
+  private rig: Rig | null = null;
+  private raf = 0;
+  private last = 0;
+  private since = 0;
+  private angle = 0;
+  /** Set by a finger dragging across. */
+  push = 0;
+
+  constructor(private canvas: HTMLCanvasElement, private onReady: (id: string, ok: boolean) => void = () => {}) {
+    this.r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    this.r.toneMapping = THREE.ACESFilmicToneMapping;
+    lights(this.scene);
+    const pm = new THREE.PMREMGenerator(this.r);
+    this.env = pm.fromScene(new RoomEnvironment(), 0.04);
+    pm.dispose();
+    this.scene.environment = this.env.texture;
+    this.scene.environmentIntensity = 0.5;
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.1, 0.16, 40), new THREE.MeshStandardMaterial({ color: 0x3a1870, roughness: 0.35 }));
+    plinth.position.y = -0.09;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.025, 8, 60), new THREE.MeshBasicMaterial({ color: 0xffe14d }));
+    ring.rotation.x = Math.PI / 2;
+    this.scene.add(plinth, ring);
+    this.last = performance.now();
+    const loop = (now: number) => {
+      this.raf = requestAnimationFrame(loop);
+      const dt = Math.min(0.05, (now - this.last) / 1000);
+      this.last = now;
+      this.since += dt;
+      this.angle += this.push;
+      this.push *= 0.9;
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      if (!w || !h) return;
+      const pr = Math.min(2, window.devicePixelRatio || 1);
+      if (canvas.width !== Math.round(w * pr) || canvas.height !== Math.round(h * pr)) {
+        this.r.setPixelRatio(pr);
+        this.r.setSize(w, h, false);
+        this.cam.aspect = w / h;
+      }
+      // Room for whoever is tallest, hat and all.
+      const top = Math.max(2.2, castOf(this.rig?.look.id).tall * SCALE);
+      this.cam.position.set(0, top * 0.74, -2.2 * top);
+      this.cam.lookAt(0, top * 0.5, 0);
+      this.cam.updateProjectionMatrix();
+      if (this.rig?.bones) {
+        setPose(this.rig, { mode: this.since < 1.1 ? "win" : "idle", stride: 0, air: 0, spin: 0, stumble: 0, lean: 0, smoking: false, time: this.since }, dt);
+        this.rig.root.position.y = this.rig.root.userData.y ?? 0;
+        this.rig.root.rotation.y = this.angle + Math.sin(this.since * 0.6 + 0.6) * 0.75;
+      }
+      this.rig?.vibe?.tick(this.since + 3, 0, this.rig.look.tall * SCALE);
+      this.r.render(this.scene, this.cam);
+    };
+    this.raf = requestAnimationFrame(loop);
+  }
+
+  show(id: string) {
+    if (this.rig) {
+      this.scene.remove(this.rig.root);
+      this.rig.dispose();
+    }
+    const look = castOf(id);
+    const rig = buildRig(look, { fine: true });
+    this.rig = rig;
+    this.scene.add(rig.root);
+    rig.ready.then(() => { if (this.rig === rig) { this.since = 0; this.onReady(id, true); } }, () => { if (this.rig === rig) this.onReady(id, false); });
+    this.since = 0;
+    this.angle = 0;
+  }
+
+  dispose() {
+    cancelAnimationFrame(this.raf);
+    this.rig?.dispose();
+    this.env.dispose();
+    this.r.dispose();
+    // The canvas may be handed straight back by React in development, so the
+    // context is left for the browser to collect.
+  }
+}
