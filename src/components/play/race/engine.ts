@@ -25,6 +25,8 @@ type HitMsg = { k: "hit"; id: string; i: string; from: string; it: ItemId; r: Hi
 export type Msg = StateMsg | ThrowMsg | HitMsg | ShoveMsg;
 export type HitResult = "hit" | "dodged" | "blocked" | "batted";
 
+/** What goes up comes down this fast. */
+export const GRAVITY = 36;
 const F = { slide: 1, boost: 2, drink: 4, trip: 8, shield: 16, stumble: 32, quiz: 64, smoke: 128, reverse: 256, slow: 512, slip: 1024 };
 
 export type Runner = Racer & {
@@ -540,7 +542,7 @@ export class Engine {
 
   private air(r: Runner, dt: number) {
     if (r.y <= 0 && r.vy <= 0) return;
-    r.vy -= 36 * dt;
+    r.vy -= GRAVITY * dt;
     r.y += r.vy * dt;
     if (r.y <= 0) {
       r.y = 0;

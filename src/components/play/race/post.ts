@@ -184,6 +184,9 @@ export class Post {
   }
 }
 
+// Highlights on wet eyes can run past what a half float holds. Nothing needs to be brighter than this.
+THREE.ShaderChunk.opaque_fragment = `outgoingLight = min(max(outgoingLight, vec3(0.)), vec3(48.));\n${THREE.ShaderChunk.opaque_fragment}`;
+
 /* --- wet ground ------------------------------------------------------------------------- */
 
 /**
@@ -230,6 +233,8 @@ export function wet(s: THREE.WebGLProgramParametersWithUniforms, m: Mirror, caus
   Object.assign(s.uniforms, m.uniforms);
   s.vertexShader = "varying vec3 vWp;\n" + s.vertexShader.replace("#include <project_vertex>", "vWp = (modelMatrix * vec4(transformed, 1.)).xyz;\n#include <project_vertex>");
   s.fragmentShader = `varying vec3 vWp; uniform sampler2D uMirror; uniform float uMirrorOn, uWet, uTime; uniform vec2 uMirrorRes; float puddle;
+    // One blinding pixel in the mirror must not poison everything averaged with it.
+    vec3 seen(vec3 c){ return (c.r >= 0. && c.g >= 0. && c.b >= 0.) ? min(c, vec3(3.)) : vec3(0.); }
     ${NOISE}
     float caustic(vec2 p, float t){ mat2 m = mat2(1.6,1.2,-1.2,1.6); float a = 1.; vec2 q = p; for (int i=0;i<3;i++) { q += vec2(sin(q.y*1.7+t*1.1), cos(q.x*1.5-t*.9))*.55; a = min(a, abs(sin(q.x+t*.3)*cos(q.y-t*.2))+.04*float(i)); q = m*q*.62; } return pow(1.-a, 9.); }
     ` + s.fragmentShader
@@ -244,7 +249,7 @@ export function wet(s: THREE.WebGLProgramParametersWithUniforms, m: Mirror, caus
         vec3 V = normalize(vViewPosition); float f = pow(1.-clamp(dot(V, normalize(vNormal)),0.,1.), 4.);
         vec2 at = gl_FragCoord.xy/uMirrorRes + (normal.xy-normalize(vNormal).xy)*vec2(.09,.05);
         float amount = mix(.28*(1.-roughnessFactor), .85, puddle)*(.22+.78*f);
-        outgoingLight = mix(outgoingLight, min(texture2D(uMirror, at, mix(3.4,.4,puddle)).rgb, vec3(3.)), amount);
+        outgoingLight = mix(outgoingLight, seen(texture2D(uMirror, at, mix(3.4,.4,puddle)).rgb), amount);
       }
       { float ca = ${caustics}; if (ca > .003) outgoingLight += vec3(.45,.95,.9)*caustic(vWp.xz*1.5, uTime)*ca; }
       #include <opaque_fragment>`);

@@ -1,13 +1,14 @@
 import * as THREE from "three";
 import { BEKCI, castOf, SCALE, speech } from "@/lib/play/race/cast";
 import { DISTRICT, DUR, entZ, ITEMS, quarterAt, QUARTERS, rng, TRACK, xOf, type ItemId } from "@/lib/play/race/sim";
-import type { Engine, GameEvent, Runner } from "./engine";
+import { GRAVITY, type Engine, type GameEvent, type Runner } from "./engine";
 import { iconUrl } from "./icons";
 import {
   bend, bendable, blockShapes, cobbles, crateShape, garlandShape, gasShape, gateShape, HOUSE, houseShape, jumpShapes, makePaint,
   MEDIAN, medianShape, padShape, plateShape, Shape, SIGNS, signPlane, signTexture, skylineShape, slideShapes,
 } from "./models";
-import { buildRig, setPose, type Pose, type Rig } from "./people";
+import { arc, bodyOf, hang } from "./motion";
+import { buildRig, moveBody, setPose, type Pose, type Rig } from "./people";
 import { Mirror, Post, wet } from "./post";
 
 const AHEAD = 125;
@@ -80,7 +81,7 @@ export const SKY = {
 };
 
 /** Everything a runner can be going through, done to the picture. */
-const FEEL = {
+export const FEEL = {
   uniforms: { tDiffuse: { value: null }, time: { value: 0 }, trip: { value: 0 }, rush: { value: 0 }, danger: { value: 0 }, drunk: { value: 0 }, grey: { value: 0 }, aspect: { value: 1 } },
   vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
   fragmentShader: `
@@ -329,7 +330,7 @@ export class World {
   /* --- things that happen ------------------------------------------------------------------ */
 
   private at(r: Runner): [number, number, number] {
-    return [r.x, r.y, -r.d];
+    return [r.x, hang(r.y, r.vy, GRAVITY), -r.d];
   }
 
   private burst(n: number, x: number, y: number, z: number, colors: number[], power: number, size = 1) {
@@ -350,6 +351,13 @@ export class World {
   private react(e: GameEvent) {
     const [x, y, z] = this.at(e.who);
     const mine = e.who === this.g.focus;
+    // What it does to the body, before what it does to the air around it.
+    if (e.e === "crash") this.knock(e.who, "chest", 0, 1, 9);
+    if (e.e === "smash") this.knock(e.who, "chest", 0, 1, 3);
+    if (e.e === "boom") this.knock(e.who, "chest", 0.3, 1, 11);
+    if (e.e === "shove") this.knock(e.who, "chest", Math.sign(xOf(e.who.track, this.g.street.tracks) - e.who.x) || 1, 0, 7);
+    if (e.e === "hit" && e.result === "hit") this.knock(e.who, "head", 0.4, 1, 7);
+    if (e.e === "arrested") { this.fellAt.set(e.who.id, this.time); this.knock(e.who, "chest", 0, -1, 6); }
     switch (e.e) {
       case "land": for (let i = 0; i < 5; i += 1) this.puff(x + (Math.random() - 0.5), 0.2, z, 0xd9b9a8, 0.7, 0.45, [(Math.random() - 0.5) * 3, 1, 0]); break;
       case "smash": this.burst(26, x, 0.7, z - 1, [0xc98440, 0x8f5423, 0xffb31f, 0xe9b277], 8, 1.3); if (mine) this.shake = 0.25; break;
@@ -593,9 +601,10 @@ export class World {
       const lean = Math.max(-1, Math.min(1, xOf(r.track, g.street.tracks) - r.x));
       const mode: Pose["mode"] = g.winner === r ? "win" : r.out ? "arrested" : r.quiz ? "caught" : g.t < 0 ? "idle" : r.drink > 0 ? "drink" : r.slide > 0 && r.y < 0.5 ? "slide" : "run";
       const spin = r.spin > 0 ? (1 - r.spin / DUR.spin) * Math.PI * 4 : r.slip > 0 ? r.slip * Math.PI * 4 : 0;
-      setPose(rig, { mode, stride: r.stride, air: r.y, spin, stumble: r.stumble, lean, smoking: r.smoke > 0, time: this.time, mood: g.mood(r), talk: r.quiz || g.winner === r }, dt);
+      setPose(rig, { mode, stride: r.stride, air: r.y, spin, stumble: r.stumble, lean, smoking: r.smoke > 0, time: this.time, mood: g.mood(r), talk: r.quiz || g.winner === r, rise: arc(r.y, r.vy, GRAVITY), limp: this.limpOf(r) }, dt);
       rig.root.position.set(x, y + (rig.root.userData.y ?? 0), z);
       if (!r.spin && !r.slip) rig.root.rotation.y = -lean * 0.35;
+      if (rig.root.visible || i < 4) moveBody(rig);
       // Blinks while he cannot be hurt again.
       rig.root.visible = !(r.me && g.safe > 0 && r.drink <= 0 && !r.quiz && g.t > 0 && Math.sin(this.time * 26) > 0.75) && z < this.cam.z + 2 && z > this.cam.z - AHEAD;
 
@@ -614,6 +623,18 @@ export class World {
       if (r.v > 8 && r.y <= 0 && !r.out && Math.random() < dt * 14) this.puff(x + (Math.random() - 0.5) * 0.4, 0.12, z + 0.3, 0xc9a59b, 0.45, 0.4, [0, 0.8, -r.v * 0.2]);
     });
     this.placeCops(dt);
+  }
+
+  /** A crash takes their legs from under them for a moment; being caught, a little longer. */
+  private limpOf(r: Runner) {
+    if (r.y > 0.05 || this.g.winner === r) return 0;
+    if (r.out) return Math.max(0, 0.96 - Math.max(0, this.time - (this.fellAt.get(r.id) ?? -9) - 0.9) * 2.2);
+    return r.stumble > 0.12 && r.stumble <= DUR.stumble ? 0.78 * Math.min(1, (r.stumble - 0.12) / 0.3) : 0;
+  }
+  private fellAt = new Map<string, number>();
+  private knock(r: Runner, part: "head" | "chest" | "hips", x: number, z: number, power: number) {
+    const i = this.g.runners.indexOf(r);
+    if (i >= 0) bodyOf(this.rigs[i]).hit(part, new THREE.Vector3(x, 0, z).normalize(), power);
   }
 
   private placeCops(dt: number) {
@@ -642,6 +663,7 @@ export class World {
       cop.root.position.x = fresh ? to : cop.root.position.x + (to - cop.root.position.x) * Math.min(1, dt * 5);
       cop.root.position.y = 0;
       cop.root.position.z = -r.d + Math.max(held ? 0.85 : 0.9, gap);
+      moveBody(cop);
       this.beams[i].visible = !held;
     }
   }
