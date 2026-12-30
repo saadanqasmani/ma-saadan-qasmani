@@ -112,7 +112,7 @@ export function RaceGame({ view, run, busy, isHost, realtime, onExit }: GameProp
       const sb = realtimeClient(realtime);
       const ch = sb?.channel(`race-${roomId}-${round}`, { config: { broadcast: { self: false, ack: false } } });
       const g = new Engine({
-        racers: r.lanes, meId, seed: r.seed, startAt: r.startAt - offset, round, saveKey: `play:race:${roomId}:${round}`, outs: r.outs.map((o) => o.id),
+        racers: r.lanes, asks: r.asks, meId, seed: r.seed, startAt: r.startAt - offset, round, saveKey: `play:race:${roomId}:${round}`, outs: r.outs.map((o) => o.id),
         // Before the socket is up, send() would quietly go over HTTP instead.
         send: (m: Msg) => { if (joined) void ch?.send({ type: "broadcast", event: "m", payload: m }); },
         onOut: (dist) => {
@@ -344,7 +344,7 @@ export function RaceGame({ view, run, busy, isHost, realtime, onExit }: GameProp
         <motion.div className="race__end" initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.7 }}>
           <Confetti fire={`${round}`} count={110} />
           <h2 className="font-display stroke-text text-center text-4xl text-[color:var(--yellow)]">{iWon ? "YOU SURVIVED!" : `${winner?.name ?? "Nobody"} WINS!`}</h2>
-          <p className="text-center text-sm font-bold opacity-90">{winner ? `${castOf(winner.look).name} is the last one on the street.` : "Everyone went home."}</p>
+          <p className="text-center text-sm font-bold opacity-90">{winner?.lines?.win ? winner.lines.win : winner ? `${castOf(winner.look).name} is the last one on the street.` : "Everyone went home."}</p>
           <ol className="race__order">
             {race.order.map((o, i) => {
               const l = name(o.id);
