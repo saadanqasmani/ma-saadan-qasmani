@@ -36,12 +36,12 @@ export const SCHOOLS: Record<string, School> = {
   },
   // Brazilian jiu-jitsu: low, hands open, waiting for a sleeve.
   jakho: {
-    stance: { clip: "g_side", flip: true, pace: 0.5, parts: { ...HANDS, trunk: 0.7 } }, walk: "cool", step: "jog", win: { clip: "w_strong" },
+    stance: { clip: "g_side", flip: true, pace: 0.5, parts: { ...HANDS, trunk: 0.3, legs: 0.42 } }, walk: "cool", step: "jog", win: { clip: "w_strong" },
     blows: { p1: { clip: "jab2" }, p2: { clip: "cross2" }, p3: { clip: "lunge" }, kick: { clip: "low", flip: true }, low: LOW, sig: { clip: "lunge", parts: { armL: 0.2, armR: 0.2 } } },
   },
   // Karate, by the book, in a very good coat.
   lilichka: {
-    stance: { clip: "g_karate", pace: 0.8 }, walk: "grace", step: "jog", win: { clip: "w_grace" },
+    stance: { clip: "g_karate", pace: 0.8, parts: { legs: 0.65, trunk: 0.7 } }, walk: "grace", step: "jog", win: { clip: "w_grace" },
     blows: { p1: { clip: "knife" }, p2: { clip: "lunge" }, p3: { clip: "side" }, kick: { clip: "snap" }, low: LOW, sig: { clip: "high" } },
   },
   // A catfight: claws out.
@@ -66,12 +66,12 @@ export const SCHOOLS: Record<string, School> = {
   },
   // Professional wrestling, chops and all.
   time: {
-    stance: { clip: "g_side", pace: 0.4, parts: { ...HANDS, trunk: 0.5 } }, walk: "lavish", step: "jog", win: { clip: "flex" },
+    stance: { clip: "g_side", pace: 0.4, parts: { ...HANDS, trunk: 0.25, legs: 0.42 } }, walk: "lavish", step: "jog", win: { clip: "flex" },
     blows: { p1: { clip: "swat" }, p2: { clip: "hay" }, p3: { clip: "axe" }, kick: { clip: "front" }, low: LOW, sig: { clip: "lunge", parts: { armL: 0.2, armR: 0.2 } } },
   },
   // Guerrilla warfare: stays low, hits, and is somewhere else.
   mujahid: {
-    stance: { clip: "g_side", pace: 0.6, parts: { trunk: 0.9, armL: 0.4, armR: 0.4 } }, walk: "sad", step: "jog", win: { clip: "w_easy" },
+    stance: { clip: "g_side", pace: 0.6, parts: { trunk: 0.35, armL: 0.4, armR: 0.4, legs: 0.45 } }, walk: "sad", step: "jog", win: { clip: "w_easy" },
     blows: { p1: { clip: "claw", flip: true }, p2: { clip: "cross2" }, p3: { clip: "lunge" }, kick: { clip: "low" }, low: LOW, sig: { clip: "lunge" } },
   },
 };

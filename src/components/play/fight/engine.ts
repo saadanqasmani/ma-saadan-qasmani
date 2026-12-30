@@ -15,7 +15,8 @@ export type Corner = { id: string; name: string; color: number; look: string };
 export type Stage = "enter" | "ready" | "fight" | "over" | "done";
 
 type StateMsg = {
-  k: "s"; i: number; r: number; l: [number, number]; x: number; y: number; v: number; w: number; h: number; p: number;
+  /** `z` is the clock, for anybody who came in late. */
+  k: "s"; z?: number; i: number; r: number; l: [number, number]; x: number; y: number; v: number; w: number; h: number; p: number;
   /** What they are doing: which move, how many so far, how far into it. */
   a: AttackId | ""; n: number; t: number; f: number; g: number; c: number;
 };
@@ -72,6 +73,8 @@ export type Fighter = Corner & {
   grab: { t: number; k: Grab } | null;
   /** Seconds since they last did anything at all. */
   still: number;
+  /** Which way the last blow turned them: 1 to their left, -1 to their right. */
+  side: number;
   /** The last thing their own phone said about where they are. */
   net?: { x: number; y: number; vx: number; vy: number; at: number } | null;
 };
@@ -86,7 +89,7 @@ export type FightEvent =
   | { e: "drop"; drop: Drop }
   | { e: "super"; who: Fighter; id: string }
   | { e: "beat"; who: Fighter; i: number; last: boolean; soft?: boolean }
-  | { e: "say"; who: Fighter; text: string; long: number }
+  | { e: "say"; who: Fighter; text: string; long: number; double?: boolean; lang?: string }
   | { e: "round"; n: number; last: boolean }
   | { e: "fight" | "timeup" | "perfect" }
   | { e: "tick"; n: number };
@@ -95,7 +98,7 @@ export type Pad = { x: -1 | 0 | 1; y: -1 | 0 | 1; block: boolean };
 type Press = "punch" | "kick" | "power" | "jump";
 
 type Options = {
-  corners: Corner[]; meId: string; seed: number; startAt: number; round: number; saveKey: string; watchers: number;
+  corners: Corner[]; meId: string; seed: number; startAt: number; round: number; saveKey: string;
   send: (m: Msg, to: "duel" | "watch") => void;
   onLost: (id: string) => void;
   onQuiet: (id: string) => void;
@@ -144,11 +147,14 @@ export class Engine {
   private mail = [{ duel: 0, watch: 0, key: "", dirty: false }, { duel: 0, watch: 0, key: "", dirty: false }];
   private toldLost = false;
 
+  /** How many are watching over the slower channel. They come and go. */
+  watchers = 0;
+
   constructor(private o: Options) {
     const make = (c: Corner, seat: 0 | 1): Fighter => ({
       ...c, seat, kit: kitOf(c.look), mine: c.id === o.meId || (c.id === CPU && o.corners.some((q) => q.id === o.meId)), cpu: c.id === CPU,
       x: seat ? START : -START, y: 0, vx: 0, vy: 0, prep: 0, toward: 0, face: seat ? -1 : 1, hp: HP, ghost: HP, xp: 0, act: null, actT: 0, acts: 0, landed: false, combo: 0, comboT: 0,
-      block: false, crouch: false, stun: 0, hurtBy: null, down: 0, safe: 0, hot: 0, charm: false, ace: 0, losses: 0, taken: 0, heard: 0, walk: 0, held: null, grab: null, still: 0,
+      block: false, crouch: false, stun: 0, hurtBy: null, down: 0, safe: 0, hot: 0, charm: false, ace: 0, losses: 0, taken: 0, heard: 0, walk: 0, held: null, grab: null, still: 0, side: 1,
     });
     this.f = [make(o.corners[0], 0), make(o.corners[1], 1)];
     this.me = this.f.find((x) => x.id === o.meId) ?? null;
@@ -228,12 +234,12 @@ export class Engine {
 
   private tell(m: Msg, watch = true) {
     this.o.send(m, "duel");
-    if (watch && this.o.watchers) this.o.send(m, "watch");
+    if (watch && this.watchers) this.o.send(m, "watch");
   }
   private stateOf(f: Fighter): StateMsg {
     const r2 = (v: number) => Math.round(v * 100) / 100;
     return {
-      k: "s", i: f.seat, r: this.round, l: [this.f[0].losses, this.f[1].losses], x: r2(f.x), y: r2(f.y), v: r2(f.vx), w: r2(f.vy), h: Math.round(f.hp), p: Math.round(f.xp),
+      k: "s", i: f.seat, r: this.round, l: [this.f[0].losses, this.f[1].losses], x: r2(f.x), y: r2(f.y), v: r2(f.vx), w: r2(f.vy), h: Math.round(f.hp), p: Math.round(f.xp), z: Math.round(this.clock),
       a: f.act ?? "", n: f.acts, t: r2(f.actT), f: f.face, g: f.taken,
       c: (f.block ? F.block : 0) | (f.crouch ? F.crouch : 0) | (f.stun > 0 ? F.stun : 0) | (f.down > 0 ? F.down : 0) | (f.hot > 0 ? F.hot : 0) | (f.charm ? F.charm : 0),
     };
@@ -249,8 +255,8 @@ export class Engine {
       const duel = this.f.every((x) => !x.cpu);
       if (duel && this.life - m.duel > (m.dirty ? 0.085 : busy ? 0.13 : 0.45)) { this.o.send(this.stateOf(f), "duel"); m.duel = this.life; m.dirty = false; }
       // The free allowance is 100 a second for everyone together, and a message counts once for each who hears it.
-      const every = Math.max(0.12, ((this.o.watchers + 1) * 2) / 42);
-      if (this.o.watchers && this.life - m.watch > (busy || m.dirty ? every : 0.8)) { this.o.send(this.stateOf(f), "watch"); m.watch = this.life; if (!duel) m.dirty = false; }
+      const every = Math.max(0.12, ((this.watchers + 1) * 2) / 42);
+      if (this.watchers && this.life - m.watch > (busy || m.dirty ? every : 0.8)) { this.o.send(this.stateOf(f), "watch"); m.watch = this.life; if (!duel) m.dirty = false; }
     }
   }
 
@@ -284,6 +290,7 @@ export class Engine {
       if (m.r > this.round) { this.round = m.r; this.reset(); this.go("fight"); }
     }
     if (m.r !== this.round) return;
+    if (!this.me && m.z !== undefined && this.stage === "fight" && Math.abs(m.z - this.clock) > 2.5) this.clock = m.z;
     if (this.special) { f.xp = m.p; return; }
     f.xp = m.p;
     if (m.g >= f.taken || this.life - (this.owed[f.seat] ?? 0) > 1.2) { f.hp = m.h; f.taken = m.g; }
@@ -292,7 +299,7 @@ export class Engine {
     f.hot = m.c & F.hot ? 1 : 0; f.charm = Boolean(m.c & F.charm);
     if (m.c & F.down && f.down <= 0) f.down = 0.9;
     if (!(m.c & F.down) && f.down > 0 && f.down < 0.8) f.down = 0;
-    if (m.a && m.n !== f.acts) { f.act = m.a; f.actT = m.t; f.acts = m.n; f.stun = 0; this.emit({ e: "swing", who: f, a: m.a }); }
+    if (m.a && m.n !== f.acts) { f.landed = false; f.act = m.a; f.actT = m.t; f.acts = m.n; f.stun = 0; this.emit({ e: "swing", who: f, a: m.a }); }
     if (m.w > 4 && f.y <= 0 && m.y >= 0) { f.vy = m.w; f.y = Math.max(0.01, m.y); this.emit({ e: "jump", who: f }); }
   }
   private owed: number[] = [];
@@ -338,6 +345,7 @@ export class Engine {
     const at = ATTACKS[a];
     const heavy = Boolean(at.heavy);
     v.taken += 1;
+    by.landed = true;
     if (v.charm) {
       v.charm = false;
       this.hold = 0.08;
@@ -409,10 +417,12 @@ export class Engine {
     s.to.x += (s.at + s.by.face * 1.3 - s.to.x) * k;
     s.by.y *= 1 - k; s.to.y *= 1 - k;
     while (s.said < lines.length && s.t >= lines[s.said][0]) {
-      const [at, who, text] = lines[s.said];
+      const [at, who, text, lang] = lines[s.said];
       const until = lines[s.said + 1]?.[0] ?? Infinity;
       s.said += 1;
-      this.emit({ e: "say", who: who === "a" ? s.by : s.to, text, long: Math.min(until - at - 0.05, 1.3 + text.length * 0.045) });
+      const long = Math.min(until - at - 0.05, 1.3 + text.length * 0.045);
+      if (who !== "b") this.emit({ e: "say", who: who === "v" ? s.to : s.by, text, long, lang });
+      if (who.includes("b")) this.emit({ e: "say", who: s.by, text, long, lang, double: true });
     }
     while (s.next < hits.length && s.t >= hits[s.next][0]) {
       const last = s.next === hits.length - 1;
@@ -444,7 +454,7 @@ export class Engine {
   }
   private reset() {
     for (const f of this.f) Object.assign(f, {
-      x: f.seat ? START : -START, y: 0, vx: 0, vy: 0, prep: 0, face: f.seat ? -1 : 1, hp: HP, ghost: HP, act: null, block: false, crouch: false, stun: 0, down: 0, safe: 0, hot: 0, charm: false, combo: 0, taken: 0, net: null, held: null, grab: null, still: 0,
+      x: f.seat ? START : -START, y: 0, vx: 0, vy: 0, prep: 0, face: f.seat ? -1 : 1, hp: HP, ghost: HP, act: null, block: false, crouch: false, stun: 0, down: 0, safe: 0, hot: 0, charm: false, combo: 0, taken: 0, net: null, held: null, grab: null, still: 0, side: 1,
     });
     this.special = null;
     this.clock = ROUND_SECONDS;
@@ -715,9 +725,11 @@ export class Engine {
     const d = b.x - a.x;
     const min = BODY * (0.8 + (a.kit.weight + b.kit.weight) * 0.1);
     if (Math.abs(d) >= min) return;
-    const push = ((min - Math.abs(d)) / 2) * (d >= 0 ? 1 : -1);
-    a.x = Math.max(-EDGE, Math.min(EDGE, a.x - push));
-    b.x = Math.max(-EDGE, Math.min(EDGE, b.x + push));
+    const push = (min - Math.abs(d)) * (d >= 0 ? 1 : -1);
+    // Whoever is throwing something gives way: nobody is moved before the blow has landed.
+    const share = Boolean(a.act) === Boolean(b.act) ? 0.5 : a.act ? 1 : 0;
+    a.x = Math.max(-EDGE, Math.min(EDGE, a.x - push * share));
+    b.x = Math.max(-EDGE, Math.min(EDGE, b.x + push * (1 - share)));
   }
 
   /** Nothing from the other phone for a while: ask the server about them. */

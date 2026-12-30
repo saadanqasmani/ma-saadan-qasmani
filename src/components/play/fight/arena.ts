@@ -5,11 +5,10 @@ import type { Mood } from "@/lib/play/race/moods";
 import { bend, cobbles, garlandShape, houseShape, makePaint, Shape, skylineShape } from "../race/models";
 import { bodyOf, hang, type Drive } from "../race/motion";
 import { buildRig, moveBody, setPose, type Rig } from "../race/people";
-import { sway } from "../race/moves";
 import { Mirror, Post, wet } from "../race/post";
 import { FEEL, Pool, SKY } from "../race/world";
 import { GRAVITY, type Engine, type Fighter, type FightEvent } from "./engine";
-import { applyPose, headOf, limbsOf, LYING, poseFrom, poseOf } from "./poses";
+import { aimOf, applyPose, headOf, LYING, poseFrom, poseOf } from "./poses";
 import { Supers, type Act, type Fx } from "./supers";
 
 /*
@@ -20,22 +19,16 @@ import { Supers, type Act, type Fx } from "./supers";
 
 type Bit = { x: number; y: number; z: number; vx: number; vy: number; vz: number; s: number; life: number; age: number; c: THREE.Color; grow: number; spin: number; fall: number };
 type Ring = { x: number; y: number; z: number; size: number; age: number; c: THREE.Color; flat: boolean };
-type Words = { el: HTMLDivElement; who: Fighter | null; until: number };
+type Words = { el: HTMLDivElement; who: Fighter | null; until: number; double?: boolean };
 
 const { sin, abs, min, max, PI } = Math;
 const clamp = (x: number, lo: number, hi: number) => max(lo, min(hi, x));
 const smooth = (x: number) => { const v = clamp(x, 0, 1); return v * v * (3 - 2 * v); };
 
 /** When a special leaves the wide shot for the victim's face. */
-/** People in a scene still shift their weight: real legs under whatever their hands are doing. */
-function under(a: Act, time: number): Act["real"] {
-  const p = a.pose;
-  if (a.y || p.pitch || p.lift || p.lL !== undefined || p.lR !== undefined || p.spin) return undefined;
-  return { clip: "w_easy", u: sway("w_easy", time), parts: { armL: 0, armR: 0, trunk: 0.4, head: 0 } };
-}
 /** From, to, on whom, how far up them the camera looks, and from how far away. */
 const CLOSE: Record<string, [number, number, "by" | "to", number, number?][]> = {
-  nada: [[2.35, 4.2, "to", 0.78]], time: [[1.65, 2.35, "to", 0.78]], jakho: [[1.05, 4.2, "by", 0.66, 4.3]],
+  nada: [[2.35, 4.2, "to", 0.78]], time: [[1.05, 6.95, "by", 0.68, 5.6], [6.95, 8.75, "by", 0.98, 5.6]], jakho: [[1.05, 4.2, "by", 0.66, 4.3]],
   pleeboo: [[1.05, 3.5, "by", 0.8], [5.4, 6.9, "to", 0.74]], mujahid: [[2.2, 3.1, "to", 0.78]], aasiya: [[2.4, 3.3, "to", 0.78]],
   saddy: [[4.9, 6.1, "to", 0.62], [7.3, 8.45, "to", 0.6]],
   dread: [[1.45, 3.1, "by", 0.78], [6.6, 8.1, "to", 0.74], [9.4, 11.4, "to", 0.42]],
@@ -305,14 +298,25 @@ export class Arena {
   private struck(v: Fighter, by: Fighter, a: AttackId, blocked: boolean, saved: boolean) {
     const at = ATTACKS[a];
     const tall = castOf(v.look).tall * SCALE;
-    const y = v.y + tall * (at.low ? 0.15 : a === "kick" || a === "sig" ? 0.62 : v.crouch ? 0.6 : 0.86);
-    const x = v.x - by.face * 0.25;
+    // Where it was aimed, going the way it was going.
+    const aim = aimOf(by);
+    const mark = this.marks[by.seat];
+    const true_ = aim && Math.abs(mark.x - v.x) < 0.9;
+    const y = true_ ? mark.y : v.y + tall * (at.low ? 0.15 : a === "kick" || a === "sig" ? 0.62 : v.crouch ? 0.6 : 0.86);
+    const x = true_ ? mark.x + by.face * 0.08 : v.x - by.face * 0.25;
+    const dir = this.limbV[by.seat].clone().multiply(new THREE.Vector3(by.face, 1, 1));
+    dir.x = max(dir.x, 2, Math.abs(dir.z) * 1.2);
+    dir.normalize().multiply(new THREE.Vector3(by.face, 0.5, 1));
+    if (a === "upper") dir.y = 0.7;
+    // A right hand turns a face to its own right, a left hand to its left.
+    v.side = Math.abs(dir.z) > 0.25 ? -Math.sign(dir.z) * by.face : aim?.limbs[0]?.endsWith("L") ? 1 : -1;
     if (saved) { this.burst(26, x, y, 0.2, [0x2a7bff, 0xffffff], 8); this.ring(x, y, 0.2, 0x4ab8ff, 2.4); return; }
     this.burst(blocked ? 8 : at.heavy ? 26 : 13, x, y, 0.25, blocked ? [0x9ad8ff, 0xffffff] : by.hot > 0 ? [0xff5a1f, 0xffd23f] : [0xffd23f, 0xffffff, 0xff8a3d], at.heavy ? 9 : 6);
     if (at.heavy && !blocked) this.ring(x, y, 0.2, 0xffe3a0, 2.2);
     this.shake = max(this.shake, blocked ? 0.12 : at.heavy ? 0.5 : 0.2);
-    const part = at.low ? "legL" : a === "kick" || a === "sig" ? "chest" : "head";
-    bodyOf(this.rigs[v.seat]).hit(part, new THREE.Vector3(by.face, a === "upper" ? 0.7 : 0.12, 0.12), (blocked ? 2.5 : at.fells ? 12 : at.heavy ? 9 : 5.5) / v.kit.weight);
+    const up = (y - v.y) / tall;
+    const part = at.low ? "legL" : up < 0.72 && !v.crouch ? "chest" : "head";
+    bodyOf(this.rigs[v.seat]).hit(part, dir, (blocked ? 2.5 : at.fells ? 12 : part === "chest" && !at.fells ? 6.5 : at.heavy ? 9 : 5.5) / v.kit.weight);
   }
 
   private react(e: FightEvent) {
@@ -336,13 +340,15 @@ export class Arena {
       case "ko": this.shake = 1; this.flash = 0.6; this.cheer = 5; break;
       case "win": this.cheer = 5; for (let i = 0; i < 40; i += 1) this.stars.push({ x: e.who.x + (Math.random() - 0.5) * 5, y: 5 + Math.random() * 2, z: (Math.random() - 0.5) * 2, vx: 0, vy: 0, vz: 0, s: 0.08 + Math.random() * 0.07, life: 3, age: 0, c: new THREE.Color([0xffd23f, 0xff3d9a, 0x2de2e6, 0xa6ff4d][i % 4]), grow: 0, spin: 3 + Math.random() * 4, fall: 1.6 }); break;
       case "enter": this.cheer = 2; break;
-      case "say": this.say(e.who, e.text, e.long); break;
+      case "say": this.say(e.who, e.text, e.long, e.double); break;
       case "round": this.words.forEach((w) => { w.until = 0; }); break;
     }
   }
-  private say(who: Fighter, text: string, long: number) {
-    const w = this.words.find((q) => q.who === who && q.until > this.time) ?? this.words.find((q) => q.until <= this.time) ?? this.words[0];
+  private say(who: Fighter, text: string, long: number, double = false) {
+    const w = this.words.find((q) => q.who === who && Boolean(q.double) === double && q.until > this.time) ?? this.words.find((q) => q.until <= this.time) ?? this.words[0];
     w.who = who;
+    w.double = double;
+    w.el.dir = "auto";
     w.until = this.time + long;
     w.el.textContent = text;
     // The lecture does not fit on one line.
@@ -406,28 +412,68 @@ export class Arena {
   private to = new THREE.Vector3();
   /** Where a hand or a foot ought to end up, and how far to slide in so that it can. */
   private warp(f: Fighter, dt: number): { shift: number; reach?: Drive["reach"] } {
-    const i = f.seat;
-    let want = 0;
-    let reach: Drive["reach"];
-    const v = this.g.other(f);
-    const gap = (v.x - f.x) * f.face;
-    if (f.act && gap > 0.2 && gap < 2.7 && v.down <= 0 && !this.g.special) {
-      const at = ATTACKS[f.act];
-      const limbs = limbsOf(f.look, f.act);
-      const w = f.actT < at.from ? smooth((f.actT - at.from * 0.55) / (at.from * 0.45)) : 1 - smooth((f.actT - at.to) / ((at.dur - at.to) * 0.6));
-      if (limbs.length && w > 0) {
-        const tall = castOf(v.look).tall * SCALE;
-        const foot = limbs[0].startsWith("foot");
-        const h = at.low ? 0.12 : f.act === "kick" || f.act === "sig" || f.act === "p3" ? 0.66 : f.act === "upper" ? 0.84 : 0.89;
-        const own = castOf(f.look).tall * SCALE;
-        const y = min(v.y + tall * (v.crouch && !at.low ? h * 0.68 : h), foot ? own * 0.85 : 9);
-        want = clamp(gap - 0.2 - (foot ? own * 0.52 : own * 0.36), -0.3, 0.95) * w;
-        this.to.set(v.x - f.face * (foot ? 0.24 : 0.2), y, 0.06);
-        reach = limbs.map((part, k) => ({ part, to: limbs.length > 1 ? this.to.clone().add(new THREE.Vector3(0, -0.25, k ? 0.16 : -0.1)) : this.to, w: w * 0.9 }));
+    const i = f.seat, v = this.g.other(f), mark = this.marks[i], face = f.face;
+    const rig = this.rigs[i], body = this.rigs[v.seat].bones, own = rig.bones;
+    const aim = this.g.special || f.grab ? null : aimOf(f);
+    const gap = (v.x - f.x) * face;
+    let want = 0, reach: Drive["reach"];
+    if (aim && aim.limbs.length && own && body && (f.landed || (gap > 0.1 && gap < 2.7 && v.down <= 0))) {
+      // There a moment before it counts, and gone again once it has.
+      const w = aim.t < aim.from ? smooth(aim.t / (aim.from * 0.92)) : 1 - smooth((aim.t - aim.to) / ((aim.dur - aim.to) * 0.6));
+      if (w > 0 || aim.more) {
+        const limb = aim.limbs[0];
+        // Follows them until it lands. After that they fly and the fist does not.
+        if (!f.landed) {
+          const y = this.at2;
+          if (aim.low) {
+            // The nearer leg: just above the ankle, or the thigh for a leg kick.
+            body.footL.getWorldPosition(mark); body.footR.getWorldPosition(y);
+            const near = (y.x - mark.x) * face < 0 ? "R" : "L";
+            body[`shin${near}`].getWorldPosition(mark);
+            if (f.act === "low") mark.lerp(body[`foot${near}`].getWorldPosition(y), 0.72);
+            mark.x -= face * 0.13;
+          } else if (f.act === "kick" || limb.startsWith("shin") || (f.act === "sig" && limb.startsWith("fore"))) {
+            body.hips.getWorldPosition(mark); body.chest.getWorldPosition(y);
+            mark.lerp(y, 0.6); mark.x -= face * 0.25;
+          } else {
+            body.head.getWorldPosition(mark);
+            mark.y += f.act === "upper" ? 0 : 0.08; mark.x -= face * 0.2;
+          }
+          if (limb.startsWith("shin") || limb.startsWith("fore")) mark.x += face * 0.12;
+        }
+        const foot = limb.startsWith("foot") || limb.startsWith("shin"), side = limb.slice(-1) as "L" | "R";
+        const root = own[`${foot ? "leg" : "arm"}${side}`].getWorldPosition(this.at2);
+        const mid = own[`${foot ? "shin" : "fore"}${side}`], end = own[`${foot ? "foot" : "hand"}${side}`];
+        const long = (mid.position.length() + (limb.startsWith("shin") || limb.startsWith("fore") ? 0 : end.position.length())) * SCALE * 0.96;
+        // As high as they can get it, which is not everybody's chin.
+        const high = clamp(mark.y - root.y, -long, long * (foot ? 0.72 : 0.8));
+        const z = mark.z - root.z;
+        const span = Math.sqrt(max(0.02, long * long - high * high - z * z));
+        // Between the blows of one string they stay in close.
+        want = clamp((mark.x - root.x) * face + this.shift[i] - span, -0.35, 1.25) * (aim.more ? smooth(f.actT / (ATTACKS[f.act!].from * 0.92)) : w);
+        const to = this.to.set(mark.x, root.y + high, mark.z);
+        reach = aim.limbs.map((part, k) => ({ part, to: aim.limbs.length > 1 ? to.clone().add(new THREE.Vector3(0, k ? 0 : -0.06, k ? 0.1 : -0.1)) : to, w }));
       }
     }
-    this.shift[i] += (want - this.shift[i]) * (1 - Math.exp(-dt * 34));
-    return { shift: this.shift[i] * f.face, reach };
+    this.shift[i] += (want - this.shift[i]) * (1 - Math.exp(-dt * (want ? 45 : 16)));
+    return { shift: this.shift[i] * face, reach };
+  }
+  private at2 = new THREE.Vector3();
+  /** Where each of them is aiming, and how fast what they hit with is going. */
+  private marks = [new THREE.Vector3(), new THREE.Vector3()];
+  private limbAt = [new THREE.Vector3(), new THREE.Vector3()];
+  private limbV = [new THREE.Vector3(), new THREE.Vector3()];
+  private limbOn = ["", ""];
+  private follow(f: Fighter, dt: number) {
+    const i = f.seat, limb = aimOf(f)?.limbs[0], b = this.rigs[i].bones;
+    if (!limb || !b) { this.limbOn[i] = ""; return; }
+    if (dt <= 0) return;
+    const key = `${f.acts}${limb}`;
+    const p = b[limb].getWorldPosition(this.at2);
+    if (this.limbOn[i] === key) this.limbV[i].lerp(p.clone().sub(this.limbAt[i]).multiplyScalar(1 / dt), 0.5);
+    else this.limbV[i].set(f.face * 3, 0, 0);
+    this.limbOn[i] = key;
+    this.limbAt[i].copy(p);
   }
 
   private placeFighters(dt: number) {
@@ -442,18 +488,19 @@ export class Arena {
     if (wash !== this.washed) { this.washed = wash; this.renderer.domElement.style.filter = wash; }
     for (const f of g.f) {
       const rig = this.rigs[f.seat];
-      const talk = this.words.some((w) => w.who === f && w.until > this.time);
+      const talk = this.words.some((w) => w.who === f && !w.double && w.until > this.time);
       const act = s && acts ? (s.by === f ? acts.by : acts.to) : null;
       // Nearer the front row for a moment, and back again.
       this.deep[f.seat] = act ? (act.z ?? 0) : this.deep[f.seat] * Math.exp(-dt * 5);
       if (act) {
         const lying = act.pose === LYING;
         const mood = act.mood ?? g.mood(f);
-        applyPose(rig, poseFrom(act.pose), act.snap ?? 16, dt, { mood, time: this.time, talk: talk && mood !== "asleep", face: f.face, x: f.x + (act.x ?? 0), y: act.y ?? 0, feel: 0.5, real: act.real ?? under(act, this.time + f.seat), reach: act.reach, z: this.deep[f.seat], limp: lying ? 0.95 : (act.y ?? 0) > 0.3 && s!.to === f && s!.id !== "jakho" ? 0.75 : 0 });
+        applyPose(rig, poseFrom(act.pose), act.snap ?? 16, dt, { mood, time: this.time, talk: talk && mood !== "asleep", face: f.face, x: f.x + (act.x ?? 0), y: act.y ?? 0, feel: 0.5, real: act.real, reach: act.reach, z: this.deep[f.seat], limp: lying ? 0.95 : (act.y ?? 0) > 0.3 && s!.to === f && s!.id !== "jakho" ? 0.75 : 0 });
       } else {
         const show = poseOf(f, g, this.time);
         const { shift, reach } = this.warp(f, dt);
         applyPose(rig, show.pose, show.snap, dt, { mood: g.mood(f), time: this.time, talk, face: f.face, x: f.x + (show.x ?? 0) + shift, y: f.down > 0 ? f.y : hang(f.y, f.vy, GRAVITY), show, reach, z: this.deep[f.seat], feel: f.act ? 0.3 : 0.8 });
+        this.follow(f, dt);
       }
       // The second to arrive is not on the stage until their name is called.
       rig.root.visible = !(g.stage === "enter" && g.t < f.seat * ENTRANCE - 0.05);
@@ -605,7 +652,7 @@ export class Arena {
       q.el.style.display = on ? "" : "none";
       if (!on) continue;
       const rig = this.rigs[q.who!.seat];
-      const p = headOf(rig, this.v);
+      const p = (this.g.special?.by === q.who && this.supers.head(Boolean(q.double), this.v)) || headOf(rig, this.v);
       p.y += 0.5;
       p.project(this.camera);
       const half = min(q.el.offsetWidth / 2 + 8, w / 2);

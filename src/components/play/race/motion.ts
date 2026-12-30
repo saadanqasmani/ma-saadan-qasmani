@@ -60,9 +60,15 @@ export type Drive = {
   /** Off the ground, and how fast up. */
   air: number;
   /** "real": as recorded, each foot held for as long as `down` says it is on the ground.
-   *  "gait": walking or running by the clock. "plant": standing, stepping only when it must. "free": as posed. */
-  feet: "gait" | "plant" | "free" | "real";
+   *  "gait": walking or running by the clock. "stand": still, both soles flat, balanced. "plant": standing, stepping only when it must. "free": as posed. */
+  feet: "gait" | "plant" | "free" | "real" | "stand";
+  /** How they stand: share of their natural width, toes out, one foot ahead, heels up. */
+  stance?: { wide?: number; toe?: number; ahead?: number; heels?: number };
+  /** The same as `reach`, in their own metres: x to their left, z ahead. */
+  grab?: { part: "handL" | "handR"; to: [number, number, number]; w: number }[];
   down?: [boolean, boolean];
+  /** Recorded, but standing about: nobody is pivoting on anything. */
+  still?: boolean;
   /** How far the hips are from the middle of where they stand. */
   hip?: Vec;
   gait?: Gait;
@@ -71,11 +77,11 @@ export type Drive = {
   /** Which way is up a hill of its own: how much to lean with speed changes. */
   lean?: number;
   /** A hand or foot that has somewhere to be: motion warping onto a real target. */
-  reach?: { part: "handL" | "handR" | "footL" | "footR"; to: Vec; w: number }[];
+  reach?: { part: "handL" | "handR" | "footL" | "footR" | "foreL" | "foreR" | "shinL" | "shinR"; to: Vec; w: number }[];
 };
 
-type Foot = { pin: Vec; quat: Quat; held: boolean; from: Vec; step: number; dur: number; w: number; out: Vec; off: Vec };
-const foot = (): Foot => ({ pin: new V(), quat: new Qt(), held: false, from: new V(), step: 1, dur: 0.16, w: 0, out: new V(), off: new V() });
+type Foot = { pin: Vec; quat: Quat; held: boolean; from: Vec; step: number; dur: number; w: number; out: Vec; off: Vec; flat: number; lift: number; high: number; heel: number };
+const foot = (): Foot => ({ pin: new V(), quat: new Qt(), held: false, from: new V(), step: 1, dur: 0.16, w: 0, out: new V(), off: new V(), flat: 0, lift: 0, high: 0, heel: 0 });
 
 const a = new V(), b = new V(), c = new V(), d = new V(), e = new V(), ax = new V();
 const q1 = new Qt(), q2 = new Qt(), q3 = new Qt();
@@ -180,6 +186,14 @@ export class Body {
     if (!B) return;
     const dt = clamp(g.dt, 0.004, 0.05);
     const root = this.rig.root;
+    // Put somewhere else altogether, for a new round: whatever they were in the middle of stayed behind.
+    if (!this.fresh && Math.abs(root.position.x - this.rootAt.x) > 1.4) {
+      this.fresh = true;
+      this.limp = false;
+      this.key = "!";
+      for (const f of this.feet) { f.held = false; f.w = 0; f.step = 1; f.heel = f.lift = f.high = 0; f.off.set(0, 0, 0); }
+      this.pv.forEach((v) => v.set(0, 0, 0));
+    }
     if (!this.pos.length) NAMES.forEach((n) => this.pos.push(B[n].position.clone()));
     const hipY = B.hips.position.y;
     const hipAt = new V();
@@ -259,8 +273,14 @@ export class Body {
 
     /* --- feet --- */
     if (g.limp === undefined || g.limp <= 0) this.stand(g, dt);
-    this.mode = g.air > 0.16 ? "free" : g.feet;
-    for (const r of g.reach ?? []) if (r.w > 0.01 && !this.limp) this.stretch(r.part, a.copy(this.X[at[r.part]]).lerp(r.to, r.w));
+    this.mode = g.air > 0.16 || (this.yawRate > 7 && g.feet !== "stand") ? "free" : g.feet;
+    for (const r of g.reach ?? []) if (r.w > 0.01 && !this.limp) {
+      a.copy(this.X[at[r.part]]).lerp(r.to, r.w);
+      if (r.part.startsWith("fore") || r.part.startsWith("shin")) this.point(at[r.part], a);
+      else this.stretch(r.part as "handL", a);
+    }
+
+    if (!(g.limp && g.limp > 0) && !this.limp) for (const s of [0, 1]) this.joints(s, dt);
 
     /* --- physics --- */
     this.physics(g.limp ?? 0, dt);
@@ -310,7 +330,12 @@ export class Body {
     d.set(0, 0, /foot/.test(part) ? 1 : -1).applyQuaternion(this.W[0]);
     d.addScaledVector(b, -d.dot(b)).normalize();
     // Knees go forwards whatever the pose thought; elbows keep mostly to what they were doing.
-    if (real) c.addScaledVector(d, 0.04).normalize();
+    if (real) {
+      c.addScaledVector(d, 0.04).normalize();
+      // To the side at most. Never behind them.
+      const k = c.dot(d);
+      if (k < 0.12) c.addScaledVector(d, 0.12 - k).normalize();
+    }
     else if (/foot/.test(part)) c.normalize().multiplyScalar(0.25).add(d).normalize();
     else c.addScaledVector(d, 0.05).normalize();
     const along = (l1 * l1 - l2 * l2 + far * far) / (2 * far);
@@ -325,6 +350,16 @@ export class Body {
     C.copy(end);
     if (!keep) this.W[k].multiplyQuaternions(q2, this.loc[k]);
   }
+  /** An elbow or a knee, brought to where it should land. What hangs off it comes along. */
+  private point(j: number, to: Vec) {
+    const i = UP[j], A = this.X[i], K = this.X[j];
+    b.copy(K);
+    c.subVectors(to, A).setLength(K.distanceTo(A));
+    this.turn(i, d.subVectors(K, A), e.copy(c));
+    K.addVectors(A, c);
+    b.subVectors(K, b);
+    for (let k = 0; k < N; k += 1) if (UP[k] === j) this.X[k].add(b);
+  }
   private turn(i: number, from: Vec, to: Vec) {
     this.W[i].premultiply(q1.setFromUnitVectors(from.normalize(), to.normalize()));
   }
@@ -338,17 +373,19 @@ export class Body {
     const speed = Math.hypot(this.vel.x, this.vel.z);
     const spinning = this.yawRate > 7;
     const ground = 0;
-    const mode = spinning || g.air > 0.16 ? "free" : g.feet;
+    // Somebody standing stays standing, however they are turned.
+    const mode = g.air > 0.16 || (spinning && g.feet !== "stand") ? "free" : g.feet;
     let need = 0;
     const F = this.feet;
     const turned = ((g.gait?.phase ?? this.was) - this.was) / dt;
     if (turned >= 0 && turned < 60) this.pace += (turned - this.pace) * (this.pace ? 0.2 : 1);
     this.was = g.gait?.phase ?? this.was;
     if (mode === "real") { this.real(g, dt, ankle); return; }
+    if (mode === "stand") need = this.still(g, dt, leg);
     const rate = this.pace;
 
     // The plan for each foot, before the hips are asked to make room for it.
-    for (const s of [0, 1]) {
+    if (mode !== "stand") for (const s of [0, 1]) {
       const f = F[s];
       const I = s ? at.footR : at.footL;
       const hipAt = this.X[s ? at.legR : at.legL];
@@ -430,6 +467,29 @@ export class Body {
       this.stretch(part, a.copy(this.X[at[part]]).lerp(f.out, f.w));
     }
   }
+  /** Standing, as people stand: feet under the hips, flat, and turned out a little. */
+  private still(g: Drive, dt: number, leg: number) {
+    const P = this.pos, root = this.rig.root;
+    const { wide = 1, toe = 0.16, ahead = 0, heels = 0 } = g.stance ?? {};
+    const ankle = this.rig.hipY + P[at.legL].y + P[at.shinL].y + P[at.footL].y;
+    let need = 0;
+    for (const s of [0, 1]) {
+      const f = this.feet[s];
+      const [l, k, n] = s ? [at.legR, at.shinR, at.footR] : [at.legL, at.shinL, at.footL];
+      // Where the sculptor put them is where they balance.
+      b.set((P[0].x + P[l].x + P[k].x + P[n].x) * wide, ankle + sin(heels) * 0.13, P[0].z + P[l].z + P[k].z + P[n].z + (s ? -ahead : ahead) / 2);
+      b.multiplyScalar(SCALE).applyQuaternion(q3.copy(root.quaternion).multiply(TURN)).add(root.position);
+      if (this.mode !== "stand" || f.w < 1) { f.off.copy(f.w > 0.3 ? f.out : this.X[n]).sub(b); f.w = 1; }
+      f.off.multiplyScalar(exp(-dt * 13));
+      f.out.addVectors(b, f.off);
+      f.held = false; f.step = 1;
+      this.sole(s, heels, toe);
+      const hip = this.X[l];
+      const flat = Math.hypot(f.out.x - hip.x, f.out.z - hip.z);
+      need = max(need, hip.y - f.out.y - Math.sqrt(max(0.02, (leg * 0.998) ** 2 - flat * flat)));
+    }
+    return need;
+  }
   /** Recorded feet: pinned while they were on the ground, and let go of gently. */
   private real(g: Drive, dt: number, ankle: number) {
     for (const s of [0, 1]) {
@@ -439,14 +499,40 @@ export class Body {
       if (f.w > 0 && this.mode !== "real") f.off.subVectors(f.out, posed).multiplyScalar(f.w);
       else if (this.mode !== "real") f.off.set(0, 0, 0);
       const down = g.down?.[s] ?? false;
-      if (down && !f.held) { f.held = true; f.pin.addVectors(posed, f.off); }
-      // The leg has run out, or they have been shoved: that foot has to move.
-      if (f.held && (!down || Math.hypot(f.pin.x - posed.x, f.pin.z - posed.z) > 0.3)) f.held = false;
+      const gap = Math.hypot(f.pin.x - posed.x, f.pin.z - posed.z);
+      if (g.still) {
+        // On guard, both feet are down. One at a time, and quickly, is how they move.
+        if (f.step < 1) f.step = min(1, f.step + dt / 0.15);
+        if (f.step >= 1 && !f.held) { f.held = true; f.pin.addVectors(posed, f.off); }
+        else if (f.held && gap > 0.13 && (this.feet[1 - s].held || gap > 0.3)) { f.held = false; f.step = 0; }
+      } else {
+        f.step = 1;
+        if (down && !f.held) { f.held = true; f.pin.addVectors(posed, f.off); }
+        // The leg has run out, or they have been shoved: that foot has to move.
+        if (f.held && (!down || gap > 0.3)) f.held = false;
+      }
       if (f.held) { f.off.x = f.pin.x - posed.x; f.off.z = f.pin.z - posed.z; f.off.y *= exp(-dt * 20); }
       else f.off.multiplyScalar(exp(-dt * 13));
       f.w = 1;
-      f.step = 1;
       f.out.addVectors(posed, f.off);
+      if (g.still) { f.lift += (sin(f.step * PI) * 0.06 - f.lift) * (1 - exp(-dt * 30)); f.high += (0 - f.high) * (1 - exp(-dt * 16)); f.out.y = ankle + f.lift + f.high; }
+      else { f.high = max(0, f.out.y - ankle); f.lift = 0; }
+      // A foot with weight on it lies flat. Skeletons differ, and theirs did not have our ankles.
+      const sure = f.held || g.still;
+      f.flat += ((sure ? 1 : 0) - f.flat) * (1 - exp(-dt * (sure ? 26 : 12)));
+      a.set(0, 0, 1).applyQuaternion(this.W[I]);
+      const tip = Math.asin(clamp(-a.y, -1, 1));
+      let yaw = Math.atan2(a.x, a.z);
+      if (g.still) {
+        // Toes no further in than the hips point, nor out than an ankle goes.
+        c.set(0, 0, 1).applyQuaternion(this.W[0]);
+        const mid = Math.atan2(c.x, c.z);
+        let rel = yaw - mid;
+        rel = (Math.atan2(sin(rel), Math.cos(rel))) * (s ? -1 : 1);
+        yaw = mid + clamp(rel, 0.05, 0.95) * (s ? -1 : 1);
+      }
+      q2.setFromEuler(eu.set(clamp(tip - (g.still ? 0.3 : 0.14), 0, g.still ? 0.35 : 1.2), yaw, 0, "YXZ"));
+      this.W[I].slerp(q2, f.flat);
       // Neither heel nor toe goes through the floor.
       const toe = a.set(0, -ankle * 0.8, 0.13 * SCALE).applyQuaternion(this.W[I]).y;
       const heel = a.set(0, -ankle, -0.05 * SCALE).applyQuaternion(this.W[I]).y;
@@ -458,15 +544,66 @@ export class Body {
     }
     this.drop *= exp(-dt * 12);
   }
+  /**
+   * The last word on every leg, whatever asked for it: a knee is a hinge that
+   * folds one way, and an ankle only goes so far.
+   */
+  private joints(s: number, dt: number) {
+    const [L, S, I] = s ? [at.legR, at.shinR, at.footR] : [at.legL, at.shinL, at.footL];
+    this.hinge(L, S, I);
+    const read = () => {
+      eu.setFromQuaternion(q2.copy(this.W[S]).invert().multiply(this.W[I]), "XYZ");
+      // Turned right over: whatever that was, it was not a foot.
+      if (abs(eu.x) > 1.9) eu.set(0.2, 0, 0);
+    };
+    read();
+    // Too far forward over a foot that is down: up comes the heel, as anybody's would.
+    const f = this.feet[s];
+    const over = this.mode === "free" ? 0 : clamp(-BACK - eu.x, 0, 0.9);
+    f.heel += (over * f.w - f.heel) * (1 - exp(-dt * 30));
+    if (f.heel > 0.01) {
+      this.stretch(s ? "footR" : "footL", b.copy(this.X[I]).setY(this.X[I].y + sin(f.heel) * 0.13 * SCALE), true);
+      this.hinge(L, S, I);
+      read();
+    }
+    this.bend(S, I);
+  }
+  /** Keeps a foot within what its ankle allows. */
+  private bend(S: number, I: number) {
+    eu.setFromQuaternion(q2.copy(this.W[S]).invert().multiply(this.W[I]), "XYZ");
+    if (abs(eu.x) > 1.9) eu.set(0.2, 0, 0);
+    q2.setFromEuler(eu.set(clamp(eu.x, -BACK, 0.9), clamp(eu.y, -0.42, 0.42), clamp(eu.z, -0.38, 0.38), "XYZ"));
+    this.W[I].multiplyQuaternions(this.W[S], q2);
+  }
+  /** Turns thigh and shin about their own length until the kneecap is where the knee points. */
+  private hinge(L: number, S: number, I: number) {
+    const A = this.X[L], K = this.X[S], F = this.X[I];
+    b.subVectors(F, A);
+    c.subVectors(K, A);
+    c.addScaledVector(b, -c.dot(b) / max(0.001, b.lengthSq()));
+    const bent = c.length();
+    d.set(0, 0, 1).applyQuaternion(this.W[0]).multiplyScalar(0.2);
+    if (bent > 0.001) d.addScaledVector(c, min(1, bent * 12) / bent);
+    for (const [i, from, to] of [[L, A, K], [S, K, F]] as const) {
+      const axis = b.subVectors(to, from).normalize();
+      a.set(0, 0, 1).applyQuaternion(this.W[i]);
+      a.addScaledVector(axis, -a.dot(axis));
+      c.copy(d).addScaledVector(axis, -d.dot(axis));
+      if (a.lengthSq() < 0.01 || c.lengthSq() < 0.001) continue;
+      a.normalize(); c.normalize();
+      const turn = Math.atan2(e.crossVectors(a, c).dot(axis), a.dot(c));
+      this.W[i].premultiply(q1.setFromAxisAngle(axis, turn));
+    }
+  }
   private mode = "";
   private was = 0;
   private pace = 0;
   /** The sole, level with the ground but for `tip`: up on the toes, or back on the heel. */
-  private sole(s: number, tip: number) {
+  private sole(s: number, tip: number, toe = 0.08) {
     const root = this.rig.root;
     a.set(0, 0, 1).applyQuaternion(q1.copy(root.quaternion).multiply(TURN)).setY(0);
     const yaw = Math.atan2(a.x, a.z);
-    q2.setFromEuler(eu.set(tip, yaw + (s ? -0.08 : 0.08), 0, "YXZ"));
+    q2.setFromEuler(eu.set(tip, yaw + (s ? -toe : toe), 0, "YXZ"));
     this.W[s ? at.footR : at.footL].slerp(q2, this.feet[s].w);
   }
 
@@ -574,6 +711,8 @@ export class Body {
     this.W[at.spine].copy(this.W[at.hips]).slerp(this.W[at.chest], 0.5);
     for (const [bone, from, to] of LIMBS) this.turn(at[bone], a.subVectors(old(to), old(from)), b.subVectors(p(to), p(from)));
     for (const [end, up] of ENDS) this.W[at[end]].multiplyQuaternions(this.W[at[up]], this.loc[at[end]]);
+    // Out cold or not, an ankle is an ankle.
+    for (const [L, S, I] of [[at.legL, at.shinL, at.footL], [at.legR, at.shinR, at.footR]]) { this.hinge(L, S, I); this.bend(S, I); }
     // What the springs will start from when they get up.
     for (let i = 0; i < N; i += 1) {
       this.older[i].copy(this.last[i]);
@@ -585,6 +724,8 @@ export class Body {
     this.hipLast.copy(this.X[0]).sub(this.rig.root.position).applyQuaternion(q1.copy(this.rig.root.quaternion).multiply(TURN).invert()).multiplyScalar(1 / SCALE);
   }
 }
+/** How far a shin leans over a flat foot before the heel has to come up. */
+const BACK = 0.55;
 const eu = new THREE.Euler();
 const KNEES: [Part, Part, Part][] = [["legL", "shinL", "footL"], ["legR", "shinR", "footR"]];
 const LIMBS: [Part, Part, Part][] = [["neck", "neck", "head"], ["head", "neck", "head"], ["armL", "armL", "foreL"], ["foreL", "foreL", "handL"], ["armR", "armR", "foreR"], ["foreR", "foreR", "handR"], ["legL", "legL", "shinL"], ["shinL", "shinL", "footL"], ["legR", "legR", "shinR"], ["shinR", "shinR", "footR"]];

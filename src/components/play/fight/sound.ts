@@ -1,4 +1,5 @@
 import { ATTACKS, superOf, type DropId } from "@/lib/play/fight/rules";
+import { TERRACE } from "../race/band";
 import { Synth, type Vowel } from "../race/synth";
 import type { Engine, Fighter, FightEvent } from "./engine";
 
@@ -8,14 +9,6 @@ import type { Engine, Fighter, FightEvent } from "./engine";
  * of them to walk in to, and voices.
  */
 
-/** Hijaz, as semitones. */
-const H = [0, 1, 4, 5, 7, 8, 10, 12, 13, 16, 17, 19];
-const TUNE = [
-  [0, -1, 2, 3, 4, -1, 3, 2, 1, -1, 2, 1, 0, -1, -1, -1],
-  [4, -1, 5, 4, 3, 4, 2, -1, 3, -1, 2, 1, 2, -1, -1, -1],
-  [7, -1, 7, 6, 5, -1, 4, 5, 4, 3, 2, 3, 4, -1, -1, -1],
-  [7, 6, 5, 4, 5, 4, 3, 2, 3, 2, 1, 2, 1, 0, 0, -1],
-];
 /** What the band plays while they walk in: notes, seconds between them, and on what. */
 const ENTER: Record<string, { root: number; gap: number; n: number[]; on: "pluck" | "bell" | OscillatorType; drum: number }> = {
   lilichka: { root: 440, gap: 0.21, n: [0, 4, 7, 11, 12, 11, 7, 4, 5, 9, 12, 16], on: "triangle", drum: 0.42 },
@@ -59,41 +52,15 @@ export class Sound extends Synth {
 
   /* --- the band ------------------------------------------------------------------------------- */
 
+  protected song = TERRACE;
   protected music() {
-    if (!this.live) return;
-    if (this.next < this.now - 0.5) this.next = this.now;
+    if (!this.live || !this.band) return;
     const g = this.g;
+    // Everybody walks in to a tune of their own, and a special has its own scene.
+    if (g.stage === "enter" && g.t >= 0) return;
     const low = Math.min(g.f[0].hp, g.f[1].hp);
-    // 0 easy, 1 worried, 2 somebody is about to lose.
-    const heat = g.stage !== "fight" ? 0 : low < 28 || g.clock < 15 ? 2 : low < 60 ? 1 : 0;
-    const beat = 60 / (g.stage === "fight" ? 122 + heat * 13 : 104) / 4;
-    const quiet = g.special || g.stage === "over" || g.stage === "enter" || g.stage === "done";
-    while (this.next < this.now + 0.18) {
-      const i = this.step % 16;
-      const bar = Math.floor(this.step / 16);
-      const at = this.next;
-      if (!quiet) {
-        // The darbuka: dum, tek-a-tek, dum, tek.
-        if (i === 0 || i === 8 || (heat && i === 6) || (heat > 1 && i === 14)) { this.tone(125, 44, 0.24, 0.55, "sine", at); this.hiss(180, 0.05, 0.3, at, 90, "lowpass"); }
-        if ([3, 4, 10, 12].includes(i) || (heat && i === 15)) this.hiss(2500, 0.05, 0.24, at, 3400);
-        if (i % 2 === 0 || heat > 1) this.hiss(8200, 0.022, i % 4 === 2 ? 0.1 : 0.05, at);
-        if (heat && (i === 4 || i === 12)) this.hiss(1500, 0.11, 0.22, at, 1000, "bandpass", true);
-        const root = [98, 98, 87.3, 103.8][Math.floor(bar / 2) % 4];
-        if (i % 4 === 0 || i === 6 || i === 11) this.tone(root / 2, root / 2, 0.17, 0.27, "triangle", at);
-        if (heat && i % 2 === 0) this.tone(root, root * 0.997, 0.1, 0.055, "sawtooth", at);
-        if (g.stage === "fight") {
-          const n = TUNE[(bar + (heat > 1 ? 2 : 0)) % 4][i];
-          if (n >= 0 && bar % 8 !== 7) {
-            const f = 196 * 2 ** (H[n] / 12);
-            this.pluck(f, 0.2, 0.075, at);
-            if (heat) this.tone(f * 2, f * 1.99, 0.16, 0.03, "square", at);
-            if (heat > 1) this.tone(f * 1.5, f * 1.498, 0.14, 0.035, "sawtooth", at);
-          }
-        }
-      } else if (g.special && i % 4 === 0) this.tone(58, 40, 0.3, 0.3, "sine", at);
-      this.step += 1;
-      this.next += beat;
-    }
+    const heat = g.stage !== "fight" ? 0 : low < 28 || g.clock < 15 ? 1 : low < 60 ? 0.5 : 0.15;
+    this.band.run(this.now + 0.25, { pace: 1 + heat * 0.14, heat, hush: Boolean(g.special) || g.stage === "over" || g.stage === "done" });
   }
 
   /** Follows whichever special is on, second by second. */
@@ -200,7 +167,7 @@ export class Sound extends Synth {
         for (let q = 0; q * m.drum < 2.6; q += 1) { this.tone(130, 45, 0.22, 0.5, "sine", t + 0.1 + q * m.drum); this.hiss(2400, 0.05, 0.2, t + 0.1 + (q + 0.5) * m.drum); }
         return this.crowd(0.7, 1.8);
       }
-      case "say": return this.speak(e.text, e.who.kit.voice, e.who.kit.throat);
+      case "say": return this.speak(e.text, { ...e.who.kit.voice, ...(e.lang ? { lang: e.lang } : {}), ...(e.double ? { pitch: e.who.kit.voice.pitch * 1.25 } : {}) }, e.who.kit.throat);
       case "round": this.ding(620, 1.4, 0.3); return this.call(e.last ? "Final round!" : `Round ${e.n}`);
       case "fight": this.ding(780, 1.6, 0.34); this.ding(780, 1.4, 0.3, 0.16); this.crowd(0.9); return this.call("Fight!");
       case "tick": return this.t(e.n <= 3 ? 990 : 740, e.n <= 3 ? 990 : 740, 0.08, 0.2, "square");
@@ -271,7 +238,8 @@ const SCENES: Record<string, Cue[]> = {
   pleeboo: inOrder([0.1, (s) => { s.run([0, 0, 7, 5], 220, 0.1, 0.12, 0.16, "square"); s.t(1250, 1250, 0.12, 0.2); }], ...[1.1, 1.9, 2.5, 3.2, 4.1, 4.7, 5.5, 6.1, 6.6, 8.4, 8.9, 9.3].map((t, i): Cue => [t, (s) => s.t(880 + (i % 3) * 220, 1320 + (i % 3) * 220, 0.07, 0.09, "sine")]), [7.6, (s) => s.whoosh(true)], [8.02, (s) => { s.n(4200, 0.3, 0.6, 1500); s.t(1400, 400, 0.2, 0.25, "square"); s.boom(0.8); }], [8.6, (s) => { s.clack(); s.n(5200, 0.3, 0.35, 1800); }], [9, (s) => s.run([0, 4, 7, 12], 523, 0.1, 0.3, 0.12, "square")]),
   nada: inOrder(every(0.2, 1.1, 0.1, (s, i) => s.t(392 * 2 ** ([0, 2, 4, 7, 9, 12, 14, 16, 19][i] / 12), 1200, 0.18, 0.12, "triangle")), [1.15, (s) => { s.t(300, 1500, 1.2, 0.18, "sawtooth"); s.t(450, 2200, 1.2, 0.12, "square"); s.n(3000, 1.2, 0.2, 7000); }], [2.4, (s) => s.run([0, 4, 7, 12, 7, 12, 16, 12], 523, 0.11, 0.25, 0.14, "square")], every(3.3, 4.3, 0.25, (s, i) => { s.t(130, 45, 0.18, 0.4); s.n(7000, 0.05, i % 2 ? 0.2 : 0.08); }), [5.7, (s) => { s.whoosh(true); s.t(400, 1800, 0.3, 0.14); }], [6.05, (s) => s.run([12, 16, 19, 24], 523, 0.06, 0.5, 0.13)]),
   // The chest is a drum; the clock never stops.
-  time: inOrder(every(0.35, 1.8, 0.3, (s) => { s.t(95, 48, 0.26, 0.8); s.n(260, 0.12, 0.6, 120, "lowpass"); }), every(0.2, 6, 0.4, (s, i) => s.t(i % 2 ? 1500 : 2000, 1400, 0.025, 0.16, "square")), [2.4, (s) => { s.ding(330, 1.6, 0.3); s.ding(262, 1.6, 0.25, 0.3); }], [4.75, (s) => { s.whoosh(true); s.t(100, 900, 0.3, 0.25, "sawtooth"); }], [5.05, (s) => s.ding(440, 2, 0.34)]),
+// Two of him, a power rising until it cannot, and then a great deal of breath.
+  time: inOrder([1.15, (s) => { s.t(300, 1500, 0.18, 0.25, "triangle"); s.whoosh(true); s.ding(880, 0.8, 0.12); }], every(4.75, 6.3, 0.2, (s, i) => s.t(110 + i * 26, 150 + i * 34, 0.22, 0.12 + i * 0.02, "sawtooth")), [4.8, (s) => s.whoosh(false)], [5.55, (s) => s.whoosh(false)], [6.3, (s) => { s.mouth(170, 260, 0.9, 0.34, ["a", "a"], 0, 0.06); s.mouth(128, 200, 0.9, 0.34, ["a", "a"], 0.02, 0.06); s.t(200, 2400, 0.65, 0.16, "sawtooth"); }], [6.95, (s) => { s.boom(1.4); s.n(5200, 1, 0.5, 900); s.run([0, 7, 12, 16, 19], 262, 0.07, 1.1, 0.14, "triangle"); }], [8.05, (s) => { s.n(1300, 0.65, 0.3, 2600); s.t(210, 260, 0.6, 0.05, "square"); }], [8.95, (s) => { s.n(700, 0.9, 0.75, 1500); s.n(260, 0.9, 0.6, 500); }], [9.6, (s) => s.n(900, 0.7, 0.7, 300)], [9.95, (s) => s.t(700, 1900, 0.8, 0.14, "sine")], [11.0, (s) => s.t(1700, 300, 0.32, 0.16, "sine")], [11.35, (s) => s.thud(1.4)]),
   // It rings twice, boots, orders, and then what they came for.
   moses: inOrder(...[0.15, 0.4].map((t): Cue => [t, (s) => { s.t(1400, 1400, 0.09, 0.14, "square"); s.t(1100, 1100, 0.09, 0.14, "square", 0.1); }]), every(2.1, 3.3, 0.17, (s) => { s.n(500, 0.07, 0.5, 180, "lowpass"); s.n(1900, 0.03, 0.2); }), [3.15, (s) => s.mouth(170, 240, 0.35, 0.32, ["a", "o"])], [3.35, (s) => { s.clack(); s.clack(); }], every(3.55, 5.1, 0.085, (s) => { s.n(2600, 0.05, 0.5, 700); s.t(210, 70, 0.07, 0.4, "square"); }), [5.66, (s) => { s.boom(1); s.n(3200, 0.4, 0.7, 300); }], [6.3, (s) => s.run([0, 5, 7, 12], 392, 0.14, 0.35, 0.16, "sawtooth")]),
   assel: inOrder([0.1, (s) => { s.ding(196, 2.2, 0.36); s.run([0, 2, 4, 7, 9, 12], 587, 0.1, 0.4, 0.12); }], [1.45, (s) => s.t(1600, 200, 0.55, 0.2)], [2, (s) => { s.boom(1.1); s.ding(147, 2.4, 0.4); }], [2.35, (s) => s.t(1800, 180, 0.55, 0.22)], [2.9, (s) => { s.boom(1.4); s.ding(98, 3, 0.45); s.n(400, 0.7, 0.5, 100, "lowpass"); }]),

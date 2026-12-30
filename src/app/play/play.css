@@ -542,7 +542,7 @@
 .race-say::after { content: ""; position: absolute; left: 50%; bottom: -10px; width: 14px; height: 14px; margin-left: -7px; border: solid var(--ink); border-width: 0 3px 3px 0; background: #fff; transform: rotate(45deg) skew(12deg, 12deg); }
 .race-say--still { left: 50%; top: 4px; z-index: 1; transform: translateX(-50%); }
 
-/* --- Biryani Brawl: always wider than it is tall ------------------------------------------- */
+/* --- Clash of Clowns: always wider than it is tall ------------------------------------------- */
 .fight { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px); position: fixed; inset: 0; z-index: 30; container-type: size; background: #2a1040; color: var(--paper); overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; touch-action: none; }
 /* An upright phone: the game lies on its side, its left edge along the top of the phone. */
 .fight--turned { --sl: env(safe-area-inset-top, 0px); --sr: env(safe-area-inset-bottom, 0px); --st: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-left, 0px); inset: 0 auto auto 100vw; width: 100dvh; height: 100vw; transform: rotate(90deg); transform-origin: 0 0; }
@@ -619,12 +619,14 @@
 .fight__live { display: flex; gap: 6px; font-weight: 800; }
 .fight__live b { padding: 2px 9px; border-radius: 6px; background: #ff2d4a; color: #fff; }
 .fight__live span { padding: 2px 9px; border-radius: 6px; background: rgba(18, 5, 31, 0.72); }
+.fight__eyes { height: 34px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 11px; background: rgba(18, 5, 31, 0.6); font-size: 13px; font-weight: 900; }
+.fight__watch button { margin-left: 6px; padding: 3px 12px; border-radius: 99px; background: var(--lime); color: var(--ink); font-weight: 900; }
 .fight__watch { position: absolute; left: 50%; bottom: calc(12px + var(--sb)); transform: translateX(-50%); padding: 5px 16px; border-radius: 99px; background: rgba(18, 5, 31, 0.72); font-size: 14px; white-space: nowrap; }
 
 .fight__vs { position: absolute; inset: 0; z-index: 1; background: #1b0a3a; overflow: hidden; }
 .fight__poster { position: absolute; inset: 0 47% 0 0; clip-path: polygon(0 0, 100% 0, 88% 100%, 0 100%); overflow: hidden; }
 .fight__poster--right { inset: 0 0 0 47%; clip-path: polygon(12% 0, 100% 0, 100% 100%, 0 100%); }
-.fight__poster img { position: absolute; bottom: 16%; left: 50%; height: 84%; max-width: none; transform: translateX(-50%); }
+.fight__poster img { position: absolute; bottom: 0; left: 50%; height: 94%; max-width: none; transform: translateX(-50%); }
 .fight__poster--right img { transform: translateX(-50%) scaleX(-1); }
 .fight__poster div { position: absolute; left: calc(20px + var(--sl)); top: calc(14px + var(--st)); display: flex; flex-direction: column; font-weight: 800; }
 .fight__poster--right div { left: auto; right: calc(20px + var(--sr)); text-align: right; }
@@ -646,3 +648,29 @@
 .fight__after h2 { font-size: min(11cqh, 44px); line-height: 1; color: var(--yellow); }
 .fight__after p { font-size: 14px; font-weight: 700; min-height: 1.3em; }
 .fight__school { display: inline-block; margin: 0.15rem 0; padding: 0.1rem 0.6rem; border-radius: 99px; background: #ffd23f; color: #2a1140; font-style: normal; font-weight: 800; font-size: 0.72rem; letter-spacing: 0.02em; }
+
+/* An invitation has to be seen from inside anything, even another fight. */
+.fight-invited { position: fixed; z-index: 90; top: max(10px, env(safe-area-inset-top)); left: 50%; width: min(440px, calc(100% - 20px)); margin-left: calc(min(440px, 100% - 20px) / -2); display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--yellow); }
+
+/* --- a laptop: room to spread out, and keys instead of thumbs ---------------- */
+@media (min-width: 1024px) {
+  .play-main:has(.play-wide) { max-width: 1060px; }
+  .play-room { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
+  .play-room > :first-child { grid-column: 1 / -1; }
+  .play-room > .play-pick { grid-column: 2; grid-row: 2 / span 4; }
+}
+kbd { font: 900 10px/1 inherit; font-family: inherit; }
+.fight__btn kbd, .fight__swap kbd, .race__item kbd { display: none; }
+.fight--keys .fight__btn kbd, .fight--keys .fight__swap kbd, .race__item kbd { position: absolute; top: -9px; left: 50%; transform: translateX(-50%); display: block; padding: 3px 7px; border-radius: 6px; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); font-size: 11px; font-weight: 900; }
+.race__item { position: relative; }
+.fight__keys { position: absolute; left: calc(20px + var(--sl)); bottom: calc(20px + var(--sb)); display: flex; gap: 14px; padding: 9px 14px; border-radius: 14px; background: rgba(18, 5, 31, 0.6); font-size: 13px; font-weight: 800; pointer-events: none; }
+.fight__keys kbd { display: inline-block; margin-right: 3px; padding: 4px 7px; border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 12px; }
+
+.race-moves { margin: 14px 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.race-moves > div { padding: 7px 11px 9px; border-radius: 12px; background: rgba(18, 5, 31, 0.5); }
+.race-moves dt { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.65; }
+.race-moves dd { margin: 0; font-size: 14px; font-weight: 900; line-height: 1.2; }
+.race-moves__power { grid-column: 1 / -1; }
+.race-moves__power dd { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.race-moves__power span { padding: 4px 10px; border-radius: 99px; background: var(--yellow); color: var(--ink); font-size: 13px; }
+.race-card__name small { display: block; font-size: 8px; font-weight: 700; opacity: 0.75; overflow: hidden; text-overflow: ellipsis; }

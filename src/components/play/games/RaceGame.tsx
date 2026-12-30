@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { castOf } from "@/lib/play/race/cast";
 import type { Mood } from "@/lib/play/race/moods";
 import { DUR, HEARTS, ITEMS, PLATES_FOR_TREAT, type ItemId } from "@/lib/play/race/sim";
-import { clockOffset, realtimeClient, type Realtime } from "../hooks";
+import { clockOffset, realtimeClient, useKeys, type Realtime } from "../hooks";
 import { Engine, type Flight, type Msg, type Note, type Quiz } from "../race/engine";
 import { iconUrl } from "../race/icons";
 import { Sound } from "../race/sound";
@@ -157,7 +157,7 @@ export function RaceGame({ view, run, busy, isHost, realtime, onExit }: GameProp
       const loop = (now: number) => {
         raf = requestAnimationFrame(loop);
         // After a slow load the first frame can be stamped before we began. Time must not run backwards.
-        const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
+        const dt = Math.max(0, Math.min(0.25, (now - last) / 1000));
         last = Math.max(last, now);
         // Small steps, so a slow phone cannot jump through a wall.
         const n = Math.max(1, Math.ceil(dt / 0.02));
@@ -435,6 +435,7 @@ function Danger({ lead, on }: { lead: number; on: boolean }) {
 }
 
 function Countdown({ t }: { t: number }) {
+  const keys = useKeys();
   if (t > 1.1) return null;
   const n = Math.ceil(-t);
   const text = t >= 0 ? "KOŞ!" : n <= 3 ? String(n) : "";
@@ -445,9 +446,19 @@ function Countdown({ t }: { t: number }) {
       ) : (
         <div className="race__how">
           <b className="font-display text-xl text-[color:var(--yellow)]">Outrun the bekçi</b>
-          <span>👈 👉 swipe to change track, or into someone to shove them</span>
-          <span>👆 jump &nbsp; 👇 slide</span>
-          <span>Tap to spin: smashes crates, bats bottles away</span>
+          {keys ? (
+            <>
+              <span>⌨️ A D or arrows change track, or shove whoever is there</span>
+              <span>W jump &nbsp; S slide &nbsp; Space spin</span>
+              <span>E and R throw what you have &nbsp; Q changes your target</span>
+            </>
+          ) : (
+            <>
+              <span>👈 👉 swipe to change track, or into someone to shove them</span>
+              <span>👆 jump &nbsp; 👇 slide</span>
+              <span>Tap to spin: smashes crates, bats bottles away</span>
+            </>
+          )}
           <span className="race__kinds">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <span><img src={ICONS.beer} alt="" />throw it</span>
@@ -465,6 +476,7 @@ function Countdown({ t }: { t: number }) {
 /** Two pockets, and who it is going to. */
 function Hands({ hud, onUse, onAim }: { hud: Hud; onUse: (i: number) => void; onAim: () => void }) {
   const aim = hud.field.find((f) => f.id === hud.aim);
+  const keys = useKeys();
   return (
     <div className="race__hands">
       {hud.items.length > 0 && aim && (
@@ -477,6 +489,7 @@ function Hands({ hud, onUse, onAim }: { hud: Hud; onUse: (i: number) => void; on
             <button key={i} type="button" disabled={!it} onPointerDown={() => it && onUse(i)} className={`race__item ${it ? "race__item--full" : ""}`} aria-label={it ? `Throw ${ITEMS[it].name}` : "Empty hand"}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {it && <img src={ICONS[it]} alt="" />}
+              {keys && it && <kbd>{i ? "R" : "E"}</kbd>}
             </button>
           );
         })}

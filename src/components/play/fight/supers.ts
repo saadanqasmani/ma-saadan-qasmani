@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { SCALE, type Look } from "@/lib/play/race/cast";
+import { castOf, SCALE, type Look } from "@/lib/play/race/cast";
 import type { Mood } from "@/lib/play/race/moods";
 import { Shape } from "../race/models";
 import { buildRig, type Rig } from "../race/people";
@@ -29,6 +29,8 @@ const ASKER: Look = { id: "asker", rests: "fierce", name: "Asker", line: "", tal
 const PLATE = 0.3;
 const GRIP = 0.4;
 type Hand = "handL" | "handR";
+/** How much bigger two of him are. */
+const GIANT = 1.5;
 const RAINBOW = [0xff2d55, 0xff8a1e, 0xffe02e, 0x3ddc5b, 0x2da8ff, 0x7a4dff, 0xff5ad1];
 const { sin, cos, abs, min, max, sqrt, PI } = Math;
 const step = (a: number, b: number, x: number) => { const v = max(0, min(1, (x - a) / (b - a))); return v * v * (3 - 2 * v); };
@@ -51,7 +53,24 @@ function words(text: string, w: number, h: number, draw: (g: CanvasRenderingCont
   return t;
 }
 
+const bands = (g: CanvasRenderingContext2D, list: [string, number, number][]) => list.forEach(([c, y, h]) => { g.fillStyle = c; g.fillRect(0, y * 256, 384, h * 256 + 1); });
+/** Green, white and black, with three red stars. */
+function syria(g: CanvasRenderingContext2D) {
+  bands(g, [["#007a3d", 0, 1 / 3], ["#d9d6d0", 1 / 3, 1 / 3], ["#101010", 2 / 3, 1 / 3]]);
+  g.fillStyle = "#ce1126";
+  for (const x of [96, 192, 288]) {
+    g.beginPath();
+    for (let i = 0; i < 10; i += 1) { const r = i % 2 ? 12.5 : 32, a = (i / 10) * PI * 2 - PI / 2; g.lineTo(x + cos(a) * r, 129 + sin(a) * r); }
+    g.fill();
+  }
+}
+function spain(g: CanvasRenderingContext2D) {
+  bands(g, [["#aa151b", 0, 0.25], ["#f1bf00", 0.25, 0.5], ["#aa151b", 0.75, 0.25]]);
+}
+
 export class Supers {
+  private pair: { twin: Rig; both: Rig; frame: THREE.Group } | null = null;
+  private cloths: Record<string, THREE.Mesh> = {};
   private group = new THREE.Group();
   private things: Record<string, THREE.Object3D> = {};
   private junk: { dispose(): void }[] = [];
@@ -186,18 +205,30 @@ export class Supers {
       });
     }
     if (has("time")) {
-      const s = new Shape().ring(1.7, 0.13, 0, 0, 0, 0xffc94a, { glow: 0.5, seg: 48 }).cyl(1.66, 1.66, 0.04, 0, 0, -0.06, 0x2a1238, { rx: PI / 2, seg: 48 });
-      for (let i = 0; i < 12; i += 1) s.box(i % 3 ? 0.05 : 0.11, i % 3 ? 0.18 : 0.32, 0.05, sin((i / 6) * PI) * 1.42, cos((i / 6) * PI) * 1.42, 0, 0xfff1c0, { rz: (-i / 6) * PI, r: 0, glow: 1.3 });
-      const face = make("clock", s);
-      face.castShadow = false;
-      const hand = (n: string, l: number, w: number, c: number) => {
-        const h = new THREE.Mesh(new Shape().box(w, l, 0.05, 0, l / 2 - 0.1, 0.05, c, { r: 0, glow: 1.8 }).done(), this.paint);
-        this.junk.push(h.geometry);
-        this.things[n] = h;
-        face.add(h);
-      };
-      hand("hour", 0.85, 0.12, 0xfff1c0);
-      hand("minute", 1.32, 0.07, 0xff4a3d);
+      // His other half, and what the two of them add up to.
+      const look = castOf("time");
+      const twin = buildRig({ ...look, hold: undefined }, { fine: true });
+      const both = buildRig({ ...look, hold: undefined }, { fine: true });
+      this.pair = { twin, both, frame: new THREE.Group() };
+      this.pair.frame.scale.setScalar(GIANT);
+      this.pair.frame.add(both.root);
+      twin.root.visible = both.root.visible = false;
+      this.junk.push(twin, both);
+      this.group.add(twin.root, this.pair.frame);
+      make("vape", new Shape().box(0.055, 0.16, 0.035, 0, -0.02, 0, 0x1d6b5c, { r: 0.012 }).box(0.04, 0.045, 0.028, 0, 0.082, 0, 0x202028, { r: 0.008 }).cyl(0.011, 0.014, 0.05, 0, 0.125, 0, 0x101014).box(0.03, 0.05, 0.004, 0, 0, 0.019, 0x7dffd9, { r: 0, glow: 0.8 }));
+      for (const [name, draw] of [["syria", syria], ["spain", spain]] as const) {
+        const tex = words("", 384, 256, draw);
+        const g = new THREE.PlaneGeometry(0.78, 0.52, 14, 5);
+        g.translate(0.39, 0, 0);
+        const mat = new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: 0.8, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.04 });
+        const pole = make(name, new Shape().cyl(0.014, 0.014, 1.05, 0, 0.36, 0, 0xd9b27a).ball(0.026, 0, 0.9, 0, 0xffc94a, { glow: -0.6 }));
+        const cloth = new THREE.Mesh(g, mat);
+        cloth.position.set(0.01, 0.6, 0);
+        cloth.castShadow = true; cloth.frustumCulled = false;
+        this.junk.push(tex, g, mat);
+        this.cloths[name] = cloth;
+        pole.add(cloth);
+      }
     }
     if (has("lilichka")) {
       const s = new THREE.Shape();
@@ -273,6 +304,7 @@ export class Supers {
     for (const r of this.boys) r.root.visible = false;
     for (const m of [...this.flames, ...this.slashes, ...this.rain]) m.visible = false;
     if (this.lulu) this.lulu.root.visible = false;
+    if (this.pair) this.pair.twin.root.visible = this.pair.both.root.visible = false;
     if (this.scarf) this.scarf.visible = false;
     this.late = null;
   }
@@ -280,6 +312,13 @@ export class Supers {
   /** After everybody has moved: what they are holding goes where their hands went. */
   hold() {
     this.late?.();
+  }
+
+  /** Where the words go when it is not the fighter himself who says them. */
+  head(double: boolean, out: THREE.Vector3): THREE.Vector3 | null {
+    const p = this.pair;
+    const r = p?.both.root.visible ? p.both : double && p?.twin.root.visible ? p.twin : null;
+    return r ? this.mouth(r, out) : null;
   }
 
   /* --- hands that hold things ------------------------------------------------------------- */
@@ -781,18 +820,119 @@ export class Supers {
         };
       }
       case "time": {
-        const beat = t < 1.9;
-        this.show("clock", X, 2.75 + sin(t) * 0.05, -2.6, 0, 0, 0, 0.74 * step(0.2, 0.7, t) * (1 - step(5.7, 6.2, t)) + 0.001);
-        if (this.things.minute) { const sp = t > 2.4 ? 9 : 1; this.things.minute.rotation.z = -t * sp; this.things.hour.rotation.z = (-t * sp) / 12 - 1; }
-        for (let i = 0; i < 5; i += 1) if (this.first(`c${i}`, t > 0.35 + i * 0.3)) { fx.ring(bx, 1.7, 0.1, 0xffc94a, 3.6); fx.shake(0.18); }
-        const near = step(2.5, 2.8, t);
-        [2.9, 3.2, 3.5, 3.8, 4.1].forEach((h, i) => { if (this.first(`p${i}`, t > h)) { fx.spark(vx - d * 0.2, 1.7, 0.3, 0xffd45a, 10, 5); fx.shake(0.22); } });
-        if (this.first("up", t > 5)) { fx.shake(1.1); fx.spark(vx, 2, 0.3, 0xffc94a, 44, 10); fx.ring(vx, 1.6, 0, 0xffc94a, 8); }
-        const l = Math.floor((t - 2.85) / 0.15) % 2 === 0;
-        const th = abs(sin((t - 0.2) * (PI / 0.3)));
+        // One Time, two Times, one much bigger Time. Then he vapes on you.
+        const { twin, both, frame } = this.pair!;
+        const C = bx - d * 0.35;
+        const cut = 1.15, fuse = 6.95, back = 11.05;
+        const apart = step(cut, cut + 0.45, t);
+        const dance = step(4.75, 5.1, t);
+        const lean = step(6.3, 6.5, t);
+        const half = lerp(lerp(0, 0.92, apart), lerp(1.05, 0.66, step(4.9, 6.3, t)), dance);
+        const mx = C + d * half, tx = C - d * half;
+        // Which hand is towards the other one: they both face the front row, so left is right.
+        const inner = (x: number): "L" | "R" => (x < C ? "L" : "R");
+        const move = (x: number): Q => {
+          const n = inner(x), out = n === "L" ? "R" : "L";
+          const arm = (s: "L" | "R", a: number, o: number, e: number, h = 0): Q => ({ [`a${s}`]: a, [`o${s}`]: o, [`e${s}`]: e, [`h${s}`]: h });
+          const side = n === "L" ? 1 : -1;
+          // Away, across, and together.
+          if (t < 5.5) return { ...arm(out, 0.1, 1.5, 0.05), ...arm(n, 1.5, -0.75, 0.25), roll: -side * 0.08, look: -side * 0.5, spin: 1.15, split: 0.1 };
+          if (t < 6.3) { const hop = abs(sin((t - 5.5) * 7.8)); return { ...arm(n, 0.1, 1.5, 0.05), ...arm(out, 1.5, -0.75, 0.25), roll: side * 0.1, look: side * 0.6, spin: 1.15, [`l${n}`]: hop * 0.7, [`k${n}`]: -hop * 1.1 }; }
+          return { ...arm(n, 0.2, 2.2, 0.2), ...arm(out, 0.2, 2.6, 0.9, 0.5), roll: side * 0.42, look: side * 0.4, tilt: side * 0.15, spin: 1.15, split: 0.42 };
+        };
+        const flag = (x: number): Q => {
+          const s = x < C ? "R" : "L";
+          const o = x < C ? "L" : "R";
+          return { [`a${s}`]: 1.15, [`o${s}`]: 0.75, [`e${s}`]: 0.75 + sin(t * 5 + x) * 0.18, [`a${o}`]: 0.2, [`o${o}`]: 0.75, [`e${o}`]: 1.05, [`h${o}`]: -0.7, spin: 1.05, roll: sin(t * 2.6 + x) * 0.06, split: 0.14 };
+        };
+        const fold: Q = { ...FOLD, spin: 1.05, nod: -0.06 };
+        const pose = (x: number) => (t < cut ? fold : t < 4.75 ? flag(x) : move(x));
+        const touch = new THREE.Vector3(C, me.look.tall * SCALE * 0.86, 0.12);
+        const fingers = (r: Rig, x: number) => (lean > 0.02 && t < fuse ? [this.bring(r, inner(x) === "L" ? "handL" : "handR", touch, lean)] : undefined);
+
+        twin.root.visible = t > cut && t < fuse;
+        if (twin.root.visible) {
+          const q = poseFrom(pose(tx));
+          applyPose(twin, q, 16, dt, { mood: lean > 0.5 ? "fierce" : "happy", time: time + 2, talk: (t > 1.5 && t < 3) || t > 4.7, face: d, x: tx, y: 0, feel: 0.5, reach: fingers(twin, tx) });
+        }
+        if (this.first("cut", t > cut)) { fx.ring(C, 1.3, 0.2, 0xffe08a, 6); fx.spark(C, 1.4, 0.4, 0xffd45a, 34, 7); fx.shake(0.5); }
+        if (t > 4.9 && t < fuse && Math.random() < dt * 60) fx.puff(C + (Math.random() - 0.5) * 2.6, Math.random() * 0.5, 0.3, [0xffe27a, 0xfff6c8, 0xffb02e][Math.floor(Math.random() * 3)], 0.22, 0.6, [0, 3 + t - 4.9, 0], -0.2);
+        if (this.first("fuse", t > fuse)) {
+          fx.shake(1.3); fx.ring(C, 1.5, 0.3, 0xffffff, 11); fx.ring(C, 0.15, 0, 0xffd45a, 9); fx.spark(C, 1.6, 0.4, 0xffe9a0, 70, 11);
+          for (let q = 0; q < 26; q += 1) fx.puff(C + (Math.random() - 0.5) * 1.3, 0.3 + Math.random() * 2.6, 0.5, [0xfff6d0, 0xffd45a, 0xffffff][q % 3], 0.75, 0.5, [(Math.random() - 0.5) * 5, (Math.random() - 0.3) * 4, 1], 1.6);
+        }
+
+        // Bigger.
+        const big = t > fuse && t < back;
+        both.root.visible = big;
+        const draw = step(7.6, 8, t) * (1 - step(8.7, 8.95, t));
+        const blow = t > 8.95 && t < 10.3;
+        const grown = GIANT * (0.7 + 0.3 * step(fuse, fuse + 0.28, t) + sin(min(1, (t - fuse) / 0.5) * PI) * 0.06);
+        if (big) {
+          frame.scale.setScalar(grown);
+          const lips = this.mouth(both).addScaledVector(this.ahead(d), 0.06);
+          const q: Q = t < 7.55 ? { aL: 0.5, aR: 0.5, oL: 0.95, oR: 0.95, eL: 1.25, eR: 1.25, hL: 0.5, hR: 0.5, bow: -0.16, nod: -0.12, split: 0.24, spin: 0.5 }
+            : t < 8.95 ? { aL: 0.2, oL: 0.75, eL: 1.05, hL: -0.7, aR: 1.1, eR: 1.9, oR: 0.2, bow: -0.06 - draw * 0.12, nod: -0.05 - draw * 0.16, split: 0.18, spin: 0.45 }
+              : blow ? { aL: -0.2, oL: 0.6, eL: 0.6, aR: 0.3, oR: 0.5, eR: 1.1, bow: 0.42, nod: -0.14, split: 0.2, lL: 0.4, kL: -0.35, lR: -0.35 }
+                : { aL: 0.2, oL: 0.75, eL: 1.05, hL: -0.7, aR: 0.9, eR: 1.6, oR: 0.4, nod: -0.1, split: 0.18, spin: 0.35, roll: 0.06 };
+          // The hand goes to the mouth in his own, smaller, measurements.
+          const grip = this.bring(both, "handR", lips.clone().add(new THREE.Vector3(0, -0.15 * grown, 0)), draw);
+          grip.to.divideScalar(grown);
+          applyPose(both, poseFrom(q), 14, dt, { mood: blow ? "fierce" : "smug", time, talk: blow, face: d, x: C / grown, y: 0, feel: 0.4, reach: draw > 0.02 ? [grip] : undefined });
+        }
+        if (t > 8.05 && t < 8.7 && Math.random() < dt * 24) { const m = this.mouth(both); fx.puff(m.x + d * 0.1, m.y - 0.12, m.z + 0.15, 0x7dffd9, 0.07, 0.35, [0, 0.4, 0], 0.4); }
+        if (blow) {
+          const m = this.mouth(both, this.a);
+          const far = vx - m.x;
+          for (let q = 0; q < 3; q += 1) if (Math.random() < dt * 60) {
+            const v = 7 + Math.random() * 3;
+            const life = abs(far) / v + 0.35;
+            fx.puff(m.x + d * 0.15, m.y - 0.02, m.z + 0.12, [0xf4f0ff, 0xdfe6f5, 0xffffff][q], 0.2 + Math.random() * 0.16, life, [d * v, (1.2 - m.y) / life + (Math.random() - 0.5) * 1.6, (0.2 - m.z) / life + (Math.random() - 0.5) * 1.2], 2.4);
+          }
+          fx.shake(0.2);
+        }
+        if (this.first("gone", t > 9.9)) { fx.shake(1.2); fx.ring(vx, 1.3, 0, 0xffffff, 8); for (let q = 0; q < 14; q += 1) fx.puff(vx + (Math.random() - 0.5), 0.5 + Math.random() * 1.6, 0.2, 0xeef0fa, 0.6, 0.9, [d * (2 + Math.random() * 4), 1 + Math.random(), 0], 1.8); }
+        if (this.first("back", t > back)) for (let q = 0; q < 18; q += 1) fx.puff(lerp(C, bx, Math.random()) + (Math.random() - 0.5) * 0.8, 0.2 + Math.random() * 2.4, 0.4, 0xf4f0ff, 0.6, 0.7, [0, 1.2, 0], 1.6);
+        if (this.first("bump", t > 11.35)) { fx.shake(0.7); fx.ring(vx, 0.12, 0, 0xffe9d0, 4); }
+
+        this.late = () => {
+          // Two are in there, but only one of him is showing.
+          me.root.visible = !big;
+          for (const [n, r, x] of [["syria", twin, tx], ["spain", me, mx]] as const) {
+            const pole = this.things[n];
+            const up = step(1.35, 1.6, t) * (1 - step(4.55, 4.75, t));
+            pole.visible = up > 0.02;
+            if (!pole.visible) continue;
+            const s = x < C ? -1 : 1;
+            this.palm(r, x < C ? "handR" : "handL", pole.position);
+            pole.scale.setScalar(up * 0.8);
+            pole.rotation.set(0.05, 0, -s * (0.16 + sin(t * 5 + x) * 0.13));
+            const cloth = this.cloths[n];
+            // Always flies away from its owner, and never shows its back.
+            const g = cloth.geometry.attributes.position;
+            for (let i = 0; i < g.count; i += 1) { const u = (i % 15) / 14; g.setXYZ(i, s * u * 0.78, g.getY(i), sin(u * 7 - t * 9) * 0.055 * u); }
+            const uv = cloth.geometry.attributes.uv;
+            if (cloth.userData.s !== s) { cloth.userData.s = s; for (let i = 0; i < uv.count; i += 1) { const u = (i % 15) / 14; uv.setX(i, s > 0 ? u : 1 - u); } uv.needsUpdate = true; }
+            g.needsUpdate = true;
+            cloth.geometry.computeVertexNormals();
+          }
+          const vape = this.things.vape;
+          vape.visible = big && t > 7.5;
+          if (vape.visible) {
+            this.palm(both, "handR", vape.position);
+            vape.scale.setScalar(grown);
+            vape.rotation.set(0, -d * 0.6, draw * d * 0.3);
+          }
+        };
+
+        // Leans into it, leaves, and comes down again later.
+        const away = t - 9.9;
+        const gust = step(9, 9.4, t);
         return {
-          by: { pose: beat ? { aL: 1.05, aR: 1.05, eL: 2.1 - (Math.floor(t / 0.3) % 2 ? th * 0.5 : 0), eR: 2.1 - (Math.floor(t / 0.3) % 2 ? 0 : th * 0.5), hL: -0.9, hR: -0.9, bow: -0.22, nod: -0.25 } : t < 2.5 ? { aL: 1.55, eL: 0.6, aR: 0.3, bow: 0.15 } : t < 4.4 ? JAB(l) : t < 4.85 ? { aR: -0.6, eR: 1.6, bow: 0.55, twist: -0.6, lL: 1.1, kL: -1.7, lR: 0.4, kR: -1.2 } : t < 5.5 ? { aR: 2.8, eR: 0.4, bow: -0.25, twist: 0.6, nod: -0.3, lift: 0.3 } : { aL: 1.5, eL: 1.2, aR: 0.4, eR: 1.4, hR: -0.8, bow: -0.08 }, x: d * near * 0.95, mood: beat || (t > 2.4 && t < 5.4) ? "fierce" : "proud", snap: 30 },
-          to: t > 5 ? { ...fall(5), y: max(0, sin(min(1, (t - 5) / 0.8) * PI)) * 1.8 } : { pose: t > 2.9 ? { ...HURT, roll: sin(t * 21) * 0.2, twist: sin(t * 21) * 0.4 } : t > 1.6 && t < 2.4 ? { aL: 1.2, eL: 1.7, hL: -0.3, nod: 0.3, twist: 0.1 } : SCARED, snap: 24, mood: t > 1.6 && t < 2.4 ? "shocked" : undefined },
+          by: { pose: big ? {} : t > back ? { ...FOLD, nod: -0.1 } : pose(mx), x: (t > back ? bx : t < cut ? lerp(bx, C, step(0.6, cut, t)) : mx) - bx, mood: lean > 0.5 ? "fierce" : "smug", snap: 16, reach: fingers(me, mx) },
+          to: away > 0
+            ? t < 10.95 ? { pose: LYING, x: d * away * 9, y: 0.4 + away * 5.2, mood: "shocked" } : t < 11.35 ? { pose: LYING, x: 0, y: 7 * (1 - ((t - 10.95) / 0.4) ** 2), mood: "shocked" } : { pose: LYING, x: 0, y: 0, mood: "dizzy" }
+            : { pose: gust > 0.05 ? { bow: 0.35, nod: 0.1, aL: 1.9, aR: 1.9, eL: 1.5, eR: 1.5, hL: -0.3, hR: -0.3, lL: 0.5, kL: -0.5, lR: -0.5, roll: sin(t * 34) * 0.06 } : t > fuse ? SCARED : t > 1.6 ? { tilt: 0.2, nod: -0.05, aR: 0.9, eR: 2.2, hR: -0.2 } : { tilt: 0.1 }, x: d * gust * 0.35, mood: t > fuse ? "scared" : t > 1.5 ? "shocked" : "calm" },
         };
       }
       case "moses": {
@@ -922,7 +1062,7 @@ export class Supers {
 
   /** Anybody who has to be sent for. */
   get ready() {
-    return Promise.all(this.boys.map((r) => r.ready));
+    return Promise.all([...this.boys, ...(this.pair ? [this.pair.twin, this.pair.both] : [])].map((r) => r.ready));
   }
 
   dispose() {

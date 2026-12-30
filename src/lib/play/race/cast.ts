@@ -36,9 +36,9 @@ export type Look = {
 };
 
 export const CAST: Look[] = [
-  { id: "lilichka", rests: "smug", name: "Lilichka", line: "The street is a runway. You're in the front row.", tall: 1.74, glamour: 0xffd86a },
+  { id: "lilichka", rests: "smug", name: "Lilichka", line: "Drop dead gorgeous. You'll do the dropping.", tall: 1.74, glamour: 0xffd86a },
   { id: "jakho", rests: "smug", name: "Jakho", line: "Aura farming. Do not interrupt.", tall: 1.93, aura: 0x9a3dff },
-  { id: "pleeboo", rests: "happy", name: "Pleeboo", line: "Unstoppable. Mostly because of momentum.", tall: 1.9 },
+  { id: "pleeboo", rests: "happy", name: "Pleeboo", line: "Live right now. Chat is losing it.", tall: 1.9 },
   { id: "nada", rests: "happy", name: "Nada", line: "Smiling the whole time she overtakes you.", tall: 1.6 },
   { id: "time", rests: "calm", name: "Time", line: "He will tell you exactly how late you are.", tall: 1.84, hold: "watch", says: ["It's {time}, por favor!", "Move, por favor!", "Look at the time, por favor!", "Vamos, por favor!", "{time} already, por favor!", "One biryani, por favor!"], pleads: "Let me go, por favor!" },
   { id: "moses", rests: "calm", name: "Moses", line: "Legs for days. Uses all of them.", tall: 2.01, thumb: true },

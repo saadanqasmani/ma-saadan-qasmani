@@ -1,9 +1,10 @@
 import type { Engine, GameEvent } from "./engine";
 import { kitOf } from "@/lib/play/fight/rules";
+import { STREET } from "./band";
 import { Synth } from "./synth";
 
 /*
- * A darbuka-ish groove in a Hijaz scale that speeds up with the race, a
+ * The street band, which speeds up with the race, a
  * whistle, and everything that can happen to a runner.
  */
 export class Sound extends Synth {
@@ -14,38 +15,12 @@ export class Sound extends Synth {
     super();
   }
 
+  protected song = STREET;
   protected music() {
-    const ac = this.ac;
-    if (!ac || ac.state !== "running") return;
-    if (this.next < ac.currentTime - 0.5) this.next = ac.currentTime;
-    const calm = this.g.quiz || this.g.winner;
-    const high = (this.g.me?.trip ?? 0) > 0;
-    const beat = 60 / (118 + Math.max(0, Math.min(60, this.g.t * 0.35))) / 4;
-    // Hijaz: the scale that says "somewhere past the bridge".
-    const scale = [0, 1, 4, 5, 7, 8, 10, 12];
-    const tune = [0, 2, 3, 2, 1, 0, 1, 2, 4, 3, 2, 3, 5, 4, 3, 1, 4, 5, 7, 5, 4, 3, 2, 3, 2, 1, 2, 1, 0, 0, 1, 0];
-    while (this.next < ac.currentTime + 0.18) {
-      const i = this.step % 16;
-      const at = this.next;
-      if (!calm) {
-        if (i === 0 || i === 6 || i === 8) this.tone(130, 48, 0.2, 0.5, "sine", at);
-        if (i === 3 || i === 10 || i === 12) this.hiss(2300, 0.05, 0.22, at);
-        if (i % 2 === 0) this.hiss(7500, 0.025, 0.07, at);
-        const root = [110, 110, 98, 116.5][Math.floor(this.step / 32) % 4];
-        if (i % 4 === 0 || i === 6) this.tone(root / 2, root / 2, 0.16, 0.24, "triangle", at);
-        if (i % 2 === 0 && this.g.t > -4) {
-          const n = tune[Math.floor(this.step / 2) % tune.length];
-          const f = 293.7 * 2 ** (scale[n] / 12) * (high ? 1 + Math.sin(this.step * 0.7) * 0.03 : 1);
-          this.tone(f, f * (high ? 0.94 : 0.995), 0.17, 0.07, "sawtooth", at);
-          // A second voice joins once it gets serious, and a clap on the back beat.
-          if (this.g.t > 25) this.tone(f * 1.5, f * 1.49, 0.12, 0.028, "square", at);
-        }
-        if (this.g.t > 12 && (i === 4 || i === 12)) this.hiss(1500, 0.09, 0.2, at, 1100);
-        if (i === 0 && this.step % 32 === 0) for (const m of [1, 1.26, 1.5]) this.tone(root * 2 * m, root * 2 * m, 1.6, 0.028, "triangle", at);
-      } else if (this.g.quiz && i % 8 === 0) this.tone(i ? 740 : 880, i ? 740 : 880, 0.06, 0.12, "square", at);
-      this.step += 1;
-      this.next += beat;
-    }
+    if (!this.live || !this.band) return;
+    // Quicker and fuller the longer they last.
+    const t = Math.max(0, this.g.t);
+    this.band.run(this.now + 0.25, { pace: 1 + Math.min(0.3, t * 0.0022), heat: this.g.lead < 1.8 && t > 2 ? 1 : Math.min(0.55, t / 120), hush: Boolean(this.g.quiz || this.g.winner) });
   }
 
   /** Every pickup announces itself, so you know what you have without looking. */

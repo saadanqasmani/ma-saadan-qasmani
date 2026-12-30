@@ -1,7 +1,7 @@
 import { rng } from "../race/sim";
 
 /*
- * Biryani Brawl: the numbers, and who everybody is once they put their fists up.
+ * Clash of Clowns: the numbers, and who everybody is once they put their fists up.
  *
  * Nothing in here draws or makes a noise. The same table drives both phones,
  * the people watching and the computer opponent.
@@ -83,39 +83,39 @@ export type Kit = {
 
 export const KITS: Record<string, Kit> = {
   lilichka: {
-    speed: 4.3, jump: 11.6, power: 1, reach: 1, weight: 0.95, style: "Karate", sig: { name: "Runway Kick", reach: 2.15 }, voice: { pitch: 1.35, rate: 0.95 }, throat: 330,
+    speed: 4.3, jump: 11.6, power: 1, reach: 1, weight: 0.95, style: "Karate", sig: { name: "Catwalk Kick", reach: 2.15 }, voice: { pitch: 1.35, rate: 0.95 }, throat: 330,
     enters: "Try not to stare.", wins: "And I didn't even smudge.", taunts: ["Cute.", "Mind the coat!", "Oops!"],
   },
   jakho: {
-    speed: 3.7, jump: 11.2, power: 1.08, reach: 1.06, weight: 1.05, style: "Brazilian Jiu-Jitsu", sig: { name: "Hip Throw", reach: 1.7, step: 2.6, dmg: 12, grab: "hip" }, voice: { pitch: 0.55, rate: 0.8 }, throat: 118,
+    speed: 3.7, jump: 11.2, power: 1.08, reach: 1.06, weight: 1.05, style: "Brazilian Jiu-Jitsu", sig: { name: "Hips Don't Lie", reach: 1.7, step: 2.6, dmg: 12, grab: "hip" }, voice: { pitch: 0.55, rate: 0.8 }, throat: 118,
     enters: "Aura: ten thousand.", wins: "Minus one thousand aura. For you.", taunts: ["Hm.", "Too easy.", "Feel that?"],
   },
   pleeboo: {
-    speed: 3, jump: 10, power: 1.2, reach: 0.98, weight: 1.6, style: "Street Fighting", sig: { name: "Freight Train", dmg: 12, step: 4.6, reach: 1.7 }, voice: { pitch: 0.4, rate: 0.95 }, throat: 92,
+    speed: 3, jump: 10, power: 1.2, reach: 0.98, weight: 1.6, style: "Street Fighting", sig: { name: "Unskippable Ad", dmg: 12, step: 4.6, reach: 1.7 }, voice: { pitch: 0.4, rate: 0.95 }, throat: 92,
     enters: "What's up guys, welcome back!", wins: "Like and subscribe!", taunts: ["Boom!", "Content!", "Say cheese!"],
   },
   nada: {
-    speed: 5, jump: 12.2, power: 0.9, reach: 0.9, weight: 0.8, style: "Boxing", sig: { name: "Pride Combo", reach: 1.8, step: 3 }, voice: { pitch: 1.7, rate: 1.15 }, throat: 390,
+    speed: 5, jump: 12.2, power: 0.9, reach: 0.9, weight: 0.8, style: "Boxing", sig: { name: "Pride & Prejudice", reach: 1.8, step: 3 }, voice: { pitch: 1.7, rate: 1.15 }, throat: 390,
     enters: "Hiii! Sorry in advance!", wins: "That was so fun! Again?", taunts: ["Hehe!", "Boop!", "Sorry!"],
   },
   time: {
-    speed: 3.9, jump: 11.2, power: 1.05, reach: 1, weight: 1.05, style: "WWE Wrestling", sig: { name: "Body Slam", reach: 1.7, step: 2.4, dmg: 13, grab: "slam" }, voice: { pitch: 0.75, rate: 1.05 }, throat: 135,
+    speed: 3.9, jump: 11.2, power: 1.05, reach: 1, weight: 1.05, style: "WWE Wrestling", sig: { name: "Siesta Slam", reach: 1.7, step: 2.4, dmg: 13, grab: "slam" }, voice: { pitch: 0.75, rate: 1.05 }, throat: 135,
     enters: "You are late, por favor.", wins: "Right on time, por favor.", taunts: ["Por favor!", "Tick!", "Tock!"],
   },
   moses: {
-    speed: 3.9, jump: 11.8, power: 0.98, reach: 1.18, weight: 0.95, style: "Kickboxing", sig: { name: "The Long Leg", reach: 2.75, step: 0.6 }, voice: { pitch: 0.65, rate: 0.9 }, throat: 126,
+    speed: 3.9, jump: 11.8, power: 0.98, reach: 1.18, weight: 0.95, style: "Kickboxing", sig: { name: "Long-Distance Call", reach: 2.75, step: 0.6 }, voice: { pitch: 0.65, rate: 0.9 }, throat: 126,
     enters: "How's the weather down there?", wins: "All good, bro.", taunts: ["Reach!", "Easy, bro.", "Too short!"],
   },
   assel: {
-    speed: 4.6, jump: 11.8, power: 0.96, reach: 0.98, weight: 0.88, style: "Wing Chun", sig: { name: "Chain Punch", reach: 1.75, step: 3.2 }, voice: { pitch: 1.25, rate: 1, lang: "zh-CN" }, throat: 320,
+    speed: 4.6, jump: 11.8, power: 0.96, reach: 0.98, weight: 0.88, style: "Wing Chun", sig: { name: "Chain Reaction", reach: 1.75, step: 3.2 }, voice: { pitch: 1.25, rate: 1, lang: "zh-CN" }, throat: 320,
     enters: "你好!", wins: "再见!", taunts: ["哈!", "嘿!", "来!"],
   },
   mujahid: {
-    speed: 3.6, jump: 11, power: 1.08, reach: 1, weight: 0.95, style: "Guerrilla Warfare", sig: { name: "Ambush", dmg: 11, step: 4, reach: 1.8 }, voice: { pitch: 0.85, rate: 0.72 }, throat: 240,
+    speed: 3.6, jump: 11, power: 1.08, reach: 1, weight: 0.95, style: "Guerrilla Warfare", sig: { name: "Jump Scare", dmg: 11, step: 4, reach: 1.8 }, voice: { pitch: 0.85, rate: 0.72 }, throat: 240,
     enters: "Do we have to?", wins: "Whatever. I still feel nothing.", taunts: ["Ugh.", "Fine.", "Whatever."],
   },
   saddy: {
-    speed: 4.1, jump: 11.5, power: 1.02, reach: 1.02, weight: 1, style: "MMA", sig: { name: "Double Leg", reach: 1.75, step: 3, dmg: 12, grab: "legs" }, voice: { pitch: 0.9, rate: 1.05 }, throat: 142,
+    speed: 4.1, jump: 11.5, power: 1.02, reach: 1.02, weight: 1, style: "MMA", sig: { name: "Floor Inspection", reach: 1.75, step: 3, dmg: 12, grab: "legs" }, voice: { pitch: 0.9, rate: 1.05 }, throat: 142,
     enters: "Please hold your questions until the end.", wins: "Any questions?", taunts: ["Source?", "Cite this!", "As I said!"],
   },
   aasiya: {
@@ -136,8 +136,8 @@ export type Super = {
   dur: number;
   /** When it hurts, and how much. */
   hits: [number, number][];
-  /** When, who (the one doing it or the one it is done to), and what they say. */
-  lines: [number, "a" | "v", string][];
+  /** When, who (the one doing it, their double, or the one it is done to), what they say, and in what language. */
+  lines: [number, "a" | "b" | "ab" | "v", string, string?][];
 };
 
 /** The first of these belongs to the name on the screen; nothing lands before it is over. */
@@ -145,19 +145,19 @@ export const FLASH = 0.95;
 
 export const SUPERS: Record<string, Super> = {
   jakho: {
-    title: "AURA OVERLOAD", dur: 6.2, hits: [[2, 7], [2.65, 7], [3.3, 7], [4.5, 14]],
+    title: "+10,000 AURA", dur: 6.2, hits: [[2, 7], [2.65, 7], [3.3, 7], [4.5, 14]],
     lines: [[0.1, "a", "You're standing in my aura."], [1.2, "a", "Hah! Huh! Hoo!"], [2.7, "v", "Why... is he... so cool?!"], [4.9, "a", "Plus ten thousand aura."]],
   },
   mujahid: {
-    title: "THE FART", icon: "💨", dur: 5.4, hits: [[1.7, 5], [2.3, 6], [2.9, 7], [3.9, 15]],
+    title: "SILENT BUT DEADLY", icon: "💨", dur: 5.4, hits: [[1.7, 5], [2.3, 6], [2.9, 7], [3.9, 15]],
     lines: [[0.1, "a", "I had beans for breakfast."], [1.95, "v", "Did you just FART?!"], [4.4, "a", "Better out than in."]],
   },
   lilichka: {
-    title: "STARDUST", icon: "🌟", dur: 5, hits: [[1.7, 5], [2.05, 5], [2.4, 5], [2.75, 5], [3.7, 14]],
+    title: "DEATH BY GLITTER", icon: "🌟", dur: 5, hits: [[1.7, 5], [2.05, 5], [2.4, 5], [2.75, 5], [3.7, 14]],
     lines: [[0.1, "a", "You need more sparkle, darling."], [4, "a", "Better."]],
   },
   dread: {
-    title: "SAD QUESTIONS", icon: "🥺", dur: 12.4, drains: true, hits: [[4.5, 7], [6.7, 7], [8.2, 7], [10.2, 13]],
+    title: "FREE THERAPY", icon: "🥺", dur: 12.4, drains: true, hits: [[4.5, 7], [6.7, 7], [8.2, 7], [10.2, 13]],
     lines: [
       [0.1, "a", "Pause."],
       [1.4, "a", "Do you want to win this match because you've never won at anything else in your life?"],
@@ -169,7 +169,7 @@ export const SUPERS: Record<string, Super> = {
     ],
   },
   lulu: {
-    title: "LULU!", icon: "🐈", dur: 7.9, hits: [[2.9, 4], [3.4, 5], [3.9, 5], [4.4, 5], [5.2, 15]],
+    title: "PSPSPS OF DOOM", icon: "🐈", dur: 7.9, hits: [[2.9, 4], [3.4, 5], [3.9, 5], [4.4, 5], [5.2, 15]],
     lines: [
       [0.1, "a", "LULUUUUUU!!!"],
       [1.1, "v", "Who's Lulu?"],
@@ -178,7 +178,7 @@ export const SUPERS: Record<string, Super> = {
     ],
   },
   saddy: {
-    title: "THE LECTURE", icon: "📚", dur: 10.8, hits: [[9, 35]],
+    title: "DEATH BY POWERPOINT", icon: "📚", dur: 10.8, hits: [[9, 35]],
     lines: [
       [0.1, "a", "Take a seat. Class is in session."],
       [1.7, "a", "Topic one: intercultural competence development."],
@@ -190,7 +190,7 @@ export const SUPERS: Record<string, Super> = {
     ],
   },
   biryani: {
-    title: "THE BIRYANI", icon: "🍛", dur: 9.6, hits: [[6.1, 4], [6.6, 5], [7.1, 5], [7.6, 5], [8.1, 16]],
+    title: "EXTRA SPICY, NO REFUNDS", icon: "🍛", dur: 9.6, hits: [[6.1, 4], [6.6, 5], [7.1, 5], [7.6, 5], [8.1, 16]],
     lines: [
       [0.1, "a", "Wait. Have you eaten?"],
       [2.7, "a", "Here. I made it myself."],
@@ -200,7 +200,7 @@ export const SUPERS: Record<string, Super> = {
     ],
   },
   pleeboo: {
-    title: "LIVE STREAM", dur: 10.2, hits: [[8.02, 34]],
+    title: "LIKE, SUBSCRIBE & DUCK", dur: 10.2, hits: [[8.02, 34]],
     lines: [
       [0.1, "a", "Hey yo, what's up, gang!"],
       [1.6, "a", "Today we're gonna be beating this dumbass."],
@@ -211,23 +211,32 @@ export const SUPERS: Record<string, Super> = {
     ],
   },
   nada: {
-    title: "RAINBOW BEAM", dur: 7.4, hits: [[1.7, 6], [4.6, 5], [4.9, 5], [5.2, 5], [6, 13]],
+    title: "RAINBOW TO THE FACE", dur: 7.4, hits: [[1.7, 6], [4.6, 5], [4.9, 5], [5.2, 5], [6, 13]],
     lines: [[0.1, "a", "Taste the rainbow!"], [2.3, "v", "Oh my God, I'm gay now. YASSS!"], [3.5, "v", "Honey, this lighting? Iconic."], [4.3, "a", "Welcome! Also, sorry!"]],
   },
   time: {
-    title: "WHAT TIME IS IT?", dur: 6.4, hits: [[2.9, 4], [3.2, 4], [3.5, 4], [3.8, 4], [4.1, 4], [5, 14]],
-    lines: [[0.1, "a", "WHAT TIME IS IT?"], [1.7, "v", "Uh... quarter past?"], [2.4, "a", "TIME TO BEAT YOU UP! Por favor!"]],
+    title: "TIME AND A HALF", dur: 11.6, hits: [[9.1, 5], [9.35, 5], [9.6, 5], [9.9, 19]],
+    lines: [
+      [0.1, "a", "One Time is not enough, por favor."],
+      [1.5, "b", "أنا من الشام يا حبيبي!", "ar"],
+      [3.1, "a", "¡Y yo soy español, tío!", "es"],
+      [4.7, "ab", "FUUU..."],
+      [5.5, "ab", "SION..."],
+      [6.3, "ab", "HAAAAA!!"],
+      [7.6, "v", "Why is he BIGGER?!"],
+      [10.7, "a", "Por favor."],
+    ],
   },
   moses: {
-    title: "THE PHONE CALL", dur: 7.4, hits: [[3.6, 4], [3.95, 4], [4.3, 4], [4.65, 4], [5, 4], [5.7, 14]],
+    title: "1-800-BABA", dur: 7.4, hits: [[3.6, 4], [3.95, 4], [4.3, 4], [4.65, 4], [5, 4], [5.7, 14]],
     lines: [[0.1, "a", "Hello? HELP ME BABA!"], [2.5, "v", "Who did you just call?"], [6.3, "a", "Pakistan zindabad."]],
   },
   assel: {
-    title: "NI HAO", dur: 5.2, hits: [[2, 14], [2.9, 20]],
+    title: "HELLO AND GOODBYE", dur: 5.2, hits: [[2, 14], [2.9, 20]],
     lines: [[0.1, "a", "你好!"], [3.6, "a", "我说了,你好。"]],
   },
   aasiya: {
-    title: "THE HIJAB", dur: 6, hits: [[2.2, 5], [2.8, 5], [3.4, 5], [4, 5], [4.9, 14]],
+    title: "THAT'S A WRAP", dur: 6, hits: [[2.2, 5], [2.8, 5], [3.4, 5], [4, 5], [4.9, 14]],
     lines: [[0.1, "a", "Say one more thing about my scarf."], [2.5, "v", "It's... a very... nice... scarf..."]],
   },
 };
