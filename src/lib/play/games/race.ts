@@ -39,7 +39,7 @@ function state(ctx: Ctx): State {
 
 type Mark = { t: "out"; dist: number } | { t: "missing" } | { t: "here" };
 
-async function marks(ctx: Ctx) {
+export async function marks(ctx: Ctx) {
   const rows = (check(
     await ctx.db
       .from("play_guesses")
@@ -65,7 +65,7 @@ async function marks(ctx: Ctx) {
   return { outs, missing };
 }
 
-async function mark(ctx: Ctx, playerId: string, m: Mark) {
+export async function mark(ctx: Ctx, playerId: string, m: Mark) {
   check(
     await ctx.db.from("play_guesses").insert({
       room_id: ctx.room.id,
@@ -93,7 +93,7 @@ export async function start(ctx: Ctx) {
 
 /** Picking a character, before a race or between two. One of each. */
 export async function pick(ctx: Ctx, look: string) {
-  if (ctx.room.phase === "race") fail("started");
+  if (["race", "fight"].includes(ctx.room.phase)) fail("started");
   if (!isCast(look)) fail("look");
   if (ctx.players.some((p) => p.id !== ctx.me.id && p.assigned === look)) fail("taken");
   await savePlayer(ctx, ctx.me.id, { assigned: look });

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { Mood } from "@/lib/play/race/moods";
 import { castOf, SCALE } from "@/lib/play/race/cast";
-import { buildRig, setPose, type Rig } from "./people";
+import { buildRig, moveBody, PICKS, setPose, type Rig } from "./people";
 
 /* The dressing room: one character on a turntable. */
 
@@ -18,6 +18,8 @@ function lights(scene: THREE.Scene) {
 
 /** Between looking like themselves, they try on a few faces for you. */
 const MOODY: (Mood | null)[] = [null, null, "proud", null, "shocked", null, "sassy", null, "sleepy", null, "fierce"];
+
+const turned = (x: number) => { const v = Math.max(0, Math.min(1, (x - 0.1) / 0.75)); return v * v * (3 - 2 * v); };
 
 export class Turntable {
   private r: THREE.WebGLRenderer;
@@ -69,9 +71,13 @@ export class Turntable {
       this.cam.lookAt(0, top * 0.5, 0);
       this.cam.updateProjectionMatrix();
       if (this.rig?.bones) {
-        setPose(this.rig, { mode: this.since < 1.1 ? "win" : "idle", stride: 0, air: 0, spin: 0, stumble: 0, lean: 0, smoking: false, time: this.since, mood: this.since < 1.1 ? "happy" : MOODY[Math.floor((this.since - 1.1) / 2.6) % MOODY.length] ?? this.rig.look.rests }, dt);
+        const pick = PICKS[this.rig.look.id];
+        const long = pick?.s ?? 0;
+        const picked = this.since < long;
+        setPose(this.rig, { mode: picked ? "pick" : "idle", stride: 0, air: 0, spin: 0, stumble: 0, lean: 0, smoking: false, time: this.since, mood: picked && pick ? pick.mood : MOODY[Math.floor((this.since - long) / 2.6) % MOODY.length] ?? this.rig.look.rests }, dt);
         this.rig.root.position.y = this.rig.root.userData.y ?? 0;
-        this.rig.root.rotation.y = this.angle + Math.sin(this.since * 0.6 + 0.6) * 0.75;
+        this.rig.root.rotation.y = this.angle + Math.sin(this.since * 0.6 + 0.6) * (picked ? 0.35 : 0.6) + (picked && pick?.turn ? pick.turn * turned(this.since / long) : 0);
+        moveBody(this.rig);
       }
       this.rig?.vibe?.tick(this.since + 3, 0, this.rig.look.tall * SCALE);
       this.r.render(this.scene, this.cam);

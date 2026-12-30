@@ -1,11 +1,12 @@
 /** Shapes shared by the game server and the phones. */
 
-export type GameId = "race" | "who" | "cards" | "never" | "truth" | "mafia";
+export type GameId = "race" | "fight" | "who" | "cards" | "never" | "truth" | "mafia";
 
 export const MAX_PLAYERS = 30;
 
 export const GAMES: { id: GameId; title: string; tag: string; min: number; max?: number }[] = [
   { id: "race", title: "Biryani Run", tag: "Race through Istanbul. Throw a beer at a friend. Last one standing wins.", min: 2, max: 10 },
+  { id: "fight", title: "Biryani Brawl", tag: "Two of you fight. Everyone else shouts. Turn your phone sideways.", min: 1, max: 10 },
   { id: "who", title: "Who Am I?", tag: "Everyone knows who you are. Except you.", min: 2 },
   { id: "cards", title: "Cards Against Saadan's Biryani", tag: "Fill the blank. Be filthy. Win the judge.", min: 3 },
   { id: "never", title: "Never Has Saadan Ever", tag: "One line, secret answers. Guess who has. Story time.", min: 3 },
@@ -21,8 +22,22 @@ export type PublicPlayer = {
   color: number;
   score: number;
   isHost: boolean;
-  /** Biryani Run: the character they have picked. */
+  /** Biryani Run and Biryani Brawl: the character they have picked. */
   look?: string;
+};
+
+export type FightView = {
+  phase: "fight" | "done";
+  round: number;
+  seed: number;
+  startAt: number;
+  /** Left corner, right corner. The second may be the computer. */
+  fighters: { id: string; name: string; color: number; look: string }[];
+  queue: string[];
+  lost: string | null;
+  streak: number;
+  /** Somebody says they cannot hear me. */
+  asked: boolean;
 };
 
 export type WhoView = {
@@ -140,4 +155,5 @@ export type RoomView = {
   truth?: TruthView;
   mafia?: MafiaView;
   race?: RaceView;
+  fight?: FightView;
 };
