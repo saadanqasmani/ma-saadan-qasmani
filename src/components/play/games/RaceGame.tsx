@@ -268,7 +268,8 @@ export function RaceGame({ view, run, busy, isHost, realtime, onExit }: GameProp
 
   const body = (
     <div className="race" onContextMenu={(e) => e.preventDefault()}>
-      <canvas ref={canvas} className="race__view" onPointerDown={down} onPointerMove={drag} onPointerUp={up} onPointerCancel={() => { touch.current = null; }} />
+      {/* A canvas that has been let go of cannot be drawn on again, so every race gets its own. */}
+      <canvas key={round} ref={canvas} className="race__view" onPointerDown={down} onPointerMove={drag} onPointerUp={up} onPointerCancel={() => { touch.current = null; }} />
       <div ref={labels} className="race__labels" aria-hidden />
 
       {error && (

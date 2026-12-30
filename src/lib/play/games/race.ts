@@ -19,7 +19,7 @@ import { randomInt, shuffle } from "../util";
 /** From pressing start to the gun: time to load the street and count down. */
 const LEAD_MS = 7000;
 /** How long a silent phone gets to say "still here" before it is out. */
-const GRACE_MS = 9000;
+const GRACE_MS = 13000;
 /** The watchman has arrested all but one long before this. */
 const LONGEST_MS = 15 * 60 * 1000;
 
@@ -113,8 +113,9 @@ async function settle(ctx: Ctx) {
   const standing = s.lanes.filter((l) => here.has(l.id) && !outs.has(l.id));
   if (standing.length > 1) return;
 
-  // Everyone fell at once: the last to fall wins.
-  const fallen = [...outs].map(([id, dist]) => ({ id, dist })).reverse();
+  // Everyone fell at once: the last to fall wins. Whoever walked out does not, however late.
+  const all = [...outs].map(([id, dist]) => ({ id, dist })).reverse();
+  const fallen = [...all.filter((o) => here.has(o.id)), ...all.filter((o) => !here.has(o.id))];
   const order = [...standing.map((l) => ({ id: l.id, dist: 0 })), ...fallen];
 
   const claimed = check(
@@ -157,7 +158,7 @@ export async function act(ctx: Ctx, op: string, body: Record<string, unknown>) {
 
   // Someone's phone has gone quiet. It gets a chance to answer first.
   const target = String(body.playerId ?? "");
-  if (target === ctx.me.id || !racing(target) || outs.has(target)) return;
+  if (target === ctx.me.id || !racing(target) || outs.has(target) || !ctx.players.some((p) => p.id === target)) return;
   const since = missing.get(target);
   if (!since) return mark(ctx, target, { t: "missing" });
   if (Date.now() - since < GRACE_MS) return;
@@ -173,6 +174,8 @@ export async function view(ctx: Ctx): Promise<RaceView> {
   const s = state(ctx);
   const live = ctx.room.phase === "race";
   const { outs, missing } = live ? await marks(ctx) : { outs: new Map<string, number>(), missing: new Map<string, number>() };
+  // Someone who walked out is off the street at once, for everybody.
+  if (live) for (const l of s.lanes) if (!outs.has(l.id) && !ctx.players.some((p) => p.id === l.id)) outs.set(l.id, 0);
   return {
     phase: live ? "race" : "done",
     round: ctx.room.round,
