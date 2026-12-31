@@ -109,6 +109,15 @@ export class Talk {
     this.next();
   }
 
+  get busy() { return this.now !== null; }
+  /** Yes, yes. Next. */
+  cut() {
+    this.queue = [];
+    if (!this.now) return;
+    if (this.saying) { this.saying.onend = this.saying.onerror = null; speechSynthesis.cancel(); }
+    this.end();
+  }
+
   mute(on: boolean) {
     this.muted = on;
     if (!on || !this.saying) return;

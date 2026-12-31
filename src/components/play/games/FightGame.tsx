@@ -18,14 +18,14 @@ import { Face } from "./Face";
 
 type Side = { id: string; name: string; color: number; look: string; hp: number; ghost: number; xp: number; losses: number; mood: Mood; hot: boolean; charm: boolean; mine: boolean; /** How much of their combo is in, and whether the last button is worth something. */ run: number; ripe: boolean };
 /** One half of the keyboard. In a fight for one, either half will do. */
-const HALVES: Record<"left" | "right" | "up" | "down" | "lp" | "rp" | "lk" | "rk" | "power", string>[] = [
+export const HALVES: Record<"left" | "right" | "up" | "down" | "lp" | "rp" | "lk" | "rk" | "power", string>[] = [
   { left: "KeyA", right: "KeyD", up: "KeyW", down: "KeyS", lp: "KeyT", rp: "KeyY", lk: "KeyF", rk: "KeyG", power: "Space" },
   { left: "ArrowLeft", right: "ArrowRight", up: "ArrowUp", down: "ArrowDown", lp: "KeyJ", rp: "KeyK", lk: "KeyN", rk: "KeyM", power: "KeyL" },
 ];
 type Hud = { t: number; stage: Stage; clock: number; f: [Side, Side]; powered: boolean; special: boolean; playing: boolean; ace: string; live: number; /** Two at one keyboard. */ pair: boolean };
 /** Words across the middle of the screen. */
 type Shout = { id: number; text: string; small?: string; tone: "gold" | "red" | "cyan" | "fin" };
-type Title = { id: number; look: string; title: string; left: boolean };
+export type Title = { id: number; look: string; title: string; left: boolean };
 
 function read(g: Engine): Hud {
   const side = (i: 0 | 1): Side => {
@@ -39,7 +39,7 @@ function read(g: Engine): Hud {
  * A phone held upright gets the whole game turned on its side, so it is
  * landscape from the first second whatever the phone's own lock says.
  */
-function useSideways(): boolean {
+export function useSideways(): boolean {
   const [on, setOn] = useState(false);
   useEffect(() => {
     const q = window.matchMedia("(orientation: portrait) and (pointer: coarse)");
@@ -52,7 +52,7 @@ function useSideways(): boolean {
 }
 
 /** Android can really turn the screen, once somebody has touched it. */
-function goWide() {
+export function goWide() {
   if (!window.matchMedia("(pointer: coarse)").matches || document.fullscreenElement) return;
   const lock = (screen.orientation as unknown as { lock?: (o: string) => Promise<void> } | undefined)?.lock;
   void document.documentElement.requestFullscreen?.({ navigationUI: "hide" }).then(() => lock?.call(screen.orientation, "landscape")).catch(() => undefined);
@@ -448,13 +448,13 @@ function Entrance({ f, left }: { f: Side; left: boolean }) {
   );
 }
 
-const CHAT: [number, string, string][] = [
+export const CHAT: [number, string, string][] = [
   [1.3, "beanie_gang", "GANG GANG 🔥🔥"], [1.9, "nada.exe", "NOT THE DUMBASS 💀"], [2.5, "chai_papi", "who is bro fighting 😭"], [3.2, "lulu_the_cat", "meow"],
   [4.1, "mods", "respectfully, look at that stance"], [4.7, "kebab4life", "W stream"], [5.5, "ur_ex", "HI DUMBASS 👋"], [6.1, "gang_member_12", "throw something at them"],
   [6.6, "gang_member_13", "THROW IT"], [8.4, "beanie_gang", "BROOOO 💀💀💀"], [8.9, "camera_guy", "that was a rental"], [9.3, "kebab4life", "CLIP IT"],
 ];
 /** What his viewers have to say about it. */
-function Stream({ t }: { t: number }) {
+export function Stream({ t }: { t: number }) {
   return (
     <div className="fight__stream" aria-hidden>
       <div className="fight__live"><b>● LIVE</b><span>👁 {(4200 + Math.floor(t * 137) + (t > 8 ? 18400 : 0)).toLocaleString("en")}</span></div>
@@ -463,7 +463,7 @@ function Stream({ t }: { t: number }) {
   );
 }
 
-function Banner({ title }: { title: Title }) {
+export function Banner({ title }: { title: Title }) {
   return (
     <motion.div className={`fight__title ${title.left ? "" : "fight__title--right"}`} initial={{ x: title.left ? "-100%" : "100%" }} animate={{ x: 0 }} exit={{ x: title.left ? "100%" : "-100%" }} transition={{ type: "spring", stiffness: 260, damping: 26 }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -474,7 +474,7 @@ function Banner({ title }: { title: Title }) {
 }
 
 /** Wherever the left thumb lands is the middle of the stick. */
-function Stick({ sideways, onPad, onJump }: { sideways: boolean; onPad: (x: -1 | 0 | 1, y: -1 | 0 | 1) => void; onJump: () => void }) {
+export function Stick({ sideways, onPad, onJump }: { sideways: boolean; onPad: (x: -1 | 0 | 1, y: -1 | 0 | 1) => void; onJump: () => void }) {
   const from = useRef<{ id: number; x: number; y: number; up: boolean } | null>(null);
   const [knob, setKnob] = useState<{ x: number; y: number } | null>(null);
   const cb = useRef(onPad);
@@ -499,7 +499,8 @@ function Stick({ sideways, onPad, onJump }: { sideways: boolean; onPad: (x: -1 |
     setKnob({ x: dx, y: dy });
     const x = dx > 15 ? 1 : dx < -15 ? -1 : 0;
     const down = dy > 24;
-    onPad(down && Math.abs(dx) < 34 ? 0 : x, down ? 1 : 0);
+    // Held up is only asked about where there is something to climb.
+    onPad(down && Math.abs(dx) < 34 ? 0 : x, down ? 1 : dy < -25 ? -1 : 0);
     if (dy < -25 && !f.up) { f.up = true; onJump(); }
     if (dy > -12) f.up = false;
   };
@@ -528,7 +529,7 @@ function Stick({ sideways, onPad, onJump }: { sideways: boolean; onPad: (x: -1 |
   );
 }
 
-function Buttons({ ace, powered, next, onPress }: { ace: string; powered: boolean; next?: string; onPress: (w: Press) => void }) {
+export function Buttons({ ace, powered, next, onPress }: { ace: string; powered: boolean; next?: string; onPress: (w: Press) => void }) {
   return (
     <div className="fight__buttons">
       <AnimatePresence>
@@ -544,10 +545,10 @@ function Buttons({ ace, powered, next, onPress }: { ace: string; powered: boolea
     </div>
   );
 }
-const LIMBS: [Press, string, string, string][] = [["lp", "Left punch", "🤛", "J"], ["rp", "Right punch", "🤜", "K"], ["lk", "Left kick", "🦶", "N"], ["rk", "Right kick", "🦶", "M"]];
+export const LIMBS: [Press, string, string, string][] = [["lp", "Left punch", "🤛", "J"], ["rp", "Right punch", "🤜", "K"], ["lk", "Left kick", "🦶", "N"], ["rk", "Right kick", "🦶", "M"]];
 
 /** Their combo, lighting up as it goes in. */
-function Combo({ look, n, ripe }: { look: string; n: number; ripe: boolean }) {
+export function Combo({ look, n, ripe }: { look: string; n: number; ripe: boolean }) {
   return (
     <span className={`fight__run ${ripe ? "fight__run--ripe" : ""}`} aria-label={`Combo: ${kitOf(look).fin.keys.map((k) => LIMBS.find((l) => l[0] === k)![1]).join(", ")}`}>
       {kitOf(look).fin.keys.map((k, i) => <i key={i} className={i < n ? "on" : ripe && i === n ? "next" : ""}>{k[0].toUpperCase()}{k[1] === "p" ? "👊" : "🦶"}</i>)}

@@ -22,6 +22,8 @@ const RaceGame = dynamic(loadRace, { ssr: false, loading: () => <Waiting text="P
 const loadFight = () => import("./games/FightGame").then((m) => m.FightGame);
 const FightGame = dynamic(loadFight, { ssr: false, loading: () => <Waiting text="Sweeping the terrace…" /> });
 
+const StoryGame = dynamic(() => import("./games/StoryGame").then((m) => m.StoryGame), { ssr: false, loading: () => <Waiting text="The cat is trying to tell you something…" /> });
+
 const LOOK: Record<GameId, { emoji: string; color: string; tilt: number }> = {
   race: { emoji: "🏃", color: "var(--yellow)", tilt: 1 },
   fight: { emoji: "🥊", color: "var(--coral)", tilt: -1.5 },
@@ -53,6 +55,8 @@ export function PlayApp({ realtime }: { realtime: Realtime }) {
   const room = spot?.game ?? null;
   const setRoom = (game: GameId | null) => setSpot(game ? { game } : null);
   const [color, setColor] = useState(0);
+  /** The story is for one, so it has no room: it is played right here. */
+  const [story, setStory] = useState(false);
   const toast = useToast();
 
   useEffect(() => {
@@ -71,7 +75,7 @@ export function PlayApp({ realtime }: { realtime: Realtime }) {
       <Background />
       <Toast message={toast.message} />
       {name && invitation && invitation.code !== spot?.code && (
-        <Invited key={invitation.id} invitation={invitation} away={Boolean(spot && (spot.game !== "fight" || spot.code))} onNo={answered} onYes={() => { answered(); if (spot) void walkOut(spot.code ?? spot.game); setSpot({ game: "fight", code: invitation.code }); }} />
+        <Invited key={invitation.id} invitation={invitation} away={Boolean(story || (spot && (spot.game !== "fight" || spot.code)))} onNo={answered} onYes={() => { answered(); setStory(false); if (spot) void walkOut(spot.code ?? spot.game); setSpot({ game: "fight", code: invitation.code }); }} />
       )}
       <main className="play-main">
         <AnimatePresence mode="wait">
@@ -112,6 +116,7 @@ export function PlayApp({ realtime }: { realtime: Realtime }) {
                 name={name}
                 online={online}
                 onEnter={setRoom}
+                onStory={() => setStory(true)}
                 onRename={() => {
                   localStorage.removeItem("play:name");
                   setName(null);
@@ -121,6 +126,7 @@ export function PlayApp({ realtime }: { realtime: Realtime }) {
           )}
         </AnimatePresence>
       </main>
+      {story && !spot && <StoryGame onExit={() => setStory(false)} />}
     </>
   );
 }
@@ -176,11 +182,13 @@ function Lobby({
   name,
   online,
   onEnter,
+  onStory,
   onRename,
 }: {
   name: string;
   online: { name: string; room: GameId | null; color: number }[];
   onEnter: (g: GameId) => void;
+  onStory: () => void;
   onRename: () => void;
 }) {
   const { rooms } = useRooms(true);
@@ -223,6 +231,18 @@ function Lobby({
           </AnimatePresence>
         </div>
       </section>
+
+      <motion.button type="button" onClick={onStory} initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} whileHover={{ scale: 1.01 }} whileTap={{ scale: 0.97 }} className="sticker story-door">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/play/race/saddy.fierce.webp" alt="" />
+        <span>
+          <small>Story mode · one player</small>
+          <b className="font-display">Saving Lilichka</b>
+          <em>She is in danger. The cat said so.</em>
+        </span>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/play/race/lilichka.shocked.webp" alt="" />
+      </motion.button>
 
       <h2 className="font-display mt-1 text-xl">Pick a room</h2>
       <div className="play-wide flex flex-col gap-5 lg:grid lg:grid-cols-2">

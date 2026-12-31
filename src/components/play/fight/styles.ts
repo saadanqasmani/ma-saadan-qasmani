@@ -77,7 +77,9 @@ export const SCHOOLS: Record<string, School> = {
     blows: { p1: { clip: "claw", flip: true }, p2: { clip: "straight" }, p3: KNEE, kick: { clip: "low" }, kick2: { clip: "front" }, low: LOW, upper: { clip: "dig" }, sig: { clip: "lunge" } },
   },
 };
+// Learned everything she knows from watching her friend.
+SCHOOLS.hafsa = SCHOOLS.aasiya;
 export const schoolOf = (id: string): School => SCHOOLS[id] ?? SCHOOLS.saddy;
 
 /** Who keeps their hands open: grapplers, scratchers and anybody who chops. */
-export const OPEN = new Set(["jakho", "aasiya", "time", "assel"]);
+export const OPEN = new Set(["jakho", "aasiya", "time", "assel", "hafsa"]);
