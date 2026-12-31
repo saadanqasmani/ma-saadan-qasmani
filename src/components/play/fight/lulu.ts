@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { Shape } from "../race/models";
 
 /*
- * Lulu. Black, extremely fluffy, white from under her chin down to her belly,
+ * Lulu. Black, extremely fluffy, with one small patch of white on her chest,
  * comes when she is called.
  * Nose along +x. Fur is tufts: a few hundred little spikes per part, combed
  * towards the tail, dark at the root and a touch lighter at the tip.
@@ -74,15 +74,15 @@ export class Cat {
     // Turned about her hips, so she can sit down.
     this.body.position.set(-0.22, 0.36, 0);
     mesh(fluff(new Shape(), [
-      { at: [0.24, 0.0, 0], r: [0.3, 0.15, 0.135], n: 714, long: 0.094, comb: [-0.9, -0.25, 0], white: (p) => p.y < -0.6 },
-      { at: [0.02, 0.0, 0], r: [0.17, 0.165, 0.15], n: 442, long: 0.101, comb: [-0.9, -0.3, 0], white: (p) => p.y < -0.72 && p.x > -0.2 },
-      { at: [0.47, 0.05, 0], r: [0.14, 0.16, 0.13], n: 640, long: 0.115, comb: [-0.35, -0.7, 0], white: (p) => Math.abs(p.z) < 0.62 && p.x > -0.35 && p.y < 0.75 && p.x - p.y > 0.1 },
+      { at: [0.24, 0.0, 0], r: [0.3, 0.15, 0.135], n: 714, long: 0.094, comb: [-0.9, -0.25, 0] },
+      { at: [0.02, 0.0, 0], r: [0.17, 0.165, 0.15], n: 442, long: 0.101, comb: [-0.9, -0.3, 0] },
+      { at: [0.47, 0.05, 0], r: [0.14, 0.16, 0.13], n: 640, long: 0.115, comb: [-0.35, -0.7, 0], white: (p) => p.x > 0 && Math.abs(p.z) < 0.26 && p.y > -0.55 && p.y < 0.2 },
     ], 7), this.body);
 
     this.head.position.set(0.6, 0.2, 0);
     this.body.add(this.head);
     const h = fluff(new Shape(), [
-      { at: [0.03, 0.02, 0], r: [0.13, 0.125, 0.145], n: 391, long: 0.05, comb: [-0.9, 0.1, 0], white: (p) => p.y < -0.5 && Math.abs(p.z) < 0.6 },
+      { at: [0.03, 0.02, 0], r: [0.13, 0.125, 0.145], n: 391, long: 0.05, comb: [-0.9, 0.1, 0] },
       { at: [-0.02, -0.04, 0.1], r: [0.06, 0.07, 0.05], n: 102, long: 0.086, comb: [-0.6, -0.5, 0.7] },
       { at: [-0.02, -0.04, -0.1], r: [0.06, 0.07, 0.05], n: 102, long: 0.086, comb: [-0.6, -0.5, -0.7] },
     ], 21);

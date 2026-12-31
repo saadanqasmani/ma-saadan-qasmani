@@ -39,6 +39,9 @@ export type Actor = Fighter & {
   flees: number;
   leaving: boolean;
   special: boolean;
+  /** Power ups they still owe you, and when the next one is due. Nobody owes anything unless the level says so. */
+  owes: number;
+  due: number;
   /** Beaten, and how long ago. */
   out: number;
   /** Not himself. Nothing you do gets through. */
@@ -166,7 +169,7 @@ export class Story {
       x: s.x, y: 0, vx: 0, vy: 0, prep: 0, toward: 0, face: team === "foe" ? -1 : 1, hp: s.hp, ghost: s.hp, xp: 0, act: null, actT: 0, acts: 0, landed: false, combo: 0, comboT: 0,
       block: false, crouch: false, stun: 0, hurtBy: null, down: 0, safe: 0, hot: 0, charm: false, ace: 0, losses: 0, taken: 0, heard: 0, walk: 0, held: null, grab: null, still: 0, side: 1, net: null,
       n: this.ids, key: s.key ?? s.look, team, base: s.y ?? 0, scale: s.scale ?? 1, max: s.hp, power: s.power ?? 1, lane: team === "me" ? 0.1 : ((this.ids * 0.37) % 1) * 0.75 - 0.5, mate: null, target: null, climb: null, through: -1, move: null,
-      brain: { ...SLOW, rest: r1() * 0.8, side: r1() < 0.5 ? 1 : -1 }, flees: s.flees ?? 0, leaving: false, special: Boolean(s.special), out: 0, mad: false, pose: null, feels: null, to: null, kneel: false, shot: 9, slope: 0, stirred: null, grow: 0,
+      brain: { ...SLOW, rest: r1() * 0.8, side: r1() < 0.5 ? 1 : -1 }, flees: s.flees ?? 0, leaving: false, owes: 0, due: 0, special: Boolean(s.special), out: 0, mad: false, pose: null, feels: null, to: null, kneel: false, shot: 9, slope: 0, stirred: null, grow: 0,
     };
     this.all.push(a);
     return a;
@@ -175,11 +178,12 @@ export class Story {
   who(key: string) { return this.all.find((a) => a.key === key && !a.leaving) ?? null; }
   private spawn(s: Spawn): Actor {
     let a = this.who(s.key ?? s.look);
-    if (a && a.team === "none" && a.key === "pleeboo") a = null;
     if (!a) { a = this.make(s, "foe"); if (this.fightT > 0.5 && s.look !== "soldier") this.emit({ e: "poof", who: a }); }
-    Object.assign(a, { team: "foe", hp: s.hp, ghost: s.hp, max: s.hp, power: s.power ?? 1, flees: s.flees ?? 0, special: Boolean(s.special), pose: null, feels: null, to: null, out: 0, down: 0, safe: 0.3 } satisfies Partial<Actor>);
+    Object.assign(a, { team: "foe", hp: s.hp, ghost: s.hp, max: s.hp, power: s.power ?? 1, flees: s.flees ?? 0, special: Boolean(s.special), owes: s.encore ? specialsOf(s.look).length : 0, due: this.life + 2.2, pose: null, feels: null, to: null, out: 0, down: 0, safe: 0.3 } satisfies Partial<Actor>);
     if (s.scale && a.scale !== s.scale) { a.scale = s.scale; a.grow = 0.5; this.emit({ e: "grow", who: a }); }
     a.brain = { ...SLOW, rest: 0.3 + r1() * 0.8, side: a.x > this.me.x ? 1 : -1 };
+    // The camera was running the whole time.
+    if (a.key === "pleeboo") { this.live = true; this.liveFor = 0; }
     return a;
   }
   up(a: Actor) { return a.base + a.y; }
@@ -241,6 +245,7 @@ export class Story {
     this.goal = null;
     const b: Beat | undefined = this.level.beats[this.beat];
     if (!b) { this.mode = "clear"; this.emit({ e: "clear" }); return; }
+    if ("quiet" in b && b.quiet && this.who("pleeboo")?.team !== "none") return this.next();
     if ("ally" in b) {
       const j = this.who(b.ally) ?? this.make({ look: b.ally, x: 0, hp: 100 }, "ally");
       j.team = "ally";
@@ -456,7 +461,9 @@ export class Story {
   private hurt(v: Actor, n: number) {
     if (v.hp <= 0) return;
     // A friend can be hurt, but only the script can lose him.
-    v.hp = max(v.team === "ally" ? 30 : 0, v.hp - n);
+    v.hp = max(v.team === "ally" ? 30 : v.owes ? 12 : 0, v.hp - n);
+    // Half way through what they have left to show, it is time to show it.
+    if (v.owes && v.hp <= (v.max * v.owes) / 3) v.due = min(v.due, this.life);
     if (v.team === "me") this.earn(v, n * 0.7);
     if (v.hp <= 0) return v.team === "me" ? this.fall() : this.beaten(v);
     if (v.flees && v.hp < v.max * v.flees && !v.held) this.flee(v);
@@ -543,14 +550,21 @@ export class Story {
     const id = this.aceOf(f);
     if (v.block && f.team === "foe") {
       f.xp = 0; f.stun = 0.6; f.vx = -f.face * 3; this.hold = 0.12;
+      this.owed(f);
       this.emit({ e: "foil", who: v, by: f });
       return true;
     }
     f.xp = 0;
-    f.ace += 1;
+    if (!this.owed(f)) f.ace += 1;
     if (f.team === "me") try { localStorage.setItem("play:ace:story", String(f.ace)); } catch { /* then it starts over next time */ }
     this.encore = ENCORE;
     this.stage(f, v, id);
+    return true;
+  }
+  /** One fewer to show, blocked or not. */
+  private owed(f: Actor) {
+    if (!f.owes) return false;
+    f.due = this.life + superOf(this.aceOf(f)).dur + 7; f.owes -= 1; f.ace += 1;
     return true;
   }
   private stepSpecial(dt: number) {
@@ -742,6 +756,9 @@ export class Story {
     b.think -= dt; b.rest -= dt; b.guard -= dt; b.hop -= dt; b.turn -= dt; b.move -= dt; f.shot += dt;
     if (f.climb) return this.climbing(f, { x: 0, y: -1, block: false }, dt);
     if (f.move) return this.moves(f, dt);
+    const due = f.owes > 0 && this.life >= f.due;
+    // Cannot be punched out of it for ever.
+    if (due && f.stun > 0 && !f.held) { f.stun = 0; f.safe = max(f.safe, 0.6); }
     if (!this.free(f)) { f.block = false; return; }
     const v = this.pick(f);
     f.target = v;
@@ -754,6 +771,12 @@ export class Story {
     if (abs(high) > 1.1 && v.y < 0.4) return this.chase(f, v, high);
     if (f.base > 0 && gap > 1.5 && this.under(f.x + sign(dx) * 0.8, f.base) < f.base - 0.5 && v.base < f.base - 0.5) { this.letGo(f); return; }
     f.face = dx >= 0 ? 1 : -1;
+    if (due && v === this.me) {
+      f.xp = XP;
+      if (gap < 3.4 && v.y <= 0 && v.safe <= 0 && this.power(f)) return;
+      f.vx = gap > 1.6 ? f.face * f.kit.speed * 1.15 : 0;
+      return;
+    }
     const keen = this.level.keen + (f.mad ? 0.35 : 0) + (f.special ? 0.12 : 0);
     // Only so many at once. The others make a face and wait their turn.
     if (f.team === "foe" && b.turn <= 0 && b.rest <= 0) {

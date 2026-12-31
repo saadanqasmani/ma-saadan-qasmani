@@ -29,6 +29,8 @@ export type Spawn = {
   scale?: number;
   /** Has a power up of their own, and uses it. */
   special?: boolean;
+  /** Does not go down before both of their power ups have been out. */
+  encore?: boolean;
 };
 
 export type Step =
@@ -47,8 +49,9 @@ export type Step =
 export type When = { key: string; hp: number } | { beaten: number } | { after: number };
 export type Beat =
   | { go: number; hint?: string }
-  | { talk: Step[] }
-  | { fight: Spawn[]; lock: [number, number]; name?: string; mid?: { when: When; talk: Step[] }[] }
+  /** `quiet`: only if nobody has disturbed Pleeboo. */
+  | { talk: Step[]; quiet?: boolean }
+  | { quiet?: boolean; fight: Spawn[]; lock: [number, number]; name?: string; mid?: { when: When; talk: Step[] }[] }
   | { ally: "jakho" };
 
 export type PlatKind = "awning" | "crate" | "balcony" | "cart" | "log" | "branch" | "hut" | "gear" | "beam" | "tower" | "sand" | "jeep" | "unit" | "sign" | "tank" | "stone" | "arch";
@@ -393,7 +396,7 @@ export const LEVELS: Level[] = [
         { say: "saddy", text: "I don't know what that means, but it sounded rude.", mood: "scared" },
         { say: "assel", text: "废话少说。看招!", mood: "fierce", lang: "zh-CN" },
       ] },
-      { fight: [{ look: "assel", x: 60, hp: 230, power: 1.05, special: true }], lock: [46, 72], name: "AssEl" },
+      { fight: [{ look: "assel", x: 60, hp: 230, power: 1.05, special: true, encore: true }], lock: [46, 72], name: "AssEl" },
       { talk: [
         { say: "assel", text: "再见...", mood: "dizzy", lang: "zh-CN" },
         { say: "saddy", text: "Then where is the REAL Lilichka?", mood: "fierce" },
@@ -431,6 +434,17 @@ export const LEVELS: Level[] = [
         { look: "nada", x: 34, hp: 70, power: 0.85 }, { look: "aasiya", x: 35.4, hp: 75, power: 0.85 }, { look: "hafsa", x: 36.8, hp: 75, power: 0.85 }, { look: "mujahid", x: 38.3, hp: 70, power: 0.85 },
         { look: "moses", x: 40, hp: 110, power: 0.9 }, { look: "assel", x: 41.6, hp: 110, power: 0.9 }, { look: "time", x: 44.4, hp: 170, power: 0.85, scale: 1.5 },
       ], lock: [24, 54], name: "EVERYBODY" },
+      // Everybody is down, except for the one who was streaming it.
+      { quiet: true, talk: [
+        { wait: 1 }, { cam: { x: 44, d: 6.4, y: 1.5 } }, { wait: 0.6 },
+        { say: "pleeboo", text: "Chat... did everybody just LOSE?", mood: "shocked" },
+        { walk: "saddy", to: 41.6, go: true },
+        { say: "pleeboo", text: "That makes me the last man standing.", mood: "proud" },
+        { pose: "pleeboo", as: null, mood: "fierce" }, { turn: "pleeboo", face: -1 },
+        { say: "saddy", text: "You can just keep streaming. I really don't mind.", mood: "scared" },
+        { say: "pleeboo", text: "Nah, gang. Chat wants a boss fight.", mood: "fierce" },
+      ] },
+      { quiet: true, fight: [{ look: "pleeboo", x: 45, hp: 150, power: 0.9, special: true, encore: true }], lock: [24, 54], name: "LAST MAN STREAMING" },
       { talk: [
         { cam: { x: 38, d: 11 } }, { wait: 1.2 },
         { say: "saddy", text: "Any... questions?", mood: "tired" },
