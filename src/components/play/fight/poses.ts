@@ -219,7 +219,8 @@ function chain(t: number, keys: [number, P][], from: number): P {
 
 /** What a blow lands with: a fist, a foot, or the point of an elbow ("fore") or a knee ("shin"). */
 export type Limb = "handL" | "handR" | "footL" | "footR" | "foreL" | "foreR" | "shinL" | "shinR";
-const LANDS: Record<string, Limb[]> = { jab: ["handL"], cross: ["handR"], jab2: ["handL"], cross2: ["handR"], hay: ["handR"], lunge: ["handR"], front: ["footR"], snap: ["footR"], round: ["footR"], high: ["footR"], side: ["footR"], mid: ["footR"], low: ["footL"], axe: ["handL", "handR"], swat: ["handR"], claw: ["handR"], knife: ["handL"] };
+const LANDS: Record<string, Limb[]> = { jab: ["handL"], cross: ["handR"], jab2: ["handL"], cross2: ["handR"], hay: ["handR"], lunge: ["handR"], front: ["footR"], snap: ["footR"], round: ["footR"], high: ["footR"], side: ["footR"], mid: ["footR"], low: ["footL"], axe: ["handL", "handR"], swat: ["handR"], claw: ["handR"], knife: ["handL"],
+  upcut: ["handR"], dig: ["handR"], lhook: ["handL"], straight: ["handR"], gyaku: ["handL"], chainL: ["handL"], chainR: ["handR"], chop: ["handR"], slam: ["handL", "handR"], knee: ["shinR"], push: ["footR"], teep: ["footR"], face: ["footR"] };
 const other = (l: Limb) => (l.endsWith("L") ? l.replace(/L$/, "R") : l.replace(/R$/, "L")) as Limb;
 const LIMBS = new Map<string, Limb[]>();
 /** One of a string of blows: how long each takes, so that one of them lands exactly when it counts. */

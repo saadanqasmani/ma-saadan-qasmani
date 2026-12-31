@@ -452,7 +452,9 @@ export class Arena {
             body.head.getWorldPosition(mark);
             mark.y += f.act === "upper" ? 0 : 0.08; mark.x -= face * 0.2;
           }
-          if (limb.startsWith("shin") || limb.startsWith("fore")) mark.x += face * 0.12;
+          // A knee has only the thigh behind it: aimed at the front of them, or the rest arrives as well.
+          if (limb.startsWith("shin")) mark.x -= face * 0.1;
+          if (limb.startsWith("fore")) mark.x += face * 0.12;
         }
         const foot = limb.startsWith("foot") || limb.startsWith("shin"), side = limb.slice(-1) as "L" | "R";
         const root = own[`${foot ? "leg" : "arm"}${side}`].getWorldPosition(this.at2);
