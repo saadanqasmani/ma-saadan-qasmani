@@ -193,7 +193,7 @@ export const LEVELS: Level[] = [
         { say: "saddy", text: "Mujahid?! Why are you walking like a gorilla?", mood: "shocked" },
         { say: "mujahid", text: "Standing up straight is for people with hope.", mood: "sad" },
       ] },
-      { fight: [{ look: "mujahid", key: "m1", x: 25, hp: 70 }], lock: [12, 32], name: "A Mujahid" },
+      { fight: [{ look: "mujahid", x: 25, hp: 70 }], lock: [12, 32], name: "A Mujahid" },
       { talk: [
         { cam: { who: "jakho", d: 5 } },
         { say: "jakho", text: "Hey yo. Don't touch my girl.", mood: "fierce" },
@@ -209,7 +209,7 @@ export const LEVELS: Level[] = [
         { look: "mujahid", key: "m4", x: 24, hp: 60, after: 9 },
       ], lock: [24, 49], name: "Mujahids, and a very angry Jakho",
         mid: [{ when: { after: 2.5 }, talk: [{ say: "saddy", text: "He's not even feeling it! I have to beat the Mujahids first!", mood: "shocked" }] }] },
-      { go: 62, hint: "Jakho is still coming. Beat every Mujahid!" },
+      { go: 62, hint: "More Mujahids ahead! Beat them all to stop Jakho." },
       { fight: [
         { look: "mujahid", key: "m5", x: 70, hp: 65 }, { look: "mujahid", key: "m6", x: 58, hp: 65, after: 1 },
         { look: "mujahid", key: "m7", x: 82, y: 5, hp: 65, after: 4 }, { look: "mujahid", key: "m8", x: 72, hp: 90, after: 12, special: true },

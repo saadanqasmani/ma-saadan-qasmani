@@ -265,7 +265,9 @@ export class Story {
     this.release();
   }
   private release() {
-    const now = this.pending.filter((q) => this.fightT >= q.at || (!this.waveLeft() && q === this.pending[0]));
+    // Somebody standing there waiting for their turn gets it as soon as they are walked up to.
+    const met = (q: Spawn) => { const a = this.who(q.key ?? q.look); return Boolean(a && a.team === "none" && abs(a.x - this.me.x) < 2.6); };
+    const now = this.pending.filter((q) => this.fightT >= q.at || met(q.s) || (!this.waveLeft() && q === this.pending[0]));
     this.pending = this.pending.filter((q) => !now.includes(q));
     for (const q of now) this.spawn(q.s);
   }
