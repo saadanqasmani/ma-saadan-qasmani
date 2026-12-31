@@ -249,13 +249,14 @@ export function useRoom(cfg: Realtime, game: GameId, code: string, watch: boolea
   const act = useCallback(
     async (op: string, data: Record<string, unknown> = {}) => {
       if (!token.current) return;
-      setBusy(true);
+      // A heartbeat is not something the player is waiting for.
+      if (op !== "beat" && op !== "answer") setBusy(true);
       try {
         const res = await call({ op, code, token: token.current, ...data });
         if (res.view) setView(res.view);
         return res;
       } finally {
-        setBusy(false);
+        if (op !== "beat" && op !== "answer") setBusy(false);
       }
     },
     [code],

@@ -9,6 +9,7 @@ import * as cards from "./games/cards";
 import * as never from "./games/never";
 import * as truth from "./games/truth";
 import * as mafia from "./games/mafia";
+import * as run from "./games/run";
 import * as fight from "./games/fight";
 import * as race from "./games/race";
 
@@ -147,7 +148,7 @@ function freeColor(players: PlayerRow[]): number {
 }
 
 function joinableMidGame(game: GameId): boolean {
-  return game === "cards" || game === "truth" || game === "never" || game === "fight";
+  return game === "cards" || game === "truth" || game === "never" || game === "fight" || game === "run";
 }
 
 /** Games where everybody picks one of the friends to be. */
@@ -194,6 +195,9 @@ async function view(ctx: Ctx): Promise<RoomView> {
       break;
     case "mafia":
       base.mafia = await mafia.view(ctx);
+      break;
+    case "run":
+      base.run = await run.view(ctx);
       break;
     case "race":
       base.race = await race.view(ctx);
@@ -252,7 +256,8 @@ async function join(body: Body): Promise<Result> {
     check(await client.from("play_rooms").update({ phase: "lobby", state: {} }).eq("id", room.id));
     Object.assign(room, { phase: "lobby", state: {} });
   }
-  const players = await loadPlayers(client, room.id);
+  let players = await loadPlayers(client, room.id);
+  if (game === "run") players = await run.reclaim(client, room, players);
   const name = cleanName(body.name);
   const token = String(body.token ?? "");
 
@@ -288,6 +293,14 @@ async function join(body: Body): Promise<Result> {
         me = first;
       }
       if (!players.some((p) => p.id === me!.id)) players.push(me);
+      if (game === "run") {
+        // Two people can take the last lane at once: whoever sat down later gives it back.
+        const seated = await loadPlayers(client, room.id);
+        if (seated.findIndex((p) => p.id === me!.id) >= maxPlayers(game)) {
+          await client.from("play_players").delete().eq("id", me.id);
+          fail("full");
+        }
+      }
       if (room.phase !== "lobby") {
         const ctx: Ctx = { db: client, room, players, me };
         if (room.game === "cards") await cards.joined(ctx);
@@ -342,6 +355,7 @@ async function leave(ctx: Ctx, playerId: string) {
     if (ctx.room.game === "never") await never.left(ctx, playerId);
     if (ctx.room.game === "truth") await truth.left(ctx, playerId);
     if (ctx.room.game === "mafia") await mafia.left(ctx, playerId);
+    if (ctx.room.game === "run") await run.left(ctx);
     if (ctx.room.game === "race") await race.left(ctx);
     if (ctx.room.game === "fight") await fight.left(ctx, playerId);
   }
@@ -386,7 +400,7 @@ async function roomOp(op: string, body: Body): Promise<Result> {
   } else if (op === "again") {
     // Restart: same players, scores back to zero.
     requireHost(ctx);
-    await startGame(ctx);
+    await startGame(ctx, ctx.room.game === "run");
   } else if (op === "lobby") {
     // End game: everyone back to the room, still sitting together.
     requireHost(ctx);
@@ -408,6 +422,10 @@ async function roomOp(op: string, body: Body): Promise<Result> {
         break;
       case "mafia":
         await mafia.act(ctx, op, body);
+        break;
+      case "run":
+        // Phones report in every few seconds; only real news wakes the others.
+        if (!(await run.act(ctx, op, body))) return { view: await view(ctx) };
         break;
       case "race":
         await race.act(ctx, op, body);
@@ -437,6 +455,8 @@ async function startGame(ctx: Ctx, again = false, pal?: string) {
       return truth.start(ctx);
     case "mafia":
       return mafia.start(ctx);
+    case "run":
+      return run.start(ctx, !again);
     case "race":
       return race.start(ctx);
     case "fight":

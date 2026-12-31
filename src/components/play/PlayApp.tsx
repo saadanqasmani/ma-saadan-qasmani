@@ -13,6 +13,7 @@ import { CardsGame } from "./games/CardsGame";
 import { NeverGame } from "./games/NeverGame";
 import { TruthGame } from "./games/TruthGame";
 import { MafiaGame } from "./games/MafiaGame";
+import { RunGame, RunGuide, RunWaiting } from "./games/RunGame";
 
 // The race brings a 3D engine with it. Nobody else in the building pays for that.
 const loadRace = () => import("./games/RaceGame").then((m) => m.RaceGame);
@@ -30,6 +31,7 @@ const LOOK: Record<GameId, { emoji: string; color: string; tilt: number }> = {
   never: { emoji: "🫣", color: "var(--lime)", tilt: -1 },
   truth: { emoji: "🍾", color: "var(--orange)", tilt: 2 },
   mafia: { emoji: "🔪", color: "var(--violet)", tilt: -1.5 },
+  run: { emoji: "🍲", color: "var(--yellow)", tilt: -1.5 },
 };
 
 const noop = () => () => undefined;
@@ -407,6 +409,22 @@ function Room({
         <NeverGame view={view} run={run} busy={busy} isHost={isHost} />
       ) : game === "truth" ? (
         <TruthGame view={view} run={run} busy={busy} isHost={isHost} />
+      ) : game === "run" && view.run && !(view.meId in view.run.lanes) ? (
+        <RunWaiting view={view} act={act} run={run} busy={busy} isHost={isHost} />
+      ) : game === "run" ? (
+        <RunGame
+          key={view.run?.race}
+          view={view}
+          run={run}
+          act={act}
+          busy={busy}
+          isHost={isHost}
+          realtime={realtime}
+          onLeave={async () => {
+            await leave();
+            onExit();
+          }}
+        />
       ) : (
         <MafiaGame view={view} run={run} busy={busy} isHost={isHost} />
       )}
@@ -576,6 +594,7 @@ function RoomLobby({
           <Waiting text={`Waiting for ${host?.name ?? "the host"} to start…`} />
         </div>
       )}
+      {view.room.game === "run" && <RunGuide solo={view.players.length === 1} />}
     </div>
   );
 }

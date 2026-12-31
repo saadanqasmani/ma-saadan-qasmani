@@ -1,12 +1,13 @@
 /** Shapes shared by the game server and the phones. */
 
-export type GameId = "race" | "fight" | "who" | "cards" | "never" | "truth" | "mafia";
+export type GameId = "race" | "fight" | "who" | "cards" | "never" | "truth" | "mafia" | "run";
 
 export const MAX_PLAYERS = 30;
 
 export const GAMES: { id: GameId; title: string; tag: string; min: number; max?: number }[] = [
   { id: "race", title: "Biryani Run", tag: "Race through Istanbul. Throw a beer at a friend. Last one standing wins.", min: 2, max: 10 },
   { id: "fight", title: "Clash of Clowns", tag: "One on one. Open a room, invite somebody, or watch a fight.", min: 1, max: 20 },
+  { id: "run", title: "Don't Get Cooked", tag: "A giant biryani pot is chasing you. Own lane, own problems. Last one uncooked wins.", min: 1, max: 5 },
   { id: "who", title: "Who Am I?", tag: "Everyone knows who you are. Except you.", min: 2 },
   { id: "cards", title: "Cards Against Saadan's Biryani", tag: "Fill the blank. Be filthy. Win the judge.", min: 3 },
   { id: "never", title: "Never Has Saadan Ever", tag: "One line, secret answers. Guess who has. Story time.", min: 3 },
@@ -140,7 +141,47 @@ export type MafiaView = {
   mafiaCount: number;
 };
 
-/** Said about somebody in Biryani Run. All optional. */
+export type RunQuiz = {
+  /** When the first question opens, by the server's clock. */
+  from: number;
+  questions: {
+    q: string;
+    options: string[];
+    /** Null until its time is up. */
+    answer: number | null;
+    note: string | null;
+    /** It is about me: nothing to answer, and the point is mine. */
+    aboutMe: boolean;
+    myPick: number | null;
+    /** Everyone's choice, once its time is up. */
+    picks: Record<string, number>;
+  }[];
+  /** Points from the questions that have closed. */
+  points: Record<string, number>;
+};
+
+export type RunView = {
+  phase: "racing" | "done";
+  /** Goes up by one every race, so a late message can't land in the next. */
+  race: number;
+  /** Every phone builds the same street from this. */
+  seed: number;
+  /** The starting gun, and what the server's clock said just now. */
+  startAt: number;
+  now: number;
+  lanes: Record<string, number>;
+  /** Trivia before the gun, when there is any. */
+  quiz: RunQuiz | null;
+  /** Nicknames over the runners, by player. */
+  tags: Record<string, string>;
+  lines: Record<string, Lines>;
+  /** How far I had got when this phone last reported in. */
+  metres: number;
+  out: { id: string; place: number; metres: number }[];
+  winnerId: string | null;
+};
+
+/** Said about somebody in the two races. All optional. */
 export type Lines = { first?: string; out?: string; win?: string };
 
 export type RaceView = {
@@ -171,6 +212,7 @@ export type RoomView = {
   never?: NeverView;
   truth?: TruthView;
   mafia?: MafiaView;
+  run?: RunView;
   race?: RaceView;
   fight?: FightView;
 };
