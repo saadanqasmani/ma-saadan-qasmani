@@ -464,13 +464,15 @@ export class Story {
   private hurt(v: Actor, n: number) {
     if (v.hp <= 0) return;
     // A friend can be hurt, but only the script can lose him.
-    v.hp = max(v.team === "ally" ? 30 : v.owes ? 12 : 0, v.hp - n);
+    v.hp = max(v.team === "ally" ? 30 : v.owes ? 12 : this.booked(v) ? 1 : 0, v.hp - n);
     // Half way through what they have left to show, it is time to show it.
     if (v.owes && v.hp <= (v.max * v.owes) / 3) v.due = min(v.due, this.life);
     if (v.team === "me") this.earn(v, n * 0.7);
     if (v.hp <= 0) return v.team === "me" ? this.fall() : this.beaten(v);
     if (v.flees && v.hp < v.max * v.flees && !v.held) this.flee(v);
   }
+  /** Still has a scene to play when they are nearly done for. However hard the blow, nobody goes down before it. */
+  private booked(v: Actor) { return this.mids.some((m) => !m.done && "key" in m.when && m.when.key === v.key); }
   private beaten(v: Actor) {
     v.hp = 0; v.out = 0.01; v.down = 99; v.act = null; v.move = null; v.climb = null; v.block = false;
     if (!v.held) { v.vy = 6; v.y = max(0.01, v.y); v.vx = -v.face * 3; }
