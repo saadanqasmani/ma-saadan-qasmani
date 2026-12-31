@@ -35,6 +35,8 @@ const CLOSE: Record<string, [number, number, "by" | "to", number, number?][]> = 
   saddy: [[4.9, 6.1, "to", 0.62], [7.3, 8.45, "to", 0.6]],
   dread: [[1.45, 3.1, "by", 0.78], [6.6, 8.1, "to", 0.74], [9.4, 11.4, "to", 0.42]],
   lulu: [[2.95, 4.75, "to", 0.76], [6.05, 7.8, "by", 0.52, 4.3]],
+  bus: [[5.15, 5.75, "to", 0.72]], ban: [[1.05, 2.9, "by", 0.86, 4.2]], gift: [[2.1, 3.1, "to", 0.62, 4.2]], rewind: [[3.55, 4, "to", 0.76]],
+  cook: [[1.05, 2, "by", 0.8, 4], [4.4, 6.2, "to", 0.76]], crack: [[1.05, 2.5, "by", 0.78, 3.6], [3.6, 5, "by", 0.4, 4.2]], pins: [[2.9, 4, "to", 0.5, 4.2]],
   biryani: [[1.05, 2.5, "by", 0.64], [4.25, 5.65, "to", 0.68]],
 };
 
@@ -391,11 +393,12 @@ export class Arena {
     this.mirror.size(w, h, ratio, this.quality);
     this.camera.aspect = w / h;
   }
-  /** Drops detail, never the other way, when a device cannot keep up. */
+  /** Drops detail when a device cannot keep up, and brings it back when it can. */
   private pace(dt: number) {
     if (!this.drawn || !this.power.tick(dt)) return;
     // Turning the light's shadow off outright would rebuild every material on the spot.
-    if (this.quality === 0) { this.renderer.shadowMap.autoUpdate = false; this.sun.shadow.intensity = 0; }
+    this.renderer.shadowMap.autoUpdate = this.quality > 0;
+    this.sun.shadow.intensity = this.quality > 0 ? 1 : 0;
     this.resize();
   }
   /** Nothing is shown until everything has been built once, or it has taken too long. */
@@ -580,7 +583,7 @@ export class Arena {
       const loud = this.cheer > 0.1;
       const t = this.time + i * 0.7;
       const s = g.special;
-      const mood: Mood = s ? ({ mujahid: "disgusted", saddy: "sleepy", nada: "happy", lilichka: "happy", lulu: "happy", dread: "crying" } as Record<string, Mood>)[s.id] ?? "shocked" : g.stage === "over" ? "happy" : loud ? "shocked" : g.f.some((f) => f.hp < 25) ? "scared" : castOf(c.look).rests;
+      const mood: Mood = s ? ({ mujahid: "disgusted", saddy: "sleepy", nada: "happy", lilichka: "happy", lulu: "happy", dread: "crying", gift: "happy", cook: "disgusted", crack: "disgusted" } as Record<string, Mood>)[s.id] ?? "shocked" : g.stage === "over" ? "happy" : loud ? "shocked" : g.f.some((f) => f.hp < 25) ? "scared" : castOf(c.look).rests;
       setPose(c.rig, { mode: loud && !s && (g.stage !== "fight" || i % 2 === 0) ? "win" : "idle", stride: 0, air: 0, spin: 0, stumble: 0, lean: 0, smoking: false, time: t, mood, talk: loud }, dt);
       const root = c.rig.root;
       root.position.set(c.x, root.userData.y ?? 0, c.z);
@@ -661,9 +664,9 @@ export class Arena {
     } else if (s && s.t < FLASH) {
       x = s.by.x; ly = tallOf(s.by) * 0.86; y = ly - 0.12; d = 2.7 - s.t * 0.5; side = s.by.face * 0.7; k = 16;
     } else if (s) {
-      d = s.id === "moses" ? 8 : s.id === "assel" ? 8.4 : s.id === "jakho" || s.id === "saddy" || s.id === "lulu" ? 6 : 5.4;
+      d = s.id === "moses" ? 8 : s.id === "bus" ? 7.6 : s.id === "rewind" || s.id === "gift" || s.id === "crack" ? 6.6 : s.id === "assel" ? 8.4 : s.id === "jakho" || s.id === "saddy" || s.id === "lulu" ? 6 : 5.4;
       x = s.at - (s.id === "moses" ? s.by.face * 0.9 : 0);
-      ly = s.id === "assel" ? 1.95 : s.id === "time" ? 1.75 : 1.5; y = 1.7 + (s.id === "jakho" ? 0.2 : 0);
+      ly = s.id === "assel" ? 1.95 : s.id === "time" || s.id === "rewind" || s.id === "bus" ? 1.75 : 1.5; y = 1.7 + (s.id === "jakho" ? 0.2 : 0);
       side = sin(s.t * 0.5) * 0.8;
       const { hits } = superOf(s.id);
       // A look at whoever has the best or the worst of it, while they still have something to say.

@@ -1,4 +1,4 @@
-import { ATTACKS, type DropId } from "@/lib/play/fight/rules";
+import { ATTACKS, kitOf, type DropId } from "@/lib/play/fight/rules";
 import { TERRACE } from "../race/band";
 import { Synth, type Vowel } from "../race/synth";
 import { Talk } from "./talk";
@@ -133,8 +133,11 @@ export class Sound extends Synth {
     // Words are shown whether or not there is any sound.
     if (e.e === "super") this.talk.clear();
     if (e.e === "say") {
-      const { voice, throat } = e.who.kit;
-      this.talk.add({ text: e.text, who: e.who, double: e.double, voice: { ...voice, ...(e.lang ? { lang: e.lang } : {}), ...(e.double ? { pitch: voice.pitch * 1.25 } : {}) }, hz: throat, room: e.room ?? 9, long: e.long, wait: e.small ? 0 : 7 });
+      if (e.quiet) return;
+      // Whoever came out of the box has a voice of her own.
+      const guest = e.double && this.g.special?.id === "gift";
+      const { voice, throat } = guest ? kitOf("hafsa") : e.who.kit;
+      this.talk.add({ text: e.text, who: e.who, double: e.double, voice: { ...voice, ...(e.lang ? { lang: e.lang } : {}), ...(e.double && !guest ? { pitch: voice.pitch * 1.25 } : {}) }, hz: throat, room: e.room ?? 9, long: e.long, wait: e.small ? 0 : 7 });
       return;
     }
     if (!this.live) return;
@@ -230,4 +233,18 @@ const SCENES: Record<string, Cue[]> = {
   moses: inOrder(...[0.15, 0.4].map((t): Cue => [t, (s) => { s.t(1400, 1400, 0.09, 0.14, "square"); s.t(1100, 1100, 0.09, 0.14, "square", 0.1); }]), every(2.1, 3.3, 0.17, (s) => { s.n(500, 0.07, 0.5, 180, "lowpass"); s.n(1900, 0.03, 0.2); }), [3.15, (s) => s.mouth(170, 240, 0.35, 0.32, ["a", "o"])], [3.35, (s) => { s.clack(); s.clack(); }], every(3.55, 5.1, 0.085, (s) => { s.n(2600, 0.05, 0.5, 700); s.t(210, 70, 0.07, 0.4, "square"); }), [5.66, (s) => { s.boom(1); s.n(3200, 0.4, 0.7, 300); }], [6.3, (s) => s.run([0, 5, 7, 12], 392, 0.14, 0.35, 0.16, "sawtooth")]),
   assel: inOrder([0.1, (s) => { s.ding(196, 2.2, 0.36); s.run([0, 2, 4, 7, 9, 12], 587, 0.1, 0.4, 0.12); }], [1.45, (s) => s.t(1600, 200, 0.55, 0.2)], [2, (s) => { s.boom(1.1); s.ding(147, 2.4, 0.4); }], [2.35, (s) => s.t(1800, 180, 0.55, 0.22)], [2.9, (s) => { s.boom(1.4); s.ding(98, 3, 0.45); s.n(400, 0.7, 0.5, 100, "lowpass"); }]),
   aasiya: inOrder([0.75, (s) => s.n(700, 0.4, 0.4, 4200)], [1.45, (s) => { s.n(4500, 0.05, 0.6, 2500); s.t(700, 200, 0.08, 0.25, "square"); }], ...[2.2, 2.8, 3.4, 4].map((t): Cue => [t, (s) => { s.n(900, 0.3, 0.28, 2400); s.t(180, 330, 0.3, 0.14, "sawtooth"); s.mouth(260, 210, 0.3, 0.16, ["u", "e"], 0.05, 0.25); }]), [4.6, (s) => { s.whoosh(true); s.t(200, 900, 0.3, 0.2, "sawtooth"); }]),
+  // A horn, a diesel, brakes that did not happen. Then all of it again.
+  bus: inOrder(every(1, 3, 1, (s) => s.t(1900, 1850, 0.05, 0.05)), ...[2.95, 5.5].map((t): Cue => [t, (s) => { for (const f of [233, 294, 349]) { s.t(f, f, 0.22, 0.2, "sawtooth"); s.t(f, f * 0.98, 0.5, 0.2, "sawtooth", 0.28); } }]), ...[3.2, 5.7].map((t): Cue => [t, (s) => { s.t(48, 92, 0.85, 0.5, "sawtooth"); s.n(300, 0.85, 0.5, 1100); }]), ...[4.05, 6.55].map((t): Cue => [t, (s) => { s.boom(1.4); s.n(3200, 0.3, 0.7, 400); s.t(92, 44, 1, 0.45, "sawtooth"); s.n(1100, 1, 0.5, 200); s.t(500, 1500, 0.45, 0.14, "sine", 0.05); }]), [5.1, (s) => s.thud(1.2)], [7.65, (s) => s.thud(1.3)]),
+  // Everybody typing at once, and then a circus.
+  ban: inOrder(every(1.05, 3, 0.13, (s, i) => s.t(880 + (i % 4) * 180, 1300 + (i % 4) * 180, 0.06, 0.09)), [3.1, (s) => { s.t(120, 900, 0.7, 0.2, "sawtooth"); s.run([0, 4, 7, 12], 196, 0.12, 0.4, 0.14, "square"); }], ...[4.55, 5.25, 5.95].map((t, i): Cue => [t, (s) => { s.boom(0.8 + i * 0.3); s.ding(180 - i * 20, 0.6, 0.35); s.t(1400 - i * 260, 300, 0.25, 0.22, "square"); s.n(400, 0.3, 0.5, 120, "lowpass"); }]), ...[4.38, 5.08, 5.78].map((t): Cue => [t, (s) => s.whoosh(true)]), [6.75, (s) => { s.t(200, 1700, 0.25, 0.25); s.n(2600, 0.1, 0.4, 900); }], [7, (s) => s.run([12, 7, 4, 0], 392, 0.1, 0.25, 0.13, "square")]),
+  // A music box, wound too tight, and somebody in it.
+  gift: inOrder(every(0.3, 3.9, 0.21, (s, i) => s.ding(784 * 2 ** ([0, 4, 7, 4, 5, 9, 7, 4, 2, 5, 4, 0, 2, -1, 0, 0][i % 16] / 12), 0.4, 0.1)), every(2.7, 3.9, 0.08, (s, i) => s.n(600, 0.04, 0.1 + i * 0.02, 250)), [3.95, (s) => { s.t(300, 1500, 0.2, 0.25, "square"); s.run([0, 4, 7, 12, 16], 523, 0.06, 0.4, 0.15); s.whoosh(true); }], [4.45, (s) => s.thud(0.6)], ...[4.95, 5.4, 6].map((t): Cue => [t, (s) => s.whoosh(true)]), ...[5.05, 5.5, 6.1].map((t, i): Cue => [t, (s) => { s.thud(1 + i * 0.2); s.n(3200, 0.05, 0.4, 900); }]), [6.95, (s) => { s.thud(1.1); s.whoosh(false); s.t(300, 900, 0.3, 0.16); }], [7.62, (s) => { s.clack(); s.thud(0.8); }], [8.1, (s) => s.run([12, 7, 4, 0], 784, 0.12, 0.5, 0.1)]),
+  // Tick, tock, and the tape going the wrong way.
+  rewind: inOrder(every(0.8, 8, 0.5, (s, i) => s.t(i % 2 ? 1100 : 1500, 900, 0.03, 0.14, "square")), ...[1.75, 4.05, 6.35].map((t): Cue => [t, (s) => s.whoosh(true)]), ...[2.95, 5.25, 7.55].map((t): Cue => [t, (s) => { s.t(260, 1700, 0.5, 0.2, "sawtooth"); s.n(900, 0.5, 0.4, 6000); for (let q = 0; q < 6; q += 1) s.t(700 + q * 170, 1200 + q * 170, 0.05, 0.12, "square", q * 0.08); }]), [8.45, (s) => s.t(1600, 200, 0.35, 0.22)], [8.8, (s) => { s.boom(1.3); s.ding(131, 3, 0.5); s.ding(196, 2.6, 0.3); }], [9.5, (s) => s.ding(131, 2, 0.3)]),
+  // Something is alive in there.
+  cook: inOrder(every(0.6, 6.8, 0.17, (s, i) => s.t(110 + ((i * 37) % 90), 260 + ((i * 53) % 160), 0.09, 0.16)), [0.4, (s) => { s.thud(0.9); s.ding(160, 0.9, 0.25); }], [1.6, (s) => s.mouth(130, 190, 0.6, 0.22, ["u", "o"], 0, 0.4)], [2.7, (s) => s.n(500, 0.25, 0.3, 1300)], [4.4, (s) => { s.n(900, 0.09, 0.35, 300); s.t(320, 120, 0.18, 0.3); }], ...[4.9, 5.5, 6.1].map((t, i): Cue => [t, (s) => { s.fart(0.3 + i * 0.1, 0.7, 70 + i * 14); s.mouth(210 + i * 50, 130, 0.4, 0.22, ["o", "u"], 0, 0.3); }]), [6.2, (s) => { s.t(180, 1500, 0.7, 0.22, "triangle"); s.n(400, 0.7, 0.3, 3000); }], [6.9, (s) => { s.boom(1.6); s.fart(0.8, 1.4, 60); s.n(3000, 0.5, 0.6, 200); }], [7.9, (s) => s.thud(1.2)]),
+  // Do not listen with headphones.
+  crack: inOrder(...[1.9, 1.98, 2.05, 2.11].map((t): Cue => [t, (s) => { s.n(2600, 0.03, 0.8, 1400); s.t(1500, 300, 0.03, 0.4, "square"); }]), ...[2.9, 2.96, 3.02].map((t): Cue => [t, (s) => { s.n(1700, 0.05, 0.9, 700); s.t(900, 160, 0.05, 0.5, "square"); }]), every(3.8, 5.15, 0.2, (s, i) => s.t(90 + i * 14, 100 + i * 16, 0.2, 0.12 + i * 0.02, "sawtooth")), [5.2, (s) => { for (let q = 0; q < 7; q += 1) { s.n(1500 - q * 150, 0.06, 0.8, 300, "bandpass", q * 0.045); s.t(700 - q * 70, 90, 0.06, 0.45, "square", q * 0.045); } s.boom(1.7); s.n(240, 1.2, 0.8, 60, "lowpass"); }], [5.55, (s) => s.mouth(520, 180, 0.9, 0.3, ["a", "u"])], [6.6, (s) => { s.boom(1.1); s.t(200, 1600, 0.5, 0.2); s.n(500, 0.6, 0.6, 2600); }], [7.55, (s) => s.thud(1.3)]),
+  // You could hear one drop.
+  pins: inOrder([0.95, (s) => { s.ding(2637, 0.6, 0.2); s.ding(3136, 0.4, 0.12, 0.14); s.ding(2794, 0.3, 0.08, 0.24); }], [2.75, (s) => { s.t(2400, 600, 0.12, 0.3); s.mouth(420, 720, 0.7, 0.32, ["a", "e"]); }], every(3.1, 4.8, 0.4, (s) => s.thud(0.45)), every(4.1, 4.9, 0.05, (s, i) => s.ding(1760 + i * 90, 0.3, 0.07)), ...[5.5, 5.85, 6.2].map((t): Cue => [t, (s) => { for (let q = 0; q < 8; q += 1) { s.n(5200, 0.03, 0.35, 2600, "bandpass", q * 0.014); s.t(2600 + q * 90, 900, 0.03, 0.12, "sine", q * 0.014); } }]), [6.4, (s) => s.t(400, 1500, 0.4, 0.16, "sawtooth")], [7.1, (s) => { s.boom(1.1); s.ding(880, 1.6, 0.35); s.clack(); }], [7.65, (s) => s.ding(2637, 0.7, 0.12)]),
 };

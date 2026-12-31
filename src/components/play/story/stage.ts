@@ -12,7 +12,7 @@ import { finOf } from "../fight/finishers";
 import type { Fighter } from "../fight/engine";
 import { Cat } from "../fight/lulu";
 import { aimOf, applyPose, forget, headOf, LYING, poseFrom, poseOf, type Q, type Show } from "../fight/poses";
-import { Supers, type Act, type Fx } from "../fight/supers";
+import { Supers, type Fx } from "../fight/supers";
 import type { Actor, Story, StoryEvent } from "./engine";
 import { DECK, Scenery, skyOf } from "./scenery";
 
@@ -239,7 +239,7 @@ export class Stage {
       if ("talk" in b) steps(b.talk);
       if ("fight" in b) {
         const n: Record<string, number> = {};
-        for (const f of b.fight) { need(f.look, (n[f.look] = (n[f.look] ?? 0) + 1)); if (f.special) for (const id of f.look === "hafsa" ? ["aasiya"] : f.look === "mujahid" ? ["mujahid", "dread"] : [f.look]) special.add(id); }
+        for (const f of b.fight) { need(f.look, (n[f.look] = (n[f.look] ?? 0) + 1)); if (f.special) special.add(f.look); }
         for (const m of b.mid ?? []) steps(m.talk);
       }
     }
@@ -459,8 +459,8 @@ export class Stage {
 
   private placeActors(dt: number) {
     const g = this.g, s = g.special;
-    let acts: { by: Act; to: Act } | null = null;
-    if (s) acts = this.supers.play(s, this.doll(s.by).rig, this.doll(s.to).rig, this.time, dt);
+    let acts: ReturnType<Supers["play"]> | null = null;
+    if (s) acts = this.supers.play(s, this.doll(s.by).rig, this.doll(s.to).rig, this.time, dt, s.all.slice(1).map((a) => ({ rig: this.doll(a).rig, x: a.x, z: this.doll(a).z })));
     else this.supers.hide();
     this.rope.visible = false;
     this.camGear.visible = false;
@@ -472,7 +472,7 @@ export class Stage {
       if (d.base !== a.base) { bodyOf(rig).shift((d.base - a.base) / size); d.base = a.base; }
       d.frame.position.y = d.base;
       d.frame.scale.setScalar(size);
-      const act = s && acts ? (s.by === a ? acts.by : i >= 0 ? acts.to : null) : null;
+      const act = s && acts ? (s.by === a ? acts.by : i > 0 ? acts.guests?.[i - 1] ?? acts.to : i === 0 ? acts.to : null) : null;
       const z = act ? (act.z ?? 0) - (i > 0 ? (i % 2 ? 0.75 : -0.45) : 0) : this.depth(a);
       d.z += (z - d.z) * (1 - Math.exp(-dt * (act ? 30 : a.climb ? 14 : 8)));
       const line = g.line?.key === a.key && g.mode === "talk";
@@ -483,7 +483,7 @@ export class Stage {
       if (act && s) {
         const lying = act.pose === LYING, mood = act.mood ?? g.mood(a);
         // The hands of the one in front go on the desk. The others have no desk.
-        applyPose(rig, poseFrom(act.pose), act.snap ?? 16, dt, { mood, time: this.time + max(0, i) * 0.7, talk: talk && mood !== "asleep", face: a.face, x: (a.x + (act.x ?? 0)) / size, y: (act.y ?? 0) / size, feel: 0.5, real: act.real, reach: i > 0 || size > 1.05 ? undefined : act.reach, z: zz, limp: lying ? 0.95 : (act.y ?? 0) > 0.3 && i >= 0 && s.id !== "jakho" ? 0.75 : 0 });
+        applyPose(rig, poseFrom(act.pose), act.snap ?? 16, dt, { mood, time: this.time + max(0, i) * 0.7, talk: talk && mood !== "asleep", face: a.face, x: (a.x + (act.x ?? 0)) / size, y: (act.y ?? 0) / size, feel: 0.5, real: act.real, reach: (i > 0 && !acts?.guests) || size > 1.05 ? undefined : act.reach, z: zz, limp: lying ? 0.95 : (act.y ?? 0) > 0.3 && i >= 0 && s.id !== "jakho" ? 0.75 : 0 });
         d.limbOn = "";
       } else {
         const show = this.showOf(a, d);
@@ -554,7 +554,7 @@ export class Stage {
   }
   private arm(a: Actor, d: Doll, dt: number) {
     const gun = d.gun!, f = a.face;
-    gun.visible = d.rig.bones !== null && d.rig.root.visible && a.out < 0.6 && !a.held;
+    gun.visible = d.rig.bones !== null && d.rig.root.visible && a.out < 0.6 && !a.held && !(this.g.special?.id === "biryani" && this.g.special.all.includes(a));
     d.flash!.visible = a.shot < 0.07;
     if (!gun.visible) return;
     const R = this.hand(d.rig, "handR", this.v), L = this.hand(d.rig, "handL", this.w);
@@ -716,7 +716,7 @@ export class Stage {
     const half = (dist: number) => dist * 0.325 * wide;
     if (s && s.t < FLASH && !s.show) { x = s.by.x; ly = tallOf(s.by) * 0.86; y = ly - 0.12; d = 2.7 - s.t * 0.5; side = s.by.face * 0.7; k = 16; }
     else if (s) {
-      d = s.all.length > 2 ? 9.5 : s.id === "moses" || s.id === "assel" ? 8.3 : s.id === "time" ? 7.2 : 6.2;
+      d = s.all.length > 2 ? 9.5 + max(0, s.all.length - 6) * 0.7 : s.id === "moses" || s.id === "assel" || s.id === "bus" ? 8.3 : s.id === "time" ? 7.2 : 6.2;
       x = s.at + (s.all.length > 2 ? s.by.face * 1.6 : 0); ly = s.id === "time" ? 1.9 : 1.5; y = 1.8; side = sin(s.t * 0.5) * 0.8; k = 7;
       const hits = superOf(s.id).hits;
       if (!s.show && s.t > hits[hits.length - 1][0]) { d = 5.4; x = s.at + s.by.face * 0.9; ly = 1.3; }
@@ -799,7 +799,8 @@ export class Stage {
   frame(real: number) {
     const g = this.g;
     if (this.drawn && this.power.tick(real)) {
-      if (this.quality === 0) { this.renderer.shadowMap.autoUpdate = false; this.light.shadow.intensity = 0; }
+      this.renderer.shadowMap.autoUpdate = this.quality > 0;
+      this.light.shadow.intensity = this.quality > 0 ? 1 : 0;
       this.resize();
     }
     this.time += real;

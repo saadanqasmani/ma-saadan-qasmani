@@ -403,11 +403,12 @@ export class World {
     this.camera.aspect = w / h;
   }
 
-  /** Drops detail, never the other way, when a device cannot keep up. */
+  /** Drops detail when a device cannot keep up, and brings it back when it can. */
   private pace(dt: number) {
     if (!this.drawn || !this.power.tick(dt)) return;
     // Turning the light's shadow off outright would rebuild every material on the spot.
-    if (this.quality === 0) { this.renderer.shadowMap.autoUpdate = false; this.sun.shadow.intensity = 0; }
+    this.renderer.shadowMap.autoUpdate = this.quality > 0;
+    this.sun.shadow.intensity = this.quality > 0 ? 1 : 0;
     this.resize();
   }
   /** Nothing is shown until everything has been built once, or it has taken too long. */

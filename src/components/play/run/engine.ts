@@ -11,6 +11,7 @@ import { F, Runner, resetRunnerMaterials } from "./runner";
 import { Particles } from "./particles";
 import { Sound } from "./sound";
 import { World } from "./world";
+import { Pace } from "../race/power";
 
 /*
  * One phone's race.
@@ -98,8 +99,7 @@ export class Engine {
 
   private post: { target: THREE.WebGLRenderTarget; scene: THREE.Scene; cam: THREE.OrthographicCamera; mat: THREE.ShaderMaterial };
   private trip = 0;
-  private quality = 2;
-  private slow = 0;
+  private pace = new Pace();
 
   /* my runner */
   private lane: number;
@@ -140,7 +140,7 @@ export class Engine {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.05;
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = this.pace.quality > 0;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.domElement.className = "run-canvas";
     o.mount.appendChild(this.renderer.domElement);
@@ -295,7 +295,7 @@ export class Engine {
   private resize() {
     const w = this.o.mount.clientWidth || 1;
     const h = this.o.mount.clientHeight || 1;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, this.quality));
+    this.renderer.setPixelRatio(this.pace.ratio(w, h));
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.fov = w < h ? 76 : 58;
@@ -817,17 +817,16 @@ export class Engine {
     if (now - this.hudAt > 90) this.pushHud();
   };
 
-  /** Drops detail on a phone that cannot keep up, and never raises it again. */
+  /** Drops detail on a phone that cannot keep up, and brings it back when it can. */
   private tune(real: number) {
-    if (this.clock < 1 || real > 0.2) return;
-    this.slow = this.slow * 0.97 + (real > 0.024 ? 0.03 : 0);
-    if (this.slow < 0.6 || this.quality <= 0.8) return;
-    this.slow = 0;
-    this.quality = Math.min(this.quality, devicePixelRatio || 1) * 0.78;
-    if (this.quality < 1.1 && this.renderer.shadowMap.enabled) {
-      this.world.sun.castShadow = false;
-    }
+    if (this.clock < 1 || real > 0.2 || !this.pace.tick(real)) return;
+    this.shade();
     this.resize();
+  }
+  /** Taking the light's shadow away altogether would rebuild every material on the spot. */
+  private shade() {
+    this.renderer.shadowMap.autoUpdate = this.pace.quality > 0;
+    this.world.sun.shadow.intensity = this.pace.quality > 0 ? 1 : 0;
   }
 
   /**

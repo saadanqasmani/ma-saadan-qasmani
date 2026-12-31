@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { castOf, SCALE, type Look } from "@/lib/play/race/cast";
 import type { Mood } from "@/lib/play/race/moods";
+import { specialsOf } from "@/lib/play/fight/rules";
 import { Shape } from "../race/models";
 import { buildRig, type Rig } from "../race/people";
 import type { Special } from "./engine";
@@ -25,12 +26,16 @@ export type Fx = {
 };
 
 const ASKER: Look = { id: "asker", rests: "fierce", name: "Asker", line: "", tall: 1.88 };
+/** Somebody else it is being done to, further back: where they are, and how far from the front row. */
+export type Guest = { rig: Rig; x: number; z: number };
 /** Half a plate, and how far round towards themselves people hold it. */
 const PLATE = 0.3;
 const GRIP = 0.4;
 type Hand = "handL" | "handR";
 /** How much bigger two of him are. */
 const GIANT = 1.5;
+/** What catches fire, in order. */
+const PARTS = ["head", "chest", "armL", "armR", "spine", "hips", "foreR", "legL", "legR", "shinL", "shinR"] as const;
 const RAINBOW = [0xff2d55, 0xff8a1e, 0xffe02e, 0x3ddc5b, 0x2da8ff, 0x7a4dff, 0xff5ad1];
 const { sin, cos, abs, min, max, sqrt, PI } = Math;
 const step = (a: number, b: number, x: number) => { const v = max(0, min(1, (x - a) / (b - a))); return v * v * (3 - 2 * v); };
@@ -88,6 +93,9 @@ export class Supers {
   private rice!: THREE.Mesh;
   private flames: THREE.Sprite[] = [];
   private lulu: Cat | null = null;
+  private friend: Rig | null = null;
+  /** For when he cooks for the whole room: a plate, what is on it, and a fire, each. */
+  private plates: { plate: THREE.Object3D; rice: THREE.Object3D; fire: THREE.Sprite[] }[] = [];
   private slashes: THREE.Mesh[] = [];
   private rain: THREE.Mesh[] = [];
   private late: (() => void) | null = null;
@@ -98,7 +106,8 @@ export class Supers {
 
   constructor(scene: THREE.Scene, private paint: THREE.Material, looks: string[], private fx: Fx) {
     scene.add(this.group);
-    const has = (id: string) => looks.includes(id);
+    const all = new Set(looks.flatMap((l) => [l, ...specialsOf(l)]));
+    const has = (id: string) => all.has(id);
     const make = (name: string, s: Shape) => {
       const m = new THREE.Mesh(s.done(), this.paint);
       m.castShadow = true; m.visible = false; m.frustumCulled = false;
@@ -281,6 +290,102 @@ export class Supers {
       this.junk.push(mat, { dispose: () => this.scarf.geometry.dispose() });
       this.group.add(this.scarf);
     }
+    // A picture that always faces the front row.
+    const card = (name: string, w: number, h: number, size: number, draw: (g: CanvasRenderingContext2D) => void) => {
+      const tex = words("", w, h, draw);
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+      const q = new THREE.Sprite(mat), hold = new THREE.Group();
+      q.scale.set(size, (size * h) / w, 1);
+      hold.add(q); hold.visible = false;
+      this.junk.push(tex, mat);
+      this.things[name] = hold;
+      this.group.add(hold);
+    };
+    const shout = (name: string, text: string, size: number, ink: string, edge = "#0a0614") => card(name, 512, 192, size, (g) => {
+      g.font = "italic 900 118px 'Arial Black', Impact, sans-serif"; g.lineJoin = "round"; g.lineWidth = 30; g.strokeStyle = edge; g.strokeText(text, 256, 100, 470); g.fillStyle = ink; g.fillText(text, 256, 100, 470);
+    });
+    if (has("bus")) {
+      // The front of it is at the origin: that is the part that matters.
+      const q = new Shape().box(6.4, 1.75, 2.1, -3.2, 1.75, 0, 0xffc21e, { r: 0.14 }).box(6.42, 0.55, 2.12, -3.2, 0.72, 0, 0xc8202c, { r: 0.08 }).box(6.1, 0.14, 1.9, -3.2, 2.68, 0, 0xfff3d8, { r: 0.05 }).box(0.06, 1.05, 1.8, 0, 1.75, 0, 0x16304a, { r: 0.02, glow: 0.15 }).box(0.16, 0.2, 2.16, 0.02, 0.5, 0, 0x2a2a30);
+      for (const z of [-1.06, 1.06]) for (let i = 0; i < 5; i += 1) q.box(0.95, 0.75, 0.04, -0.85 - i * 1.18, 1.95, z, 0x9fc4d8, { r: 0, glow: 0.1 });
+      for (const z of [-0.78, 0.78]) q.ball(0.15, 0.02, 0.86, z, 0xfffbe0, { sx: 0.5, glow: 4 }).cyl(0.02, 0.02, 0.4, 0.12, 2.2, z * 1.45, 0x2a2a30).box(0.08, 0.26, 0.16, 0.14, 2, z * 1.45, 0x2a2a30);
+      for (const x of [-1.25, -5.1]) for (const z of [-0.92, 0.92]) q.cyl(0.46, 0.46, 0.26, x, 0.46, z, 0x17171c, { rx: PI / 2, seg: 20 }).cyl(0.2, 0.2, 0.28, x, 0.46, z, 0xc8ccd4, { rx: PI / 2 });
+      const bus = make("bus", q);
+      const tex = words("4 AM  24/7", 512, 96, (g) => { g.fillStyle = "#120d08"; g.fillRect(0, 0, 512, 96); g.fillStyle = "#ffb52e"; g.font = "900 70px 'Courier New', monospace"; });
+      const mat = new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(1.5, 1.5, 1.5) }), g = new THREE.PlaneGeometry(1.5, 0.28), w = new THREE.PlaneGeometry(2.6, 0.38);
+      const front = new THREE.Mesh(g, mat), near = new THREE.Mesh(w, mat), far = new THREE.Mesh(w, mat);
+      front.position.set(0.05, 2.45, 0); front.rotation.y = PI / 2;
+      near.position.set(-3.2, 1.3, 1.07); far.position.set(-3.2, 1.3, -1.07); far.rotation.y = PI;
+      bus.add(front, near, far);
+      this.junk.push(tex, mat, g, w);
+      shout("honk", "BEEEP!", 1.9, "#ffe14a");
+    }
+    if (has("ban")) {
+      const q = new Shape().cyl(0.045, 0.055, 1.9, 0, 0.95, 0, 0x6b3a1c).cyl(0.36, 0.36, 0.95, 0, 2, 0, 0xd8182a, { rz: PI / 2, seg: 24 });
+      for (const x of [-0.5, 0.5]) q.cyl(0.41, 0.41, 0.12, x, 2, 0, 0xffc94a, { rz: PI / 2, seg: 24, glow: -0.5 });
+      const mallet = make("hammer", q);
+      const tex = words("BAN", 256, 160, (g) => { g.fillStyle = "#fff"; g.font = "900 120px 'Arial Black', Impact, sans-serif"; });
+      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }), g = new THREE.PlaneGeometry(0.66, 0.42);
+      this.junk.push(tex, mat, g);
+      for (const z of [1, -1]) { const m = new THREE.Mesh(g, mat); m.position.set(0, 2, z * 0.375); m.rotation.y = z > 0 ? 0 : PI; mallet.add(m); }
+      ["BAN", "LOL", "BAN!!", "yes BAN", "W", "BAN", "do it", "BANNN", "RIP", "BAN"].forEach((text, i) => card(`chat${i}`, 256, 96, 0.8, (g) => {
+        g.fillStyle = ["#7a3dff", "#ff3d8a", "#12a5b8", "#e0381e"][i % 4]; g.beginPath(); g.roundRect(6, 8, 244, 78, 30); g.fill();
+        g.fillStyle = "#fff"; g.font = "900 46px system-ui, sans-serif"; g.fillText(text, 128, 49, 220);
+      }));
+    }
+    if (has("gift")) {
+      const face = 0xff4fa0, bow = 0xffe14a;
+      make("box", new Shape().box(0.7, 0.05, 0.7, 0, 0.03, 0, face).box(0.05, 0.62, 0.7, -0.33, 0.33, 0, face).box(0.05, 0.62, 0.7, 0.33, 0.33, 0, face).box(0.7, 0.62, 0.05, 0, 0.33, -0.33, face).box(0.7, 0.62, 0.05, 0, 0.33, 0.33, face).box(0.13, 0.63, 0.73, 0, 0.33, 0, bow, { r: 0 }).box(0.73, 0.63, 0.13, 0, 0.33, 0, bow, { r: 0 }).box(0.6, 0.01, 0.6, 0, 0.5, 0, 0x1a0a1a, { r: 0 }));
+      make("lid", new Shape().box(0.8, 0.13, 0.8, 0, 0.05, 0, face).box(0.14, 0.14, 0.81, 0, 0.055, 0, bow, { r: 0 }).box(0.81, 0.14, 0.14, 0, 0.055, 0, bow, { r: 0 }).ring(0.11, 0.035, -0.11, 0.2, 0, bow, { rz: 0.5 }).ring(0.11, 0.035, 0.11, 0.2, 0, bow, { rz: -0.5 }).ball(0.05, 0, 0.15, 0, bow));
+      shout("tada", "TA-DAAA!", 1.7, "#ff8ad0");
+      // What is in it.
+      this.friend = buildRig(castOf("hafsa"), { fine: true });
+      this.friend.root.visible = false;
+      this.junk.push(this.friend);
+      this.group.add(this.friend.root);
+    }
+    if (has("rewind")) {
+      const face = new Shape().cyl(1.15, 1.15, 0.12, 0, 0, 0, 0xfff6e0, { rx: PI / 2, seg: 48 }).ring(1.17, 0.09, 0, 0, 0, 0xffc94a, { seg: 48, glow: -0.5 });
+      for (let i = 0; i < 12; i += 1) { const a = (i / 12) * PI * 2; face.box(i % 3 ? 0.05 : 0.1, i % 3 ? 0.14 : 0.24, 0.03, sin(a) * 0.93, cos(a) * 0.93, 0.07, 0x1d1420, { rz: -a, r: 0 }); }
+      const dial = make("clock", face);
+      const spot = (n: string, w: number, h: number, z: number, c: number) => { const m = new THREE.Mesh(new Shape().box(w, h, 0.03, 0, h / 2 - 0.1, 0, c, { r: 0 }).ball(0.07, 0, 0, 0, c).done(), this.paint); m.position.z = z; m.name = n; this.junk.push(m.geometry); dial.add(m); };
+      spot("short", 0.09, 0.62, 0.1, 0x1d1420); spot("long", 0.055, 0.92, 0.13, 0xd8182a);
+      card("back", 320, 160, 1.15, (g) => { g.fillStyle = "#59f3ff"; g.strokeStyle = "#0a0614"; g.lineWidth = 14; g.lineJoin = "round"; for (const x of [30, 160]) { g.beginPath(); g.moveTo(x, 80); g.lineTo(x + 125, 16); g.lineTo(x + 125, 144); g.closePath(); g.stroke(); g.fill(); } });
+    }
+    if (has("cook")) {
+      make("cauldron", new Shape().lathe([[0.001, 0.12], [0.34, 0.14], [0.52, 0.36], [0.52, 0.6], [0.42, 0.78], [0.49, 0.84], [0.46, 0.87], [0.38, 0.8], [0.44, 0.7]], 0, 0, 0, 0x24242c, { seg: 32, glow: -0.4 }).cyl(0.41, 0.41, 0.03, 0, 0.74, 0, 0x7bd92a, { seg: 30, glow: 0.7 }).cyl(0.04, 0.04, 0.2, 0.3, 0.1, 0.2, 0x24242c).cyl(0.04, 0.04, 0.2, -0.3, 0.1, 0.2, 0x24242c).cyl(0.04, 0.04, 0.2, 0, 0.1, -0.35, 0x24242c));
+      // It has eyes. It should not have eyes.
+      make("stew", new Shape().ball(0.23, 0, 0.02, 0, 0x7bd92a, { sy: 0.75, glow: 0.5 }).ball(0.085, -0.1, 0.17, 0.13, 0xffffff, { glow: 0.3 }).ball(0.085, 0.1, 0.17, 0.13, 0xffffff, { glow: 0.3 }).ball(0.04, -0.1, 0.18, 0.2, 0x101014).ball(0.04, 0.1, 0.18, 0.2, 0x101014));
+      make("spoon", new Shape().cyl(0.016, 0.016, 0.5, 0, -0.2, 0, 0x8a5a30).ball(0.085, 0, -0.47, 0, 0x8a5a30, { sy: 0.6 }).ball(0.07, 0, -0.44, 0, 0x8ef03a, { sy: 0.7, glow: 0.8 }));
+      const hat = new Shape().cyl(0.135, 0.13, 0.15, 0, 0.07, 0, 0xffffff, { seg: 24 });
+      for (let i = 0; i < 6; i += 1) hat.ball(0.1, cos((i / 6) * PI * 2) * 0.1, 0.2, sin((i / 6) * PI * 2) * 0.1, 0xffffff);
+      make("toque", hat.ball(0.13, 0, 0.25, 0, 0xffffff));
+    }
+    if (has("crack")) {
+      const hole = new Shape().cyl(0.95, 0.95, 0.02, 0, 0.02, 0, 0x050208, { seg: 11 });
+      for (let i = 0; i < 13; i += 1) { const a = (i / 13) * PI * 2 + (i % 2) * 0.2; hole.box(0.42, 0.2, 0.36, cos(a) * 1, 0.05, sin(a) * 1, [0x8a7a6e, 0x75665c, 0x9a8a7a][i % 3], { ry: -a, rz: 0.5 + (i % 3) * 0.12, rx: (i % 2) * 0.2, r: 0.02 }); }
+      make("hole", hole);
+      const split = new Shape();
+      const zig = [0, 0.16, -0.13, 0.12, -0.1, 0.05];
+      for (let i = 0; i < 5; i += 1) { const x0 = i / 5, z0 = zig[i], z1 = zig[i + 1], L = Math.hypot(0.2, z1 - z0) + 0.03; split.box(L, 0.012, 0.1, x0 + 0.1, 0.02, (z0 + z1) / 2, 0x050208, { ry: -Math.atan2(z1 - z0, 0.2), r: 0 }).box(L, 0.008, 0.16, x0 + 0.1, 0.012, (z0 + z1) / 2, 0xff7a1e, { ry: -Math.atan2(z1 - z0, 0.2), r: 0, glow: 1.4 }); }
+      make("split", split);
+      for (const [i, text] of ["crick", "CRACK", "KRRAKK!!"].entries()) shout(`crack${i}`, text, [1.1, 1.4, 2.4][i], ["#fff3c0", "#ffd23f", "#ff5a2a"][i]);
+    }
+    if (has("pins")) {
+      const pin = new Shape().cyl(0.008, 0.003, 0.34, 0, -0.17, 0, 0xe6ecf4, { glow: -0.5 });
+      const tips = [0xff4fa0, 0x2ce0d8, 0xffd23f, 0xb070ff].map((c) => new THREE.Mesh(new Shape().ball(0.042, 0, 0.02, 0, c, { glow: 0.5 }).done(), this.paint));
+      const shaft = pin.done();
+      this.junk.push(shaft, ...tips.map((m) => m.geometry));
+      for (let i = 0; i < 24; i += 1) {
+        const m = new THREE.Group();
+        m.add(new THREE.Mesh(shaft, this.paint), tips[i % 4].clone());
+        m.visible = false;
+        this.things[`pin${i}`] = m;
+        this.group.add(m);
+      }
+      // As tall as a person, and it closes.
+      make("safety", new Shape().cap(0.045, 1.5, -0.2, 0, 0, 0xdfe6f0, { glow: -0.7 }).cap(0.035, 1.5, 0.2, 0, 0, 0xdfe6f0, { glow: -0.7 }).ring(0.2, 0.045, 0, -0.78, 0, 0xdfe6f0, { rz: PI, arc: PI, glow: -0.7 }).ball(0.29, 0, 0.82, 0, 0xffc94a, { sy: 0.75, sz: 0.45, glow: -0.4 }));
+    }
   }
 
   private first(key: string, when: boolean) {
@@ -304,8 +409,10 @@ export class Supers {
     for (const m of [...this.guns, ...this.tracers, ...this.beams]) m.visible = false;
     for (const r of this.boys) r.root.visible = false;
     for (const m of [...this.flames, ...this.slashes, ...this.rain]) m.visible = false;
+    for (const p of this.plates) { p.plate.visible = false; for (const f of p.fire) f.visible = false; }
     if (this.lulu) this.lulu.root.visible = false;
     if (this.pair) this.pair.twin.root.visible = this.pair.both.root.visible = false;
+    if (this.friend) this.friend.root.visible = false;
     if (this.scarf) this.scarf.visible = false;
     this.late = null;
   }
@@ -318,7 +425,7 @@ export class Supers {
   /** Where the words go when it is not the fighter himself who says them. */
   head(double: boolean, out: THREE.Vector3): THREE.Vector3 | null {
     const p = this.pair;
-    const r = p?.both.root.visible ? p.both : double && p?.twin.root.visible ? p.twin : null;
+    const r = p?.both.root.visible ? p.both : double && p?.twin.root.visible ? p.twin : double && this.friend?.root.visible ? this.friend : null;
     return r ? this.mouth(r, out) : null;
   }
 
@@ -364,10 +471,48 @@ export class Supers {
     return r.bones.head.localToWorld(out.set(0, y - 0.075, z + 0.03));
   }
 
+  /** Set light to somebody. `k`: how high it has got, for each part of them. */
+  private burn(list: THREE.Sprite[], who: Rig, time: number, d: number, k: (n: number) => number, bend: number) {
+    list.forEach((f, i) => {
+      const n = i % PARTS.length;
+      const b = who.bones?.[PARTS[n]];
+      const h = k(n);
+      // Each one licks up, thins out and starts again from the bottom.
+      const life = (time * (1.5 + (i % 5) * 0.17) + i * 0.37) % 1;
+      f.visible = Boolean(b) && h > 0.02;
+      if (!b || !f.visible) return;
+      b.getWorldPosition(f.position);
+      const a = i * 2.4 + Math.floor(time * 1.5 + i * 0.37) * 1.9;
+      f.position.x += cos(a) * 0.13; f.position.z += 0.1 + sin(a) * 0.12;
+      f.position.y += (n === 0 ? 0.14 : -0.12) + life * 0.32;
+      const wide = h * (n === 0 ? 0.62 : n < 6 ? 0.6 : 0.46);
+      f.scale.set(wide * (i % 2 ? -1 : 1), h * (0.75 + life * 0.75), 1);
+      f.material.opacity = sin(min(1, life * 1.15 + 0.1) * PI) ** 0.7;
+      f.material.rotation = sin(time * 9 + i * 1.7) * 0.2 - bend;
+    });
+  }
+  /** One more plate, and one more fire. */
+  private setting(i: number) {
+    let p = this.plates[i];
+    if (p) return p;
+    const plate = this.things.plate.clone(), rice = plate.children[0], fire: THREE.Sprite[] = [];
+    for (let n = 0; n < 13; n += 1) {
+      const mat = this.flames[0].material.clone();
+      const f = new THREE.Sprite(mat);
+      f.center.set(0.5, 0.15); f.visible = false;
+      this.junk.push(mat);
+      fire.push(f);
+      this.group.add(f);
+    }
+    this.group.add(plate);
+    p = this.plates[i] = { plate, rice, fire };
+    return p;
+  }
+
   private wrists = new Map<string, THREE.Vector3>();
   private dt = 0;
   /** One frame of whichever scene is on. */
-  play(s: Special, me: Rig, you: Rig, time: number, dt: number): { by: Act; to: Act } {
+  play(s: Special, me: Rig, you: Rig, time: number, dt: number, guests: Guest[] = []): { by: Act; to: Act; guests?: Act[] } {
     this.dt = dt;
     if (this.was !== s) { this.hide(); this.was = s; }
     const d = s.by.face;
@@ -700,6 +845,50 @@ export class Supers {
         if (this.first("whoof", t > 6.1)) { fx.shake(0.7); fx.spark(vx, 1.3, 0.3, 0xffa32e, 34, 7); }
         if (this.first("last", t > 8.1)) { fx.shake(1.1); fx.ring(V, 0.15, 0, 0xff7a1e, 9); fx.spark(V, 1, 0.3, 0xffc12e, 44, 9); }
 
+        const run = (t - 5.75) * 15;
+        const carry: Q = { aL: 0.75, eL: 1.2, aR: 0.75, eR: 1.2, oL: 0.12, oR: 0.12 };
+        const ablaze = (r: number): Q => ({ lL: sin(r) * 0.75 + 0.35, lR: -sin(r) * 0.75 + 0.35, kL: -0.7 - max(0, -sin(r)) * 0.9, kR: -0.7 - max(0, sin(r)) * 0.9, aL: 0.9, eL: 1.1, aR: 2.5 + sin(r * 1.1) * 0.45, oR: 0.45, eR: 0.5, bow: -0.12, nod: -0.35, tilt: sin(r * 0.5) * 0.25, twist: sin(r) * 0.25, lift: abs(sin(r)) * 0.12 });
+        const takeL = this.rim(-d, "handL"), takeR = this.rim(-d, "handR");
+        // Nobody goes without. Theirs come through the air, one after another, and what is on them is the same.
+        const serve: (() => void)[] = [];
+        const others = guests.map((g, i): Act => {
+          const set = this.setting(i), high = g.rig.look.tall * SCALE, late = i * 0.07;
+          const thrown = 2.75 + i * 0.13, caught = thrown + 0.65;
+          const amok = lit && !down ? 0.3 * step(5.75 + late, 6.2 + late, t) + sin((t - 5.75) * (4.6 + (i % 3) * 0.5) + i) * 0.3 * step(6, 6.4, t) : 0;
+          const lap = at(g.x + d * amok, B, 0.44, high * 0.6).setZ(B.z * 0.44 + g.z);
+          const ready = step(thrown, thrown + 0.5, t);
+          const chew = [4.45 + late, 5 + late].map((b) => (t - b) / 0.55).find((k) => k > 0 && k < 1) ?? -1;
+          const up = chew < 0 ? 0 : step(0.15, 0.5, chew) * (1 - step(0.8, 1, chew));
+          const busy = step(4.3, 4.45, t) * (1 - step(5.5, 5.65, t));
+          const face = this.mouth(g.rig);
+          const food = 1 - 0.62 * step(4.5 + late, 5.5 + late, t);
+          if (lit && !down) {
+            if (t < 6.4 && Math.random() < dt * 26) fx.puff(face.x + B.x * 0.15, face.y, face.z + 0.1, [0xff5a1f, 0xffc12e, 0xff2a10][Math.floor(Math.random() * 3)], 0.14, 0.4, [B.x * 4, 0.6 + Math.random(), B.z * 2], 1.2);
+            if (Math.random() < dt * 9) fx.puff(g.x + (Math.random() - 0.5) * 0.8, 0.5 + Math.random() * high * 0.8, g.z + 0.15, [0xff5a1f, 0xff8a1f, 0x5a4a4a][Math.floor(Math.random() * 3)], 0.26, 0.6, [0, 2.4, 0], 0.2);
+          }
+          if (this.first(`g${i}`, t > 6.1 + late)) fx.spark(g.x, 1.3, g.z + 0.3, 0xffa32e, 12, 6);
+          if (this.first(`h${i}`, t > 8.1)) fx.spark(g.x, 1, g.z + 0.3, 0xffc12e, 14, 8);
+          serve.push(() => {
+            set.plate.visible = t > thrown;
+            const k = min(1, (t - thrown) / (caught - thrown));
+            const c = this.held(g.rig, -d, t < 4.35 ? both : ["handL"]);
+            if (k < 1) { const from = at(bx, A, 0.6, mine * 0.6); from.lerp(c, k); from.y += sin(k * PI) * (0.9 + i * 0.12); c.copy(from); }
+            set.plate.position.set(c.x, max(0.06, c.y), c.z);
+            set.plate.rotation.set(0, k < 1 ? k * 9 : 0, k < 1 ? sin(k * PI) * 0.25 : 0);
+            set.rice.visible = !down;
+            set.rice.scale.set(0.55 + food * 0.45, food, 0.55 + food * 0.45);
+            this.burn(set.fire, g.rig, time + i * 0.31, d, (n) => step(5.95 + late + n * 0.05, 6.35 + late + n * 0.05, t) * (down ? 0.6 * (1 - step(8.4, 9.3, t)) : 1), 0);
+          });
+          return down ? { ...fall(8.1), x: d * (amok + 0.3 + min(0.7, (t - 8.1) * 2)) } : {
+            pose: lit ? ablaze(run * (0.94 + (i % 3) * 0.06) + i * 1.3) : t < thrown ? { tilt: t > 1 ? 0.12 : 0, nod: t > 1 && t < 2.6 ? 0.08 : 0 } : { ...carry, bow: 0.05 + up * 0.05, nod: 0.1 - up * 0.05 },
+            x: d * amok, snap: 16, mood: lit ? "shocked" : t < 0.9 ? undefined : t < 1.6 ? "calm" : t < 5.35 + late ? "happy" : "shocked",
+            reach: ready > 0.01 ? [
+              this.bring(g.rig, "handL", lap.clone().add(takeL), ready),
+              ...(lit ? [] : [this.bring(g.rig, "handR", lap.clone().add(takeR).lerp(lap.clone().setY(lap.y + 0.15).lerp(face.clone().addScaledVector(B, 0.1).setY(face.y - 0.03), up), busy), ready * (1 - step(5.6, 5.75, t)))]),
+            ] : undefined,
+          };
+        });
+
         const both: Hand[] = ["handL", "handR"];
         this.late = () => {
           const from = t < 2.65 ? this.held(me, d, ["handL"]) : this.held(me, d, both).lerp(this.held(me, d, ["handL"]), 1 - step(2.65, 2.85, t));
@@ -719,33 +908,15 @@ export class Supers {
           const bite = this.things.bite;
           bite.visible = u > 0.2 && u < 0.62;
           if (bite.visible) this.palm(you, "handR", bite.position, 0.075);
+          serve.forEach((q) => q());
           // Head first, then all the way down.
-          const parts = ["head", "chest", "armL", "armR", "spine", "hips", "foreR", "legL", "legR", "shinL", "shinR"] as const;
-          this.flames.forEach((f, i) => {
-            const n = i % parts.length;
-            const b = you.bones?.[parts[n]];
-            const k = step(5.95 + n * 0.05, 6.35 + n * 0.05, t) * (down ? 0.6 * (1 - step(8.4, 9.3, t)) : 1);
-            // Each one licks up, thins out and starts again from the bottom.
-            const life = (time * (1.5 + (i % 5) * 0.17) + i * 0.37) % 1;
-            f.visible = Boolean(b) && k > 0.02;
-            if (!b || !f.visible) return;
-            b.getWorldPosition(f.position);
-            const a = i * 2.4 + Math.floor(time * 1.5 + i * 0.37) * 1.9;
-            f.position.x += cos(a) * 0.13; f.position.z += 0.1 + sin(a) * 0.12;
-            f.position.y += (n === 0 ? 0.14 : -0.12) + life * 0.32;
-            const wide = k * (n === 0 ? 0.62 : n < 6 ? 0.6 : 0.46);
-            f.scale.set(wide * (i % 2 ? -1 : 1), k * (0.75 + life * 0.75), 1);
-            f.material.opacity = sin(min(1, life * 1.15 + 0.1) * PI) ** 0.7;
-            f.material.rotation = sin(time * 9 + i * 1.7) * 0.2 - (lit && !down ? cos((t - 5.75) * 5) * 0.22 * d : 0);
-          });
+          this.burn(this.flames, you, time, d, (n) => step(5.95 + n * 0.05, 6.35 + n * 0.05, t) * (down ? 0.6 * (1 - step(8.4, 9.3, t)) : 1), lit && !down ? cos((t - 5.75) * 5) * 0.22 * d : 0);
         };
 
-        const run = (t - 5.75) * 15;
         const step_ = abs(sin((t - 2.7) * 8)) * (walk > 0.02 && walk < 0.93 ? 1 : 0);
-        const carry: Q = { aL: 0.75, eL: 1.2, aR: 0.75, eR: 1.2, oL: 0.12, oR: 0.12 };
         const plateL = this.rim(d, "handL"), plateR = this.rim(d, "handR");
-        const takeL = this.rim(-d, "handL"), takeR = this.rim(-d, "handR");
         return {
+          guests: others,
           by: {
             pose: t < 4.15 ? { ...carry, bow: 0.06 + ladling * 0.2, nod: ladling * 0.15, ...(step_ ? { lL: 0.4 * sin((t - 2.7) * 8), kL: -0.35, lR: -0.4 * sin((t - 2.7) * 8), kR: -0.35 } : {}) } : t < 5.75 ? { aL: 0.5, aR: 0.5, eL: 1.9, eR: 1.9, hL: -0.7, hR: -0.7, tilt: 0.12, bow: -0.04 } : { ...FOLD, bow: -0.08, tilt: 0.1 },
             x: d * walk, snap: 16, mood: t < 5.75 ? "happy" : t < 6.8 ? "shocked" : "smug",
@@ -755,7 +926,7 @@ export class Supers {
             ] : undefined,
           },
           to: down ? { ...fall(8.1), x: d * (flee + 0.3 + min(0.7, (t - 8.1) * 2)) } : {
-            pose: lit ? { lL: sin(run) * 0.75 + 0.35, lR: -sin(run) * 0.75 + 0.35, kL: -0.7 - max(0, -sin(run)) * 0.9, kR: -0.7 - max(0, sin(run)) * 0.9, aL: 0.9, eL: 1.1, aR: 2.5 + sin(run * 1.1) * 0.45, oR: 0.45, eR: 0.5, bow: -0.12, nod: -0.35, tilt: sin(run * 0.5) * 0.25, twist: sin(run) * 0.25, lift: abs(sin(run)) * 0.12 } : t < 3.3 ? { tilt: t > 1 ? 0.12 : 0, nod: t > 1 && t < 2.6 ? 0.08 : 0 } : { ...carry, bow: 0.05 + lift * 0.05, nod: 0.1 - lift * 0.05 },
+            pose: lit ? ablaze(run) : t < 3.3 ? { tilt: t > 1 ? 0.12 : 0, nod: t > 1 && t < 2.6 ? 0.08 : 0 } : { ...carry, bow: 0.05 + lift * 0.05, nod: 0.1 - lift * 0.05 },
             x: d * flee, snap: 16,
             mood: lit ? "shocked" : t < 0.9 ? undefined : t < 1.6 ? "calm" : t < 5.35 ? "happy" : "shocked",
             reach: grab > 0.01 ? [
@@ -1015,6 +1186,251 @@ export class Supers {
           to: t > 1.95 ? { pose: LYING, mood: "out", snap: 30, y: 0 } : { pose: t < 1.4 ? { aL: 2.3, oL: 0.5, eL: 0.5 + sin(t * 12) * 0.3, tilt: -0.1 } : { nod: -0.6, bow: -0.15, aL: 1.9, aR: 1.9, eL: 1.2, eR: 1.2 }, mood: t < 1.4 ? "happy" : "shocked" },
         };
       }
+      case "bus": {
+        // He does not look round. It has never been late for him.
+        const one = 4.05, two = 6.55, speed = 17;
+        const bus = this.things.bus;
+        const passes: [number, 1 | -1][] = [[one, d as 1 | -1], [two, -d as 1 | -1]];
+        const now = passes.find(([h]) => t > h - 0.85 && t < h + 0.95);
+        bus.visible = Boolean(now);
+        if (now) {
+          const [h, way] = now;
+          const nose = vx - way * 0.35 + way * (t - h) * speed;
+          this.show("bus", nose, abs(sin(t * 30)) * 0.03, -0.95, 0, way === 1 ? 0 : PI, 0);
+          if (Math.random() < dt * 60) fx.puff(nose - way * (3 + Math.random() * 3), 0.2, 0.2, 0xd8c8b8, 0.4, 0.7, [-way * 2, 0.6, 0.6], 1.4);
+        }
+        const beep = passes.some(([h]) => t > h - 0.75 && t < h - 0.1);
+        if (beep) this.show("honk", X - (t < 5 ? d : -d) * 2.2, 2.75 + sin(t * 40) * 0.05, 0.4, 0, 0, 0, 1 + sin(t * 40) * 0.08); else this.things.honk.visible = false;
+        passes.forEach(([h], i) => { if (this.first(`bus${i}`, t > h)) { fx.shake(1.3); fx.ring(vx, 1.2, 0, 0xffe14a, 6); fx.spark(vx, 1.3, 0.2, 0xffe14a, 36, 9); for (let q = 0; q < 4; q += 1) fx.star(vx, 1.8, 0.2, (Math.random() - 0.5) * 5, 3 + Math.random() * 2, 1); } });
+        // Up over the roof, and down where they started.
+        const fly = (h: number, len: number, high: number) => max(0, sin(min(1, max(0, (t - h) / len)) * PI)) * high;
+        const front = step(1.2, 2, t);
+        const up1 = t > one && t < one + 1.05, sat = t > 5.55 && t < two;
+        return {
+          by: { pose: t < 1.2 ? { aL: 1.25, eL: 1.75, oL: 0.1, aR: 0.1, nod: 0.22, tilt: 0.1 } : t < 3 ? { ...FOLD, nod: -0.05, spin: 0.35 } : t < 3.5 ? { ...FOLD, aR: 1.5, eR: 0.15, oR: 0.4, hR: 0, spin: 0.35 } : t < 7.2 ? { ...FOLD, bow: -0.08, tilt: 0.1, spin: 0.55 } : { aL: 2, eL: 0.4, oL: 0.35, aR: -0.3, oR: 0.7, eR: 1.05, hR: -0.6, spin: 0.5 }, z: front * 0.95, mood: "smug", snap: 14 },
+          to: t > two ? { ...fall(two), x: -d * min(0.5, (t - two) * 2), y: fly(two, 1.1, 2.4), z: -0.5 }
+            : up1 ? { pose: { pitch: 1.25, spin: (t - one) * 9, aL: 2.4, aR: 2.2, oL: 1, oR: 1, lL: 0.8, lR: -0.4, kL: -0.8, kR: -0.6 }, y: fly(one, 1.05, 2.2), z: -0.5, mood: "shocked", snap: 40 }
+            : t > one && !sat ? { pose: LYING, z: -0.5, mood: "out", snap: 24 }
+            : sat ? { pose: { bow: 0.5, nod: 0.3, aR: 1.7, eR: 2.2, hR: -0.3, aL: 0.4, lL: 0.35, kL: -0.7, lR: -0.1, kR: -0.6, roll: sin(t * 5) * 0.12 }, z: -0.5, mood: t > two - 0.7 ? "shocked" : "dizzy", snap: 9 }
+            : { pose: t < 1.4 ? { tilt: 0.12 } : t < 3.1 ? { aR: 1.3, eR: 2, oR: 0.1, hR: -0.3, nod: 0.25, tilt: -0.1 } : { ...SCARED, twist: 0.4, look: 0.8 }, z: -0.5 * front, mood: t < 1.4 ? "calm" : t < 3.1 ? "smug" : "shocked" },
+        };
+      }
+      case "ban": {
+        // The people have voted. Three times, to be sure.
+        const blows = [4.55, 5.25, 5.95];
+        for (let i = 0; i < 10; i += 1) {
+          const k = (t - 1.05 - i * 0.2) / 1.5;
+          const m = this.things[`chat${i}`];
+          if (k > 0 && k < 1) this.show(`chat${i}`, bx + (i % 2 ? 1 : -1) * (0.55 + (i % 3) * 0.35) + sin(t * 4 + i) * 0.05, 1.1 + k * 2, 0.6, 0, 0, 0, min(1, k * 6) * (1 - step(0.8, 1, k)) + 0.01); else m.visible = false;
+        }
+        const grown = step(3.1, 3.8, t) * (1 - step(7.1, 7.4, t));
+        // Wound up behind him, down, and up again.
+        const swing = blows.reduce((v, h) => max(v, t < h ? step(h - 0.16, h, t) : 1 - step(h + 0.12, h + 0.45, t)), 0);
+        const down = t > 5.95 ? 1 : swing;
+        const sunk = blows.reduce((n, h) => n + step(h - 0.02, h + 0.05, t), 0) * 0.5;
+        const pop = t > 6.75;
+        const tall = you.look.tall * SCALE;
+        blows.forEach((h, i) => { if (this.first(`b${i}`, t > h)) { fx.shake(0.8 + i * 0.25); fx.ring(vx, 0.15, 0, 0xff3a3a, 5 + i * 2); fx.star(vx, tall - i * 0.5, 0.3, d, 2, 1); fx.star(vx, tall - i * 0.5, 0.3, -d, 2.4, 1); for (let q = 0; q < 6; q += 1) fx.puff(vx + (Math.random() - 0.5) * 1.2, 0.15, 0.4, 0xc8b8a8, 0.5, 0.8, [(Math.random() - 0.5) * 4, 1, 0.5], 1.3); } });
+        if (this.first("pop", pop)) { fx.spark(vx, 0.4, 0.3, 0xffe14a, 20, 7); fx.shake(0.4); }
+        this.late = () => {
+          const m = this.things.hammer;
+          m.visible = grown > 0.02;
+          if (!m.visible) return;
+          this.palm(me, "handR", this.a).add(this.palm(me, "handL", this.b)).multiplyScalar(0.5);
+          m.position.copy(this.a);
+          // From over his shoulder, to flat on top of them.
+          const top = max(0.32, tall - sunk + 0.36);
+          const reach = Math.atan2(top - this.a.y, abs(vx - this.a.x));
+          const angle = lerp(2.25, reach, down);
+          m.position.addScaledVector(this.b.set(d * cos(angle), sin(angle), 0), -0.12);
+          m.rotation.set(0, 0, d * (angle - PI / 2));
+          const far = Math.hypot(vx - this.a.x, top - this.a.y);
+          m.scale.setScalar(grown * lerp(1, far / 1.95, down));
+        };
+        return {
+          by: { pose: t < 1.2 ? { aL: 2.3, oL: 0.6, eL: 0.5, aR: 2.3, oR: 0.6, eR: 0.5, spin: 0.55, bow: -0.05 } : t < 3 ? { aL: 1.5 + sin(t * 9) * 0.35, oL: 0.6, eL: 1.7, aR: 1.5 - sin(t * 9) * 0.35, oR: 0.6, eR: 1.7, spin: 0.55, nod: -0.1 } : t < 7 ? { aL: lerp(2.7, 1.35, down), aR: lerp(2.9, 1.35, down), eL: lerp(1.3, 0.25, down), eR: lerp(1.3, 0.25, down), oL: -0.1, oR: -0.1, bow: lerp(-0.25, 0.45, down), lL: 0.55, kL: -0.5, lR: -0.4, kR: -0.2 } : { aL: 1.45, eL: 1.5, oL: 0.4, hL: 0.2, aR: 1.45, eR: 1.5, oR: 0.4, hR: 0.2, split: 0.18, spin: 0.6, roll: sin(t * 5) * 0.06 }, x: d * 0.55 * step(3, 3.8, t) * (1 - step(7, 7.5, t)), mood: t > 3.9 && t < 6.5 ? "fierce" : "happy", snap: t > 3.8 && t < 6.5 ? 34 : 14 },
+          to: pop ? { ...fall(6.75), y: max(0, sin(min(1, (t - 6.75) / 0.6) * PI)) * 1.5 } : { pose: t < 1.5 ? { tilt: 0.15 } : t < 3.1 ? { aL: 0.8, aR: 0.8, oL: 0.8, oR: 0.8, eL: 1.2, eR: 1.2, hL: 0.7, hR: 0.7, nod: -0.05 } : t < blows[0] ? { nod: -0.5, bow: -0.15, aL: 2, aR: 2, eL: 1.3, eR: 1.3 } : { aL: 0.05, aR: 0.05, oL: 0.02, oR: 0.02, eL: 0.05, eR: 0.05, nod: 0.1, tilt: sin(t * 20) * 0.15 }, y: -sunk, mood: t < 1.5 ? "calm" : t < blows[0] ? "shocked" : "dizzy", snap: 22 },
+        };
+      }
+      case "gift": {
+        // It is the thought that counts. The thought was Hafsa.
+        const punches = [5.05, 5.5, 6.1], pop = 3.95, home = 7.5;
+        const put = step(1.3, 1.95, t), size = (0.75 + put * 0.8) * step(0.2, 0.5, t) * (1 - step(8.8, 9.2, t)) || 0.001;
+        // At the back, out of everybody's way.
+        const gx = lerp(bx + d * 0.55, X - d * 0.3, put), gz = lerp(0.12, -0.75, put);
+        const gy = lerp(1.05, 0, put) + sin(put * PI) * 0.3;
+        const alive = (t > 2.7 && t < pop) || (t > home + 0.15 && t < home + 0.7);
+        const shaking = alive ? sin(t * 55) * 0.05 : 0, tall = you.look.tall * SCALE;
+        this.show("box", gx, gy, gz, 0, 0.2 + shaking, shaking, size);
+        // Up in the air for as long as she is out, and back on top of her.
+        const off = step(pop - 0.05, pop + 0.3, t) * (1 - step(home, home + 0.18, t));
+        this.show("lid", gx - d * off * 0.75, gy + 0.64 * size * (1 - off) + off * 0.06 + sin(off * PI) * 1.3, gz + off * 0.75, 0, 0.2 + shaking + off * 5, shaking * 2 + sin(off * PI) * 2, size);
+        const pal = this.friend;
+        if (pal) {
+          // One jump out, and one jump back.
+          const go = step(pop + 0.12, pop + 0.5, t), back = step(home - 0.65, home - 0.27, t), inside = 1 - step(pop, pop + 0.2, t) + step(home - 0.27, home - 0.04, t);
+          const out = go * (1 - back), air = max(sin(min(1, max(0, (t - pop) / 0.5)) * PI), sin(min(1, max(0, (t - home + 0.65) / 0.6)) * PI));
+          pal.root.visible = t > pop && t < home;
+          const jab = punches.findIndex((h) => t > h - 0.13 && t < h + 0.2);
+          const cock = t > 5.75 && t < 5.97;
+          const q: Q = air > 0.02 ? { aL: 2.5, aR: 2.5, oL: 0.4, oR: 0.4, lL: 1, lR: 0.6, kL: -1.4, kR: -1.2, bow: 0.1 }
+            : t < 4.9 ? { aR: 1.7, eR: 2, hR: -0.25, aL: 0.1, nod: -0.05, bow: -0.05 }
+              : jab === 2 ? { aR: 2.75, eR: 0.35, twist: 0.7, bow: -0.2, lift: 0.18, lL: 0.4, kL: -0.4, lR: -0.4 }
+                : jab >= 0 ? JAB(jab === 0)
+                  : cock ? { aR: -0.4, eR: 1.7, twist: -0.6, bow: 0.45, lL: 0.7, kL: -1, lR: -0.1, kR: -0.9 }
+                    : t < 6.3 ? { aL: 1.2, aR: 1.1, eL: 1.9, eR: 1.9, bow: 0.12, lL: 0.35, kL: -0.4, lR: -0.35, kR: -0.3 }
+                      : { aL: 1.05, aR: 1.05, eL: 1.5 + sin(t * 16) * 0.35, eR: 1.5 - sin(t * 16) * 0.35, hL: -0.5, hR: -0.5, nod: -0.05 };
+          applyPose(pal, poseFrom(q), 26, dt, { mood: t > 4.9 && t < 6.3 ? "fierce" : "smug", time, talk: (t > 4.35 && t < 4.95) || (t > 6.35 && t < 6.8), face: d as 1 | -1, x: lerp(gx, vx - d * 0.98, out), y: -1.75 * inside + air * 1.15, z: lerp(gz, 0.05, out) });
+          if (this.first("out", t > pop)) { fx.shake(0.7); fx.ring(gx, 1, 0.1, 0xff4fa0, 5); RAINBOW.forEach((c) => fx.spark(gx, 1.1, 0, c, 6, 7)); }
+          if (this.first("shut", t > home + 0.12)) { fx.shake(0.35); fx.star(gx, 1.2, 0.2, 1, 2, 0.8); fx.star(gx, 1.2, 0.2, -1, 2, 0.8); for (let i = 0; i < 6; i += 1) fx.puff(gx + (Math.random() - 0.5) * 1.2, 0.2, gz + 0.7, 0xffc8e4, 0.35, 0.7, [(Math.random() - 0.5) * 3, 0.8, 0], 1); }
+        }
+        const k = (t - pop) / 0.9;
+        if (k > 0 && k < 1) this.show("tada", gx, 2.55 + k * 0.35, 0.5, 0, 0, 0, min(1, k * 8) * (1 - step(0.75, 1, k)) + 0.01); else this.things.tada.visible = false;
+        punches.forEach((h, i) => { if (this.first(`p${i}`, t > h)) { fx.shake(0.5 + i * 0.3); fx.ring(vx - d * 0.2, tall * 0.85, 0.3, 0xffe14a, 3 + i * 2); fx.star(vx, tall * 0.88, 0.3, d * 2, 2, 1); fx.spark(vx - d * 0.2, tall * 0.85, 0.3, 0xffd23f, 12 + i * 12, 7); } });
+        const lean = step(2.2, 2.8, t) * (1 - step(pop, pop + 0.15, t));
+        const struck = punches.slice(0, 2).some((h) => hit(h, 0.28));
+        return {
+          by: { pose: t < 1.3 ? { aL: 1, aR: 1, eL: 1.05, eR: 1.05, oL: 0.1, oR: 0.1, lift: abs(sin(t * 8)) * 0.1 } : t < 2 ? { bow: 0.7, aL: 0.9, aR: 0.9, eL: 0.3, eR: 0.3, kL: -0.6, kR: -0.6, lL: 0.4, lR: 0.4 } : t < pop ? { aL: 1.2, aR: 1.2, eL: 2, eR: 2, hL: -0.7, hR: -0.7, lift: abs(sin(t * 9)) * 0.08, tilt: 0.15 } : t < 4.9 ? { aL: 1.5, aR: 1.5, oL: 1, oR: 1, eL: 0.4, eR: 0.4, hL: 0.4, hR: 0.4, spin: 0.35, lift: abs(sin(t * 8)) * 0.1 } : t < 6.6 ? { aL: 1.9, aR: 1.9, eL: 2.1, eR: 2.1, hL: -0.35, hR: -0.35, bow: 0.12, nod: 0.12 } : t < 7.7 ? { aL: 2.5, aR: 2.5, oL: 0.4, oR: 0.4, lift: abs(sin(t * 7)) * 0.22, spin: 0.4 } : { aL: 2.2, oL: 0.45, eL: 0.6 + sin(t * 13) * 0.35, aR: 0.2, tilt: 0.12, spin: 0.25 }, x: -d * 0.3 * put, mood: t > 5 && t < 6.6 ? "scared" : "happy", snap: 18 },
+          to: t > 6.1 ? { ...fall(6.1), y: max(0, sin(min(1, (t - 6.1) / 0.85) * PI)) * 1.5, x: d * min(0.8, (t - 6.1) * 1.3) } : { pose: struck ? { ...HURT, bow: -0.55, nod: -0.7 } : t < 1.6 ? { tilt: 0.12 } : t < 2.2 ? { aL: 1.6, aR: 1.6, eL: 2, eR: 2, hL: -0.7, hR: -0.7, tilt: 0.18 } : t < pop ? { bow: 0.15 + lean * 0.35, nod: 0.25, aL: 0.6, aR: 0.6, eL: 0.9, eR: 0.9 } : t < punches[0] ? SCARED : { bow: 0.1, nod: 0.1, roll: sin(t * 9) * 0.16, aL: 0.4, aR: 0.5 }, x: struck ? d * 0.12 : 0, mood: t < 1.6 ? "calm" : t < 3.6 ? "happy" : t < 5.05 ? "shocked" : "dizzy", snap: 26 },
+        };
+      }
+      case "rewind": {
+        // [from, to, second of the scene it starts at, second it ends at]: forwards at the pace of life, backwards in a hurry.
+        const reel: [number, number, number, number][] = [[1.2, 2.95, 0, 1.75], [2.95, 3.5, 1.75, 0], [3.5, 5.25, 0, 1.75], [5.25, 5.8, 1.75, 0], [5.8, 7.55, 0, 1.75], [7.55, 8.1, 1.75, 0]];
+        const cut = reel.find(([p, q]) => t >= p && t < q);
+        const back = Boolean(cut && cut[3] < cut[2]);
+        const u = cut ? lerp(cut[2], cut[3], (t - cut[0]) / (cut[1] - cut[0])) : 0;
+        const take = t < 3.5 ? 0 : t < 5.8 ? 1 : 2;
+        const drop = 8.8, tall = you.look.tall * SCALE;
+        const rise = step(0.7, 1.2, t);
+        const dial = this.things.clock, k = step(8.5, drop, t);
+        const fell = t > drop;
+        this.show("clock", lerp(X, vx, step(8, 8.4, t)), fell ? lerp(tall, 0.12, min(1, (t - drop) * 5)) : lerp(2.35 * rise + 1.4 * step(8, 8.4, t), tall, k * k), lerp(-1.1, 0.1, step(8, 8.4, t)), fell ? -PI / 2 : lerp(0, -PI / 2, k), 0, fell ? sin(t * 26) * 0.1 * max(0, 1 - (t - drop) * 1.4) : 0, rise || 0.001);
+        const hour = -u * 3.6 - (t > 8.1 ? (t - 8.1) * 14 : 0);
+        for (const m of dial.children) m.rotation.z = m.name === "long" ? hour : hour / 12 - 0.9;
+        if (back) { this.show("back", X, 3.55, 0.4, 0, 0, 0, 1 + sin(t * 30) * 0.06); if (Math.random() < dt * 60) fx.spark(vx + (Math.random() - 0.5) * 1.4, Math.random() * 2, 0.3, 0x59f3ff, 1, 2); } else this.things.back.visible = false;
+        [1.9, 4.2, 6.5].forEach((h, i) => { if (this.first(`w${i}`, t > h)) { fx.shake(0.55); fx.ring(vx, 1.7, 0.2, 0xffffff, 3.4); fx.spark(vx, 1.7, 0.3, 0xffd23f, 16, 6); } });
+        [2.95, 5.25, 7.55].forEach((h, i) => { if (this.first(`r${i}`, t > h)) { fx.ring(X, 2.3, -0.6, 0x59f3ff, 8); fx.shake(0.2); } });
+        if (this.first("dong", fell)) { fx.shake(1.3); fx.ring(vx, 0.15, 0, 0xffc94a, 9); fx.spark(vx, tall, 0.3, 0xffc94a, 46, 9); fx.star(vx, tall, 0.4, 3, 3, 1.2); fx.star(vx, tall, 0.4, -3, 3, 1.2); }
+        // The same second, three different ways. He has been practising.
+        const wind: Q[] = [{ aR: 0.9, oR: 1.4, eR: 0.3, twist: -0.9 }, { aL: 1, aR: 0.6, eL: 1.8, eR: 1.6, lR: -0.6, kR: -1, twist: -0.4 }, { bow: 0.6, aR: -0.5, eR: 1.6, kL: -0.9, kR: -0.9, lL: 0.6, lR: 0.5, twist: -0.6 }];
+        const blow: Q[] = [{ aR: 1.55, oR: 0.1, eR: 0.1, twist: 0.9, bow: 0.15 }, { lR: 1.7, kR: 0, bow: -0.45, aL: 0.4, aR: -0.4 }, { aR: 2.8, eR: 0.25, twist: 0.7, bow: -0.15, lift: 0.25 }];
+        const near = d * step(0.1, 0.6, u) * 0.85 * (1 - step(1.1, 1.7, u) * (back ? 0 : 0.4));
+        const over = back ? min(1, u / 1.6) : min(1, max(0, (u - 0.7) / 0.6)), hurt = back ? u > 0.1 : u > 0.7;
+        return {
+          by: { pose: t < 1.2 ? { aL: 1.25, eL: 1.75, oL: 0.05, nod: 0.25 } : t > 8.1 ? (fell ? { aL: 1.25, eL: 1.75, oL: 0.05, nod: 0.25, tilt: 0.1 } : { aR: 2.6, eR: 0.2, aL: 0.1, nod: -0.2 }) : u < 0.12 ? { aL: 0.3, aR: 0.3 } : u < 0.62 ? wind[take] : u < 1.05 ? blow[take] : { ...FOLD, bow: -0.05 }, x: t > 1.2 && t < 8.1 ? near : 0, mood: u > 0.1 && u < 1.05 ? "fierce" : "smug", snap: back ? 40 : 26 },
+          to: fell ? { ...fall(drop), x: d * 0.1, y: 0 } : { pose: !hurt ? (t < 1.6 ? { tilt: 0.12 } : t > 3.4 ? { ...SCARED, twist: sin(t * 9) * 0.25 } : {}) : back ? { pitch: 1.35 * over, aL: 1.6 * over, aR: 1.5 * over, oL: 0.8 * over, oR: 0.8 * over, lL: 0.5 * over, lR: 0.7 * over, kL: -0.4 * over, kR: -0.6 * over } : u < 0.95 ? { pitch: 0.8, aL: 1.6, aR: 1.5, oL: 0.8, oR: 0.8, lL: 0.8, lR: 0.9, kL: -0.5, kR: -0.7 } : LYING, x: hurt ? d * over * 0.9 : 0, y: hurt ? sin(over * PI) * (take === 2 ? 1.5 : 0.7) : 0, mood: hurt ? "out" : t > 8.1 ? "scared" : t > 3.4 ? "shocked" : "calm", snap: back ? 40 : 20 },
+        };
+      }
+      case "cook": {
+        // Following a recipe is for short people.
+        const bites = [4.9, 5.5, 6.1], boom = 6.9;
+        const out = step(0.3, 0.7, t) * (1 - step(8.2, 8.6, t));
+        const px = X - d * 0.45;
+        const pot = this.things.cauldron;
+        this.show("cauldron", px, 0, 0.25, 0, 0, sin(t * 17) * 0.015, out || 0.001);
+        const peek = step(1.5, 2, t) * (1 - step(6.7, 6.9, t));
+        this.show("stew", px, 0.6 + peek * 0.2 * out + sin(t * 4) * 0.02, 0.25, 0, d * (0.9 + sin(t * 1.7) * 0.4), sin(t * 3) * 0.12, out || 0.001);
+        if (pot.visible && out > 0.9 && Math.random() < dt * 24) fx.puff(px + (Math.random() - 0.5) * 0.5, 0.95, 0.3, [0x8ef03a, 0x5cc22e, 0xb070ff][Math.floor(Math.random() * 3)], 0.13, 0.9, [0, 1, 0], 0.4);
+        // Down for a spoonful, across, and in.
+        const scoop = step(2.2, 2.7, t) * (1 - step(3, 3.4, t));
+        const feed = step(3.4, 4.15, t) * (1 - step(4.55, 4.9, t));
+        const holds = t > 1.6 && t < 5;
+        const face = this.mouth(you);
+        const idle = new THREE.Vector3(bx + d * 0.45, 1.6, 0.3), dip = new THREE.Vector3(px, 1.3, 0.28), lips = face.clone().add(new THREE.Vector3(-d * 0.42, 0.12, 0.08));
+        const grip = idle.lerp(dip, scoop).lerp(lips, feed);
+        const sick = step(4.6, 5.2, t), swell = step(6.2, boom, t);
+        if (sick > 0 && t < boom && Math.random() < dt * (14 + swell * 50)) fx.puff(vx + (Math.random() - 0.5) * 0.8, 0.8 + Math.random() * 1.6, 0.35, [0x8ef03a, 0x5cc22e, 0xb070ff, 0xff8ad0][Math.floor(Math.random() * 4)], 0.16, 0.8, [0, 1.3, 0], 0.7);
+        bites.forEach((h, i) => { if (this.first(`gulp${i}`, t > h)) { fx.shake(0.25 + i * 0.12); fx.ring(vx, 1.3, 0.3, [0x8ef03a, 0xb070ff, 0xff8ad0][i], 2.6 + i); } });
+        if (this.first("boom", t > boom)) { fx.shake(1.4); fx.ring(vx, 0.15, 0, 0x8ef03a, 10); fx.ring(vx, 1.4, 0.2, 0xb070ff, 6); fx.spark(vx, 1.3, 0.3, 0x8ef03a, 50, 10); for (let q = 0; q < 16; q += 1) fx.puff(vx + (Math.random() - 0.5) * 1.6, 0.5 + Math.random() * 2, 0.3, [0x8ef03a, 0x5cc22e, 0xd8ff7a][q % 3], 0.8, 1.4, [(Math.random() - 0.5) * 4, 2, 0], 1.6); }
+        this.late = () => {
+          const hat = this.things.toque, head = me.bones?.head;
+          hat.visible = Boolean(head) && t > 0.15;
+          if (head) { const [, y, z] = (head.userData.eye as number[] | undefined) ?? [0, 0.03, 0.08]; head.updateWorldMatrix(true, false); head.localToWorld(hat.position.set(0, y + 0.13, z - 0.08)); head.getWorldQuaternion(hat.quaternion); hat.scale.setScalar(1.25 * step(0.15, 0.4, t) + 0.001); }
+          const m = this.things.spoon;
+          m.visible = holds;
+          if (!holds) return;
+          this.palm(me, "handR", m.position);
+          this.b.set(d * lerp(0.35, 1, feed), lerp(-1, -0.12, feed), 0).normalize();
+          m.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), this.b);
+        };
+        return {
+          by: { pose: t < 1.6 ? { aL: 0.9, aR: 0.9, oL: 0.7, oR: 0.7, eL: 0.9, eR: 0.9, spin: 0.35, nod: -0.05 } : t < 5 ? { aR: 1.1, eR: 0.7, aL: -0.35, oL: 0.75, eL: 1.05, hL: -0.6, bow: 0.1 + scoop * 0.25, lL: 0.3 * feed, lR: -0.3 * feed, kL: -0.3 * feed } : t < 7.5 ? { aL: 1.2, eL: 1.9, hL: -0.5, aR: 0.4, oR: 0.2, eR: 1.6, hR: -1, tilt: 0.15, bow: 0.05 } : { aR: 1.35, eR: 1.3, oR: 0.2, aL: 0.1, spin: 0.35, nod: -0.05 }, x: d * 0.35 * feed, mood: t < 5 ? "happy" : t < boom ? "calm" : t < 7.6 ? "shocked" : "proud", snap: 14, reach: holds ? [this.bring(me, "handR", grip, step(1.6, 2.1, t) * (1 - step(4.7, 5, t)))] : undefined },
+          to: t > boom ? { ...fall(boom), x: d * min(0.6, t - boom), y: max(0, sin(min(1, (t - boom) / 1) * PI)) * 1.7 } : { pose: t < 1.5 ? { tilt: 0.1 } : t < 3.3 ? { bow: 0.35, nod: 0.3, tilt: 0.15, aL: 0.4, aR: 0.4 } : t < 4.4 ? { bow: -0.12, aL: 1.2, aR: 1.2, eL: 1.2, eR: 1.2, hL: 0.4, hR: 0.4, nod: -0.05 } : { bow: 0.35 - swell * 0.6 + sin(t * 7) * 0.12, roll: sin(t * 4.3) * (0.2 + swell * 0.15), aL: 0.7 + swell, aR: 0.7 + swell, oL: 0.1 + swell, oR: 0.1 + swell, eL: 1.5 - swell, eR: 1.5 - swell, hL: -1, hR: -1, kL: -0.4, kR: -0.4, lL: 0.2, lR: 0.2, nod: 0.2 - swell * 0.6 }, y: swell * 0.35 + (swell > 0 ? abs(sin(t * 22)) * 0.06 : 0), z: 0, mood: t < 1.5 ? "happy" : t < 3.3 ? "shocked" : t < 4.5 ? "scared" : swell > 0 ? "shocked" : sin(t * 5) > 0 ? "disgusted" : "dizzy", snap: 14 },
+        };
+      }
+      case "crack": {
+        // Fingers. Neck. And then the part of the evening nobody asked for.
+        const pops = [1.9, 2.9, 5.2], spat = 6.6, tall = me.look.tall * SCALE;
+        const spots: [number, number][] = [[bx + d * 0.4, tall * 0.8], [bx, tall * 1.05], [X - d * 0.1, 2.3]];
+        pops.forEach((h, i) => {
+          if (this.first(`k${i}`, t > h)) { fx.shake([0.4, 0.55, 1.5][i]); fx.ring(i === 2 ? bx + d * 0.5 : spots[i][0], i === 2 ? 0.15 : spots[i][1], 0.2, 0xffd23f, [4, 6, 11][i]); if (i < 2) fx.spark(spots[i][0], spots[i][1], 0.4, 0xffffff, 10, 6); }
+          const k = (t - h) / (i === 2 ? 1.1 : 0.8);
+          if (k > 0 && k < 1) this.show(`crack${i}`, spots[i][0], spots[i][1] + 0.35 + k * 0.4, 0.7, 0, 0, 0, min(1.1, k * 9) * (1 - step(0.75, 1, k)) + 0.01); else this.things[`crack${i}`].visible = false;
+        });
+        const open = step(5.2, 5.5, t) * (1 - step(7.6, 8.2, t));
+        const sx = bx + d * 0.55, L = max(0.01, abs(vx - sx) - 0.8);
+        const line = this.things.split;
+        line.visible = open > 0.01;
+        line.position.set(sx, 0.01, 0.1); line.rotation.set(0, d === 1 ? 0 : PI, 0); line.scale.set(L * step(5.2, 5.4, t), 1, open);
+        const gap = step(5.35, 5.6, t) * (1 - step(7.6, 8.2, t));
+        if (gap > 0.01) this.show("hole", vx, 0.005, 0.1, 0, 0, 0, gap); else this.things.hole.visible = false;
+        if (this.first("open", t > 5.4)) for (let q = 0; q < 12; q += 1) fx.puff(vx + (Math.random() - 0.5) * 2, 0.2, 0.4, 0xc8b0a0, 0.6, 1, [(Math.random() - 0.5) * 3, 1.4, 0], 1.4);
+        if (gap > 0.8 && Math.random() < dt * 20) fx.puff(vx + (Math.random() - 0.5) * 1.2, 0.1, 0.2, [0xff7a1e, 0xffc12e][Math.floor(Math.random() * 2)], 0.2, 0.6, [0, 1.6, 0], 0.2);
+        if (this.first("spat", t > spat)) { fx.shake(1.1); fx.spark(vx, 0.5, 0.3, 0xff9a2e, 44, 11); fx.ring(vx, 0.15, 0, 0xff7a1e, 7); }
+        const drop = max(0, t - 5.5), under = -min(3.4, drop * drop * 9);
+        const land = spat + 0.95;
+        const jolt = pops.slice(0, 2).some((h) => hit(h, 0.35));
+        const toe = step(3.4, 4.2, t) * (1 - step(5.6, 6, t)), curl = step(4.7, 5.18, t) * (1 - step(5.2, 5.3, t));
+        return {
+          by: { pose: t < 2.1 ? { aL: 1.3, aR: 1.3, eL: 1.35, eR: 1.35, hL: -0.85, hR: -0.85, bow: 0.05 } : t < 3.3 ? { tilt: t < 2.9 ? -0.35 : 0.5, aL: 1.5, eL: 2.1, hL: -0.3, aR: 0.1, roll: t < 2.9 ? -0.05 : 0.1 } : t < 5.9 ? { lR: 1.15 * toe, kR: -0.35 * toe, fR: -0.5 * toe + curl * 1.3, bow: -0.12 * toe, aL: 0.5, aR: 0.5, oL: 0.9 * toe, oR: 0.9 * toe, eL: 0.3, eR: 0.3, nod: 0.25 } : { aL: 2.6, aR: 2.6, oL: 0.35, oR: 0.35, eL: 0.5, eR: 0.5, bow: -0.15, nod: -0.2, roll: sin(t * 2.4) * 0.08 }, mood: curl > 0 ? "fierce" : t > 5.3 ? "happy" : "smug", snap: hit(2.9, 0.2) || hit(5.2, 0.2) ? 40 : 14 },
+          to: t > land ? { pose: LYING, x: d * 1.35, mood: "out", snap: 24 } : t > spat ? { pose: { pitch: 0.3 + (t - spat) * 1.2, spin: (t - spat) * 8, aL: 2.4, aR: 2.2, oL: 1, oR: 1, lL: 0.7, lR: -0.3, kL: -0.8, kR: -0.5 }, x: d * 1.35 * step(0, 0.95, t - spat), y: lerp(under, 0, min(1, (t - spat) * 6)) + sin(min(1, (t - spat) / 0.95) * PI) * 1.4, mood: "shocked", snap: 40 }
+            : t > 5.5 ? { pose: { aL: 3, aR: 3, oL: 0.2, oR: 0.2, eL: 0.1, eR: 0.1, nod: -0.5 }, y: under, mood: "shocked", snap: 34 }
+            : { pose: jolt ? { ...HURT, lift: 0.12 } : t < 1.6 ? { tilt: 0.12 } : t < 3.6 ? { aL: 2, aR: 2, eL: 2.2, eR: 2.2, oL: 0.5, oR: 0.5, hL: -0.1, hR: -0.1, bow: 0.15, nod: 0.15 } : t < 5.2 ? { bow: 0.25, nod: 0.35, aL: 0.8, aR: 0.8, eL: 1.3, eR: 1.3, hL: 0.4, hR: 0.4, tilt: 0.1 } : SCARED, y: t > 5.2 ? abs(sin(t * 40)) * 0.05 : 0, mood: t < 1.6 ? "calm" : t < 3.6 ? "disgusted" : t < 5.2 ? "scared" : "shocked", snap: 22 },
+        };
+      }
+      case "pins": {
+        // One of them was on the floor. The rest are about to be in you.
+        const volleys = [5.5, 5.85, 6.2], end = 7.1, tall = you.look.tall * SCALE, mine = me.look.tall * SCALE;
+        const hop = t > 2.75 && t < 4.9;
+        const foot = you.bones?.footR.getWorldPosition(new THREE.Vector3()) ?? new THREE.Vector3(vx, 0.1, 0);
+        for (let i = 0; i < 24; i += 1) {
+          const m = this.things[`pin${i}`], n = i % 3, go = volleys[n];
+          // A fan of them, over her shoulders.
+          const a = lerp(-0.25, PI + 0.25, i / 23), R = 1.05 + (i % 2) * 0.28;
+          const rise = step(4.1 + i * 0.03, 4.6 + i * 0.03, t);
+          const home = new THREE.Vector3(bx - d * 0.1 + cos(a) * R, mine * 0.62 + sin(a) * R * 0.95 + sin(t * 3 + i) * 0.04, -0.2);
+          const from = new THREE.Vector3(home.x, 0.05, 0.3);
+          const target = new THREE.Vector3(vx + sin(i * 2.4) * 0.3 - d * 0.12, tall * (0.2 + ((i * 7) % 24) / 24 * 0.62), 0.12 + cos(i * 1.7) * 0.14);
+          if (i === 0 && t < 4.1) {
+            // The one that started it.
+            m.visible = t > 0.95;
+            if (t < 2.75) { m.position.set(vx - d * 0.35, 0.3, 0.25); m.rotation.set(0, 0, PI); } else { m.position.copy(foot).setY(foot.y - 0.05); m.rotation.set(0, 0, PI + 0.3 * d); }
+            m.scale.setScalar(t < 2.75 ? 0.9 + max(0, sin(t * 7)) * 0.25 : 0.9);
+            continue;
+          }
+          m.visible = rise > 0.01 && t < end + 0.1;
+          if (!m.visible) continue;
+          m.scale.setScalar(1.7);
+          const k = min(1, max(0, (t - (go - 0.16) + (i % 8) * 0.012) / 0.16));
+          m.position.copy(from).lerp(home, rise).lerp(target, k);
+          const way = target.clone().sub(home).normalize();
+          m.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, -1, 0).lerp(way, step(4.7, 5.2, t)).normalize());
+        }
+        if (t > 0.95 && t < 2.7 && Math.random() < dt * 10) fx.spark(vx - d * 0.35, 0.35, 0.3, 0xffffff, 1, 1.5, 0.5);
+        if (this.first("foot", t > 2.75)) { fx.shake(0.6); fx.ring(vx, 0.2, 0.2, 0xff4fa0, 4); fx.star(vx, 0.4, 0.3, d, 3, 1); }
+        volleys.forEach((h, i) => { if (this.first(`v${i}`, t > h)) { fx.shake(0.45); fx.spark(vx - d * 0.2, 1.4, 0.4, [0xff4fa0, 0x2ce0d8, 0xffd23f][i], 18, 6); } });
+        // And one for good measure.
+        const big = step(6.35, 6.75, t) * (1 - step(8.2, 8.6, t)), slam = step(6.92, end, t);
+        if (big > 0.01) this.show("safety", lerp(X - d * 0.2, vx - d * 0.25, slam) + (t > end ? d * min(1.1, (t - end) * 3) : 0), t > end + 0.25 ? 1.05 : lerp(2.9, 1.3, slam), 0.3, 0, t < 6.92 ? t * 9 : 0, t < 6.92 ? 0 : -d * 1.3 * slam, big); else this.things.safety.visible = false;
+        if (this.first("slam", t > end)) { fx.shake(1.2); fx.ring(vx, 1.2, 0.2, 0xffc94a, 7); for (const c of [0xff4fa0, 0x2ce0d8, 0xffd23f]) fx.spark(vx, 1.4, 0.3, c, 16, 9); }
+        const pinned = t > 5.45;
+        const search = sin(t * 3.4) * 0.35;
+        return {
+          by: { pose: t < 1.4 ? { aL: 1.5, aR: 1.5, oL: 1.1, oR: 1.1, eL: 0.3, eR: 0.3, hL: 0.2, hR: 0.2 } : t < 4.1 ? { bow: 0.6, nod: 0.3, aL: 0.6, aR: 0.6, eL: 1.2, eR: 1.2, twist: search * 0.7, look: search, kL: -0.4, kR: -0.4, lL: 0.3, lR: 0.3 } : t < 5.3 ? { aL: 1.4 + step(4.1, 4.9, t) * 0.7, aR: 1.4 + step(4.1, 4.9, t) * 0.7, oL: 1, oR: 1, eL: 0.35, eR: 0.35, bow: -0.12, nod: 0.05 } : t < 6.4 ? { ...JAB(volleys.filter((h) => t > h - 0.16).length % 2 === 0), bow: 0.2 } : t < 7.05 ? { aR: 2.8, eR: 0.3, aL: 0.4, oL: 0.6, bow: -0.2 } : t < 7.5 ? { aR: 1, eR: 0.1, bow: 0.4, twist: 0.5, lL: 0.5, kL: -0.5, lR: -0.4 } : { aL: 1.9, eL: 2.1, hL: -0.2, aR: 1.9, eR: 2.1, hR: -0.2, nod: 0.08 }, mood: t < 4.1 ? "shocked" : t < 7.4 ? "fierce" : "proud", snap: t > 5.2 && t < 7.5 ? 30 : 14 },
+          to: t > end ? { ...fall(end), y: max(0, sin(min(1, (t - end) / 0.6) * PI)) * 1.3, x: d * min(1.2, (t - end) * 3) } : { pose: hop ? { lR: 1.5, kR: -1.9, aR: 1, eR: 1.1, hR: -0.4, aL: 1, eL: 1, hL: -0.5, bow: 0.35, nod: -0.2, roll: sin(t * 8) * 0.14 } : t < 1.4 ? { aL: 1.4, aR: 1.4, oL: 0.6, oR: 0.6, eL: 1.2, eR: 1.2 } : t < 2.75 ? { bow: 0.55, nod: 0.4, look: -search, twist: -search * 0.6, aL: 0.5, aR: 0.5, eL: 0.8, eR: 0.8, lR: 0.4 * step(2.4, 2.6, t), kR: -0.6 * step(2.4, 2.6, t) } : pinned ? { oL: 1.5, oR: 1.5, eL: 0.05, eR: 0.05, bow: -0.25, nod: -0.35, split: 0.35, roll: sin(t * 40) * 0.04 } : SCARED, y: hop ? abs(sin(t * 8)) * 0.35 : pinned ? 0.35 * step(5.45, 5.8, t) : 0, mood: t < 1.4 ? "shocked" : t < 2.75 ? "calm" : hop ? "hurt" : pinned ? "hurt" : "scared", snap: 20 },
+        };
+      }
       case "aasiya": {
         const out = step(0.9, 1.5, t);
         const tight = step(1.5, 2.2, t);
@@ -1072,7 +1488,7 @@ export class Supers {
 
   /** Anybody who has to be sent for. */
   get ready() {
-    return Promise.all([...this.boys, ...(this.pair ? [this.pair.twin, this.pair.both] : [])].map((r) => r.ready));
+    return Promise.all([...this.boys, ...(this.pair ? [this.pair.twin, this.pair.both] : []), ...(this.friend ? [this.friend] : [])].map((r) => r.ready));
   }
 
   dispose() {
