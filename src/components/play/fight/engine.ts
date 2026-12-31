@@ -79,7 +79,7 @@ export type Fighter = Corner & {
   net?: { x: number; y: number; vx: number; vy: number; at: number } | null;
 };
 
-export type Special = { by: Fighter; to: Fighter; t: number; dur: number; at: number; blocked: boolean; next: number; said: number; id: string };
+export type Special = { by: Fighter; to: Fighter; t: number; dur: number; at: number; next: number; said: number; id: string };
 
 export type FightEvent =
   | { e: "swing"; who: Fighter; a: AttackId }
@@ -89,7 +89,8 @@ export type FightEvent =
   | { e: "drop"; drop: Drop }
   | { e: "super"; who: Fighter; id: string }
   | { e: "beat"; who: Fighter; i: number; last: boolean; soft?: boolean }
-  | { e: "say"; who: Fighter; text: string; long: number; double?: boolean; lang?: string }
+  | { e: "foil"; who: Fighter; by: Fighter }
+  | { e: "say"; who: Fighter; text: string; long: number; double?: boolean; lang?: string; /** Seconds until the next line of the script. */ room?: number; /** Only if nobody is speaking. */ small?: boolean }
   | { e: "round"; n: number; last: boolean }
   | { e: "fight" | "timeup" | "perfect" }
   | { e: "tick"; n: number };
@@ -158,6 +159,7 @@ export class Engine {
     });
     this.f = [make(o.corners[0], 0), make(o.corners[1], 1)];
     this.me = this.f.find((x) => x.id === o.meId) ?? null;
+    if (this.me) try { this.me.ace = Number(localStorage.getItem(`play:ace:${this.me.look}`)) || 0; } catch { /* the first one, then */ }
     this.resume();
   }
 
@@ -217,13 +219,10 @@ export class Engine {
   press(what: Press) {
     this.presses.push({ what, at: this.life });
   }
-  /** The special that is up next, and changing it for the other one. */
+  /** The special that is up next. */
   aceOf(f: Fighter) {
     const all = specialsOf(f.look);
     return all[f.ace % all.length];
-  }
-  swap() {
-    if (this.me && !this.special) this.me.ace = (this.me.ace + 1) % specialsOf(this.me.look).length;
   }
   get powered() {
     const m = this.me;
@@ -275,11 +274,12 @@ export class Engine {
     if (m.k === "u") {
       if (m.r !== this.round || this.stage !== "fight") return;
       const s = this.special;
+      if (m.b) { if (!s) this.foil(f); return; }
       if (s?.by === f) return;
       // Both at once: the left corner goes first, and the other keeps theirs for later.
       if (s && !(s.t < 0.9 && f.seat < s.by.seat)) return;
       if (s) s.by.xp = XP;
-      this.begin(f, m.x, m.b, specialsOf(f.look).includes(m.m ?? "") ? m.m! : f.look);
+      this.begin(f, m.x, specialsOf(f.look).includes(m.m ?? "") ? m.m! : f.look);
       return;
     }
     if (m.k === "p") { this.collect(f, m.id); return; }
@@ -310,7 +310,7 @@ export class Engine {
     f.act = a; f.actT = 0; f.acts += 1; f.landed = false; f.still = 0;
     if (a !== "air") f.vx = ATTACKS[a].step * f.face * (a === "sig" ? (f.kit.sig.step ?? ATTACKS.sig.step) / ATTACKS.sig.step : 1) * 2;
     this.emit({ e: "swing", who: f, a });
-    if (Math.random() < 0.16 && f.mine) this.emit({ e: "say", who: f, text: f.kit.taunts[Math.floor(Math.random() * f.kit.taunts.length)], long: 0.9 });
+    if (Math.random() < 0.16 && f.mine) this.emit({ e: "say", who: f, text: f.kit.taunts[Math.floor(Math.random() * f.kit.taunts.length)], long: 0.9, small: true });
   }
   private reach(f: Fighter, a: AttackId) {
     return (a === "sig" ? (f.kit.sig.reach ?? ATTACKS.sig.reach) : ATTACKS[a].reach) * f.kit.reach;
@@ -358,7 +358,7 @@ export class Engine {
     v.hp = Math.max(0, v.hp - real);
     v.act = null;
     v.vx = (at.push * (blocked ? 0.7 : 1) * by.face) / v.kit.weight;
-    v.stun = blocked ? 0.16 : at.stun;
+    v.stun = blocked ? 0.08 : at.stun;
     v.hurtBy = a;
     v.grab = null;
     const grab = a === "sig" && !blocked ? by.kit.sig.grab : undefined;
@@ -392,16 +392,27 @@ export class Engine {
     const v = this.other(f);
     if (f.xp < XP || this.special || this.stage !== "fight" || f.down > 0 || v.down > 0.3 || v.hp <= 0 || f.y > 0.2) return false;
     const id = this.aceOf(f);
-    this.begin(f, (f.x + v.x) / 2, v.block, id);
-    // Next time, the other one, unless they say otherwise.
+    const blocked = v.block, x = Math.round(((f.x + v.x) / 2) * 100) / 100;
+    if (blocked) this.foil(f);
+    else this.begin(f, x, id);
+    // Next time the other one, even if that is in another fight.
     f.ace = (f.ace + 1) % specialsOf(f.look).length;
-    this.tell({ k: "u", i: f.seat, r: this.round, x: Math.round(this.special!.at * 100) / 100, b: this.special!.blocked, m: id });
+    if (f === this.me) try { localStorage.setItem(`play:ace:${f.look}`, String(f.ace)); } catch { /* then every fight starts with the first */ }
+    this.tell({ k: "u", i: f.seat, r: this.round, x, b: blocked, m: id });
     return true;
   }
-  private begin(f: Fighter, x: number, blocked: boolean, id: string) {
+  /** Run into a guard: nothing happens, it is spent all the same, and they are left standing there. */
+  private foil(f: Fighter) {
+    const v = this.other(f);
+    f.xp = 0; f.act = null; f.block = f.crouch = false;
+    f.stun = 0.5; f.hurtBy = null; f.vx = -f.face * 3;
+    this.hold = 0.12;
+    this.emit({ e: "foil", who: v, by: f });
+  }
+  private begin(f: Fighter, x: number, id: string) {
     const v = this.other(f);
     f.xp = 0;
-    this.special = { by: f, to: v, t: 0, dur: superOf(id).dur, at: Math.max(-EDGE + 2.6, Math.min(EDGE - 2.6, x)), blocked, next: 0, said: 0, id };
+    this.special = { by: f, to: v, t: 0, dur: superOf(id).dur, at: Math.max(-EDGE + 2.6, Math.min(EDGE - 2.6, x)), next: 0, said: 0, id };
     for (const q of this.f) Object.assign(q, { act: null, stun: 0, down: 0, block: false, crouch: false, vx: 0, vy: 0, prep: 0, net: null });
     f.face = f.x < v.x ? 1 : -1;
     v.face = f.face === 1 ? -1 : 1;
@@ -421,12 +432,12 @@ export class Engine {
       const until = lines[s.said + 1]?.[0] ?? Infinity;
       s.said += 1;
       const long = Math.min(until - at - 0.05, 1.3 + text.length * 0.045);
-      if (who !== "b") this.emit({ e: "say", who: who === "v" ? s.to : s.by, text, long, lang });
-      if (who.includes("b")) this.emit({ e: "say", who: s.by, text, long, lang, double: true });
+      if (who !== "b") this.emit({ e: "say", who: who === "v" ? s.to : s.by, text, long, lang, room: until - at });
+      if (who.includes("b")) this.emit({ e: "say", who: s.by, text, long, lang, double: true, room: until - at });
     }
     while (s.next < hits.length && s.t >= hits[s.next][0]) {
       const last = s.next === hits.length - 1;
-      const dmg = hits[s.next][1] * (s.blocked ? 0.4 : 1) * s.by.kit.power;
+      const dmg = hits[s.next][1] * s.by.kit.power;
       s.to.hp = Math.max(s.to.mine ? 0 : 1, s.to.hp - dmg);
       s.to.taken += 1;
       if (drains) s.to.xp *= 1 - (s.next + 1) / hits.length;
@@ -610,7 +621,8 @@ export class Engine {
       f.block = pad.block;
       if (f.block && !was) this.emit({ e: "guard", who: f });
       f.crouch = pad.y > 0;
-      f.vx = f.block || f.crouch ? 0 : pad.x * f.kit.speed * (pad.x === f.face ? 1 : 0.8) * (f.hot > 0 ? 1.15 : 1);
+      // Behind a guard they still walk, only slower.
+      f.vx = f.crouch ? 0 : pad.x * f.kit.speed * (pad.x === f.face ? 1 : 0.8) * (f.block ? 0.6 : 1) * (f.hot > 0 ? 1.15 : 1);
     }
   }
   private command(f: Fighter, what: Press, pad: Pad): boolean {
@@ -646,7 +658,8 @@ export class Engine {
     const keen = 0.45 + this.round * 0.12 + v.losses * -0.05;
     if (v.act && v.actT < 0.06 && gap < 2.3 && Math.random() < keen * 0.5) b.guard = 0.35 + Math.random() * 0.3;
     if (this.free(f) && b.guard <= 0) {
-      if (f.xp >= XP && gap < 4 && Math.random() < dt * 1.5) this.power(f);
+      // It would rather not waste it on a guard, but it does not always look.
+      if (f.xp >= XP && gap < 4 && Math.random() < dt * (v.block ? 0.25 : 1.5)) this.power(f);
       else if (b.think <= 0) {
         b.think = 0.22 + Math.random() * (0.75 - keen * 0.5);
         const r = Math.random();

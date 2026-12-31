@@ -78,7 +78,7 @@ function dress(o: THREE.Object3D, look: Look) {
       grain(s, 120, 0.0016, 0.12);
       rim(s);
       // The inside of a trouser leg is dark, and so is a fold that faces away from you.
-      s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", "outgoingLight *= gl_FrontFacing ? 0.25 + 0.75 * smoothstep(-0.05, 0.12, dot(normalize(vViewPosition), normalize(vNormal))) : 0.2;\n#include <opaque_fragment>");
+      s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", "outgoingLight *= 0.25 + 0.75 * smoothstep(-0.05, 0.12, dot(normalize(vViewPosition), normalize(vNormal)));\n#include <opaque_fragment>");
     });
   });
 }

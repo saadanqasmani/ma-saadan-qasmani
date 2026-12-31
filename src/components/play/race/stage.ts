@@ -1,3 +1,4 @@
+import { early } from "./power";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { Mood } from "@/lib/play/race/moods";
@@ -53,6 +54,7 @@ export class Turntable {
     this.last = performance.now();
     const loop = (now: number) => {
       this.raf = requestAnimationFrame(loop);
+      if (early(now, this.last)) return;
       const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000));
       this.last = now;
       this.since += dt;
@@ -113,7 +115,9 @@ export class Turntable {
     this.emotes.dispose();
     this.env.dispose();
     this.r.dispose();
-    // The canvas may be handed straight back by React in development, so the
-    // context is left for the browser to collect.
+    // A phone needs this memory back before the game starts. In development React
+    // may hand the same canvas straight back, so only one that has left the page is let go.
+    const { r, canvas } = this;
+    setTimeout(() => { if (!canvas.isConnected) r.forceContextLoss(); }, 0);
   }
 }

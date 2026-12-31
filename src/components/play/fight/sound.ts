@@ -1,6 +1,7 @@
-import { ATTACKS, superOf, type DropId } from "@/lib/play/fight/rules";
+import { ATTACKS, type DropId } from "@/lib/play/fight/rules";
 import { TERRACE } from "../race/band";
 import { Synth, type Vowel } from "../race/synth";
+import { Talk } from "./talk";
 import type { Engine, Fighter, FightEvent } from "./engine";
 
 /*
@@ -29,25 +30,18 @@ export class Sound extends Synth {
   private lastStep = 0;
   private cue = 0;
   private scene: unknown = null;
-  private voices: SpeechSynthesisVoice[] = [];
+  readonly talk = new Talk((text, hz, rate) => this.mumble(text, hz, rate));
 
   constructor(private g: Engine) {
     super();
-    if (typeof speechSynthesis !== "undefined") {
-      const get = () => { this.voices = speechSynthesis.getVoices(); };
-      get();
-      speechSynthesis.addEventListener?.("voiceschanged", get);
-      this.quit = () => { speechSynthesis.removeEventListener?.("voiceschanged", get); speechSynthesis.cancel(); };
-    }
   }
-  private quit: () => void = () => undefined;
   stop() {
-    this.quit();
+    this.talk.stop();
     super.stop();
   }
   mute(on: boolean) {
     super.mute(on);
-    if (on && typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
+    this.talk.mute(on);
   }
 
   /* --- the band ------------------------------------------------------------------------------- */
@@ -112,35 +106,18 @@ export class Sound extends Synth {
   ding(hz: number, len: number, vol: number, after = 0) { this.bell(hz, len, vol, this.now + after); }
   mouth(hz: number, to: number, len: number, vol: number, v: [Vowel, Vowel], after = 0, rough = 0) { this.voice(hz, to, len, vol, v, this.now + after, rough); }
 
-  /** Reads a line aloud in the browser's own voice; mumbles it if there is none. */
-  private speak(text: string, v: { pitch: number; rate: number; lang?: string }, hz: number) {
-    if (this.muted) return;
-    if (typeof speechSynthesis !== "undefined" && this.voices.length) {
-      const lang = v.lang ?? "en";
-      const has = this.voices.filter((q) => q.lang.toLowerCase().startsWith(lang.slice(0, 2)));
-      if (has.length) {
-        const u = new SpeechSynthesisUtterance(text);
-        // The lower ones get a lower voice to start from, when the phone has a choice.
-        const deep = has.filter((q) => /male|daniel|fred|alex|arthur|aaron|rishi/i.test(q.name) && !/female/i.test(q.name));
-        const light = has.filter((q) => /female|samantha|karen|moira|tessa|zira|ting|mei/i.test(q.name));
-        u.voice = (hz < 200 ? deep[0] : light[0]) ?? has[0];
-        u.lang = u.voice.lang;
-        u.pitch = v.pitch; u.rate = v.rate; u.volume = 1;
-        if (speechSynthesis.speaking && speechSynthesis.pending) speechSynthesis.cancel();
-        speechSynthesis.speak(u);
-        return;
-      }
-    }
+  private mumble(text: string, hz: number, rate: number) {
+    if (!this.live) return;
     // One syllable for every couple of letters, up and down like a sentence.
     const beats = Math.min(16, Math.max(1, Math.round(text.length / 3.4)));
     const vowels: Vowel[] = ["a", "e", "o", "i", "u"];
     for (let i = 0; i < beats; i += 1) {
       const f = hz * (1 + 0.16 * Math.sin(i * 1.9) - (i / beats) * 0.12);
-      this.voice(f, f * (i === beats - 1 && text.endsWith("?") ? 1.35 : 0.96), 0.11, 0.13, [vowels[(text.charCodeAt(i * 2 % text.length) + i) % 5], vowels[(text.charCodeAt(i % text.length) + i * 3) % 5]], this.now + (i * 0.125) / v.rate);
+      this.voice(f, f * (i === beats - 1 && text.endsWith("?") ? 1.35 : 0.96), 0.11, 0.13, [vowels[(text.charCodeAt(i * 2 % text.length) + i) % 5], vowels[(text.charCodeAt(i % text.length) + i * 3) % 5]], this.now + (i * 0.125) / rate);
     }
   }
   private call(text: string) {
-    this.speak(text, { pitch: 0.6, rate: 1 }, 105);
+    this.talk.add({ text, voice: { pitch: 0.6, rate: 1 }, hz: 105, room: 9, long: 0.6, wait: 1.6 });
   }
 
   /* --- what just happened ------------------------------------------------------------------------------ */
@@ -153,6 +130,13 @@ export class Sound extends Synth {
   }
 
   play(e: FightEvent) {
+    // Words are shown whether or not there is any sound.
+    if (e.e === "super") this.talk.clear();
+    if (e.e === "say") {
+      const { voice, throat } = e.who.kit;
+      this.talk.add({ text: e.text, who: e.who, double: e.double, voice: { ...voice, ...(e.lang ? { lang: e.lang } : {}), ...(e.double ? { pitch: voice.pitch * 1.25 } : {}) }, hz: throat, room: e.room ?? 9, long: e.long, wait: e.small ? 0 : 7 });
+      return;
+    }
     if (!this.live) return;
     switch (e.e) {
       case "enter": {
@@ -167,7 +151,6 @@ export class Sound extends Synth {
         for (let q = 0; q * m.drum < 2.6; q += 1) { this.tone(130, 45, 0.22, 0.5, "sine", t + 0.1 + q * m.drum); this.hiss(2400, 0.05, 0.2, t + 0.1 + (q + 0.5) * m.drum); }
         return this.crowd(0.7, 1.8);
       }
-      case "say": return this.speak(e.text, { ...e.who.kit.voice, ...(e.lang ? { lang: e.lang } : {}), ...(e.double ? { pitch: e.who.kit.voice.pitch * 1.25 } : {}) }, e.who.kit.throat);
       case "round": this.ding(620, 1.4, 0.3); return this.call(e.last ? "Final round!" : `Round ${e.n}`);
       case "fight": this.ding(780, 1.6, 0.34); this.ding(780, 1.4, 0.3, 0.16); this.crowd(0.9); return this.call("Fight!");
       case "tick": return this.t(e.n <= 3 ? 990 : 740, e.n <= 3 ? 990 : 740, 0.08, 0.2, "square");
@@ -209,10 +192,11 @@ export class Sound extends Synth {
       case "full": this.run([0, 5, 7, 12, 17], 392, 0.06, 0.35, 0.16, "sawtooth"); return this.ding(1568, 1, 0.14, 0.32);
       case "drop": this.t(1500, 500, 0.6, 0.1, "sine"); return this.ding(1200, 0.4, 0.08, 0.62);
       case "pick": return this.picked(e.kind);
+      case "foil": this.clack(); this.boom(0.6); this.t(900, 90, 0.7, 0.22, "sawtooth"); this.ding(1568, 0.9, 0.2, 0.05); this.crowd(0.9, 1.4); return this.grunt(e.by, "ow");
       case "super":
         this.t(60, 700, 0.75, 0.3, "sawtooth"); this.n(300, 0.8, 0.45, 5000); this.boom(0.7); this.ding(1175, 1.6, 0.2, 0.12);
         this.crowd(1, 1.6);
-        return this.call(superOf(e.id).title.toLowerCase());
+        return;
     }
   }
 }
