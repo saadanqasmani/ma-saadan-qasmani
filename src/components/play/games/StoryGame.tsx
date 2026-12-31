@@ -49,7 +49,7 @@ function read(g: Story, drawn: boolean): Hud {
   return {
     mode: g.mode, hp: (me.hp / me.max) * 100, ghost: (me.ghost / me.max) * 100, xp: me.xp, lives: g.lives, plates: g.plates, mood: g.mood(me), hot: me.hot > 0, charm: me.charm,
     powered: g.powered, ace: g.aceOf(me), special: Boolean(g.special && !g.special.show), live: g.live ? g.liveFor : 0, line: g.mode === "talk" ? g.line : null,
-    bosses: g.foes().filter((a) => a.look !== "soldier" && a.look !== "mujahid" && a.key !== "pleeboo").slice(0, 3).map((a) => ({ id: a.id, look: a.look, name: a.name, hp: (a.hp / a.max) * 100, mood: g.mood(a), big: a.scale > 1.3 })),
+    bosses: g.foes().filter((a) => a.look !== "soldier" && a.look !== "mujahid" && (a.key !== "pleeboo" || a.special)).slice(0, 3).map((a) => ({ id: a.id, look: a.look, name: a.name, hp: (a.hp / a.max) * 100, mood: g.mood(a), big: a.scale > 1.3 })),
     wave: g.wave?.name ?? "", left: g.wave ? g.left : 0,
     go: g.mode === "play" && g.goal ? (g.goal.x >= me.x ? 1 : -1) : 0, hint: g.goal?.hint ?? "",
     run: recent ? g.run.n : 0, ripe: g.run.n === 3 && g.run.hits > 1, drawn,
