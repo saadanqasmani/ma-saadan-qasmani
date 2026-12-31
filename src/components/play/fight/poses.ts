@@ -178,7 +178,7 @@ const STYLES: Record<string, Style> = {
 };
 export const styleOf = (id: string): Style => STYLES[id] ?? STYLES.saddy;
 
-const DEFAULTS: Record<AttackId, Move> = { p1: jab(true), p2: jab(false), p3: hook(false), kick: front(1.4), low: LOW, upper: UPPER(false), air: FLY, sig: front(1.6) };
+const DEFAULTS: Record<AttackId, Move> = { p1: jab(true), p2: jab(false), p3: hook(false), kick: front(1.4), kick2: front(1.6), low: LOW, upper: UPPER(false), air: FLY, sig: front(1.6) };
 
 /* --- which one now ------------------------------------------------------------------------------- */
 
@@ -300,7 +300,7 @@ export function poseOf(f: Fighter, g: { stage: string; t: number; st: number }, 
     const from = n > 1 ? long * 0.4 : at.from, to = n > 1 ? long * 0.6 : at.to;
     // Winds up, snaps out, hangs there while it counts, comes back.
     const u = t < from ? 0.04 + (hit - 0.04) * (t / from) ** 0.85 : t < to ? hit + ((t - from) / (to - from)) * 0.07 : min(1, hit + 0.07 + ((t - to) / max(0.05, long - to)) * (0.93 - hit));
-    const low = f.act === "kick" && f.look === "nada" ? 0.5 : f.act === "sig" && f.kit.sig.grab ? (f.kit.sig.grab === "legs" ? 0.9 : 0.45) : 0;
+    const low = f.act === "sig" && f.kit.sig.grab ? (f.kit.sig.grab === "legs" ? 0.9 : 0.45) : 0;
     return { pose: guard, real: { clip, flip: Boolean(flip), u, parts: blow.parts, still: true }, snap: 60, key: `act${f.acts}.${i}`, feet: "plant", dip: low };
   }
   if (f.act) {

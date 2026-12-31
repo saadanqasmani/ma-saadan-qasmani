@@ -4,7 +4,8 @@ import { AnimatePresence, motion } from "motion/react";
 import dynamic from "next/dynamic";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { GAMES, maxPlayers, type GameId } from "@/lib/play/types";
-import { errorText, FIGHT_CODE, usePresence, useRoom, useRooms, walkOut, type Online, type Realtime } from "./hooks";
+import { CAST, castOf } from "@/lib/play/race/cast";
+import { errorText, FIGHT_CODE, useKeys, usePresence, useRoom, useRooms, walkOut, type Online, type Realtime } from "./hooks";
 import { FightRooms, Invite, Invited } from "./FightRooms";
 import { Avatar, Background, Pop, Toast, Waiting, useToast } from "./ui";
 import { WhoGame } from "./games/WhoGame";
@@ -371,6 +372,7 @@ function Room({
           {game === "fight" && (
             <Invite code={code} players={view.players} online={online} me={me} busy={busy} onInvite={(to) => { onInvite(to, code); toast.show(`Asked ${to} to come and fight.`); }} onSeat={(w) => void run("seat", { watch: w })} />
           )}
+          {game === "fight" && isHost && !me?.watching && <Couch mine={me?.look ?? null} busy={busy} onStart={(pal) => void run("start", { pal })} />}
           {(game === "race" || (game === "fight" && !me?.watching)) && <CastPicker view={view} moves={game === "fight"} onPick={(look) => run("look", { look })} />}
         </RoomLobby>
       ) : game === "race" ? (
@@ -455,6 +457,35 @@ function Room({
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+/** Two people, one keyboard. Only where there is a keyboard. */
+function Couch({ mine, busy, onStart }: { mine: string | null; busy: boolean; onStart: (look: string) => void }) {
+  const keys = useKeys();
+  const [open, setOpen] = useState(false);
+  const [pal, setPal] = useState<string | null>(null);
+  if (!keys) return null;
+  const them = pal && pal !== mine ? pal : null;
+  return (
+    <section className="panel p-4">
+      <button type="button" className="btn btn--pink btn--block" aria-expanded={open} onClick={() => setOpen((o) => !o)}>👥 Two players on this keyboard</button>
+      {open && (
+        <div className="mt-4 flex flex-col gap-3">
+          <p className="text-center text-sm font-bold">{mine ? <>Player 1 is <b>{castOf(mine).name}</b>. Who is player 2?</> : "Player 1, pick yourself below first. Then choose player 2 here."}</p>
+          <div className="grid grid-cols-5 gap-2" role="radiogroup" aria-label="Player 2">
+            {CAST.map((c) => (
+              <button key={c.id} type="button" role="radio" aria-checked={them === c.id} aria-label={c.name} disabled={c.id === mine} onClick={() => setPal(c.id)} className={`race-card ${them === c.id ? "race-card--mine" : ""} ${c.id === mine ? "opacity-40" : ""}`}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/play/race/${c.id}.webp`} alt="" width={240} height={260} />
+                <span className="race-card__name">{c.name}</span>
+              </button>
+            ))}
+          </div>
+          <button type="button" disabled={!mine || !them || busy} className="btn btn--lime btn--big btn--block" onClick={() => them && onStart(them)}>{!mine ? "Player 1 picks first" : them ? `🥊 ${castOf(mine).name} vs ${castOf(them).name}` : "Pick player 2"}</button>
+        </div>
+      )}
+    </section>
   );
 }
 

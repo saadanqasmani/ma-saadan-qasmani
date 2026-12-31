@@ -1,5 +1,5 @@
 import "server-only";
-import { CPU } from "../fight/rules";
+import { CPU, P2 } from "../fight/rules";
 import { CAST, isCast } from "../race/cast";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { FightRoom, FightView } from "../types";
@@ -115,7 +115,11 @@ function state(ctx: Ctx): State {
   return { seed: s.seed ?? 1, startAt: s.startAt ?? 0, fighters: s.fighters ?? [], queue: s.queue ?? [], winner: s.winner ?? null, streak: s.streak ?? 0 };
 }
 
-export async function start(ctx: Ctx) {
+/** Nobody's phone: the computer, or whoever shares a keyboard with somebody. */
+const guest = (id: string | null) => id === CPU || id === P2;
+
+/** `pal`: who the second person at the same keyboard wants to be. */
+export async function start(ctx: Ctx, pal?: string) {
   const was = state(ctx);
   const fighting = inLine(ctx);
   if (!fighting.length) fail("nobody-fights");
@@ -123,8 +127,12 @@ export async function start(ctx: Ctx) {
   const known = was.queue.filter((id) => here.has(id));
   const fresh = shuffle(fighting.map((p) => p.id).filter((id) => !known.includes(id) && id !== was.winner));
   const line = [...known, ...fresh];
-  const champion = was.winner && here.has(was.winner) ? was.winner : line.shift()!;
-  const rival = line.shift();
+  const champion = pal ? ctx.me.id : was.winner && here.has(was.winner) ? was.winner : line.shift()!;
+  if (pal && line.includes(champion)) line.splice(line.indexOf(champion), 1);
+  // Two at one keyboard stay at it until they go back to the lobby, or somebody else is waiting.
+  const again = was.fighters.find((f) => f.id === P2 && was.fighters.some((q) => q.id === ctx.me.id))?.look;
+  const beside = pal ?? (ctx.room.phase === "done" && !line.length ? again : undefined);
+  const rival = beside ? undefined : line.shift();
 
   // One of each. Anybody who has not chosen gets somebody nobody has.
   const taken = new Set(ctx.players.map((p) => p.assigned).filter(Boolean));
@@ -134,8 +142,8 @@ export async function start(ctx: Ctx) {
     return { id, name: p.name, color: p.color, look: p.assigned && isCast(p.assigned) ? p.assigned : (spare.pop() ?? CAST[0]).id };
   };
   const a = dress(champion);
-  const other = (spare.pop() ?? CAST.find((c) => c.id !== a.look)!);
-  const b = rival ? dress(rival) : { id: CPU, name: other.name, color: (a.color + 5) % 10, look: other.id };
+  const other = (CAST.find((c) => c.id === beside && c.id !== a.look) ?? spare.pop() ?? CAST.find((c) => c.id !== a.look)!);
+  const b = rival ? dress(rival) : { id: beside ? P2 : CPU, name: beside ? "Player 2" : other.name, color: (a.color + 5) % 10, look: other.id };
   const s: State = { seed: randomInt(2 ** 31), startAt: Date.now() + LEAD_MS, fighters: [a, b], queue: line, winner: null, streak: was.winner === champion ? was.streak : 0 };
   await saveRoom(ctx, { phase: "fight", round: ctx.room.round + 1, state: s, turn_player_id: null });
 }
@@ -149,8 +157,8 @@ async function finish(ctx: Ctx, loser: string) {
   if (ctx.room.phase !== "fight") return;
   const s = state(ctx);
   const winner = s.fighters.find((f) => f.id !== loser)?.id ?? null;
-  const next: State = { ...s, winner: winner === CPU ? null : winner, streak: s.streak + 1, queue: loser === CPU ? s.queue : [...s.queue, loser] };
-  if (winner === CPU) next.streak = 0;
+  const next: State = { ...s, winner: guest(winner) ? null : winner, streak: s.streak + 1, queue: guest(loser) ? s.queue : [...s.queue, loser] };
+  if (guest(winner)) next.streak = 0;
   const claimed = check(
     await ctx.db
       .from("play_rooms")
@@ -181,9 +189,9 @@ export async function act(ctx: Ctx, op: string, body: Record<string, unknown>) {
   if (Date.now() < s.startAt) fail("phase");
 
   if (op === "lost") {
-    // You can only throw in your own towel, or the computer's.
+    // You can only throw in your own towel, or that of whoever has no phone here.
     const who = String(body.playerId ?? ctx.me.id);
-    if (!fights(ctx.me.id) || !fights(who) || (who !== ctx.me.id && who !== CPU)) fail("phase");
+    if (!fights(ctx.me.id) || !fights(who) || (who !== ctx.me.id && !guest(who))) fail("phase");
     return finish(ctx, who);
   }
   const { missing } = await marks(ctx);
@@ -193,7 +201,7 @@ export async function act(ctx: Ctx, op: string, body: Record<string, unknown>) {
   }
   // A phone has gone quiet. It gets a chance to answer first.
   const target = String(body.playerId ?? "");
-  if (target === ctx.me.id || target === CPU || !fights(target)) return;
+  if (target === ctx.me.id || guest(target) || !fights(target)) return;
   const since = missing.get(target);
   if (!since) return mark(ctx, target, { t: "missing" });
   if (Date.now() - since >= GRACE_MS) await finish(ctx, target);

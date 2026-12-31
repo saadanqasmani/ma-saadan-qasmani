@@ -299,6 +299,7 @@ export class Supers {
     this.was = null;
     this.once.clear();
     this.slideN = -1;
+    this.wrists.clear();
     for (const [k, m] of Object.entries(this.things)) if (k !== "hour" && k !== "minute") m.visible = false;
     for (const m of [...this.guns, ...this.tracers, ...this.beams]) m.visible = false;
     for (const r of this.boys) r.root.visible = false;
@@ -341,8 +342,14 @@ export class Supers {
   }
   /** Bring a palm to a place: the wrist goes wherever that needs it to be. */
   private bring(r: Rig, h: Hand, to: THREE.Vector3, w = 1) {
-    const wrist = r.bones ? r.bones[h].getWorldPosition(new THREE.Vector3()) : to;
-    return { part: h, to: to.clone().sub(this.palm(r, h)).add(wrist), w };
+    if (!r.bones) return { part: h, to: to.clone(), w };
+    // How the hand sits on the wrist changes with where the arm goes, and the arm goes by how the
+    // hand sat a moment ago. Taken at its word every frame, the two of them never stop shaking.
+    const off = r.bones[h].getWorldPosition(new THREE.Vector3()).sub(this.palm(r, h));
+    const key = `${r.root.id}${h}`;
+    const was = this.wrists.get(key);
+    if (was) was.lerp(off, 1 - Math.exp(-this.dt * 9)); else this.wrists.set(key, off);
+    return { part: h, to: to.clone().add(this.wrists.get(key)!), w };
   }
   /** Where the plate must be, going by the hands that are on it. */
   private held(r: Rig, face: number, hands: Hand[]) {
@@ -357,8 +364,11 @@ export class Supers {
     return r.bones.head.localToWorld(out.set(0, y - 0.075, z + 0.03));
   }
 
+  private wrists = new Map<string, THREE.Vector3>();
+  private dt = 0;
   /** One frame of whichever scene is on. */
   play(s: Special, me: Rig, you: Rig, time: number, dt: number): { by: Act; to: Act } {
+    this.dt = dt;
     if (this.was !== s) { this.hide(); this.was = s; }
     const d = s.by.face;
     const { t } = s;
