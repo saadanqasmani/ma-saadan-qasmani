@@ -12,6 +12,7 @@ import { finOf } from "./finishers";
 import { aimOf, applyPose, headOf, LYING, poseFrom, poseOf } from "./poses";
 import { Pace, warm } from "../race/power";
 import { Supers, type Act, type Fx } from "./supers";
+import { colorOf } from "../ui";
 
 /*
  * A tea terrace over the Bosphorus at sundown: wet cobbles, water behind,
@@ -172,6 +173,17 @@ export class Arena {
       el.style.display = "none";
       labels.append(el);
       this.words.push({ el, who: null, until: 0 });
+    }
+
+    // The same face twice: each wears a name, or nobody knows which one they are.
+    if (a.look === b.look) for (const f of g.f) {
+      const el = document.createElement("div");
+      el.className = "race-tag fight-tag";
+      el.textContent = f === g.pal ? "Player 2" : f.mine ? (g.pal ? "Player 1" : "You") : f.cpu ? "Computer" : f.name;
+      el.style.borderColor = el.style.color = colorOf(f.color);
+      el.style.display = "none";
+      labels.append(el);
+      this.tags.push(el);
     }
 
     this.post = new Post(r, this.scene, this.camera, new THREE.Vector3(-0.24, 0.07, -1), FEEL);
@@ -696,8 +708,20 @@ export class Arena {
   }
 
   private v = new THREE.Vector3();
+  private tags: HTMLElement[] = [];
   private placeWords() {
     const { w, h } = this.size;
+    this.tags.forEach((el, seat) => {
+      const rig = this.rigs[seat], talks = this.words.some((q) => q.who?.seat === seat && q.until > this.time);
+      const on = rig.root.visible && !talks;
+      el.style.display = on ? "" : "none";
+      if (!on) return;
+      const p = headOf(rig, this.v);
+      p.y += 0.42;
+      p.project(this.camera);
+      const half = el.offsetWidth / 2 + 6;
+      el.style.transform = `translate(${clamp((p.x * 0.5 + 0.5) * w, half, w - half).toFixed(0)}px,${clamp((-p.y * 0.5 + 0.5) * h, 110, h - 40).toFixed(0)}px) translate(-50%,-100%)`;
+    });
     for (const q of this.words) {
       const on = q.who && q.until > this.time;
       q.el.style.display = on ? "" : "none";
@@ -718,6 +742,7 @@ export class Arena {
     this.gone = true;
     this.off();
     this.words.forEach((w) => w.el.remove());
+    this.tags.forEach((el) => el.remove());
     this.trash.forEach((t) => t.dispose());
     this.scene.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); });
     this.paint.dispose();

@@ -60,7 +60,7 @@ export const ERRORS: Record<string, string> = {
   name: "Type a name first.",
   empty: "Type something first.",
   "not-your-turn": "Not your turn!",
-  taken: "Somebody just took that one!",
+  taken: "Two people already have that one!",
   "no-room": "That room has closed.",
   "nobody-fights": "Somebody has to fight. Take a seat!",
   offline: "The game server isn't connected.",

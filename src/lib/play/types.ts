@@ -15,6 +15,9 @@ export const GAMES: { id: GameId; title: string; tag: string; min: number; max?:
   { id: "mafia", title: "Mafia", tag: "Someone here is lying. Find them before dawn.", min: 5 },
 ];
 
+/** How many people in a room can be the same character. */
+export const SAME_LOOK = 2;
+
 export const maxPlayers = (game: GameId) => GAMES.find((g) => g.id === game)?.max ?? MAX_PLAYERS;
 
 export type PublicPlayer = {

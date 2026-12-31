@@ -1,7 +1,7 @@
 import "server-only";
 import { loadFriends, personFor, pickAsks, type Ask } from "../friends";
 import { CAST, isCast } from "../race/cast";
-import type { Lines, RaceView } from "../types";
+import { SAME_LOOK, type Lines, type RaceView } from "../types";
 import { check, fail, savePlayer, saveRoom, type Ctx } from "../server";
 import { randomInt, shuffle } from "../util";
 
@@ -100,11 +100,11 @@ export async function start(ctx: Ctx) {
   await saveRoom(ctx, { phase: "race", round: ctx.room.round + 1, state: s, turn_player_id: null });
 }
 
-/** Picking a character, before a race or between two. One of each. */
+/** Picking a character, before a race or between two. Two people can be the same one. */
 export async function pick(ctx: Ctx, look: string) {
   if (["race", "fight"].includes(ctx.room.phase)) fail("started");
   if (!isCast(look)) fail("look");
-  if (ctx.players.some((p) => p.id !== ctx.me.id && p.assigned === look)) fail("taken");
+  if (ctx.players.filter((p) => p.id !== ctx.me.id && p.assigned === look).length >= SAME_LOOK) fail("taken");
   await savePlayer(ctx, ctx.me.id, { assigned: look });
 }
 
