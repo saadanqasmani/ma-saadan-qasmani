@@ -609,6 +609,15 @@
 .fight__btn--rk { right: 0; bottom: 0; background: var(--coral); }
 .fight__btn span i { font-style: normal; }
 .fight__btn--lk span i { transform: scaleX(-1); }
+.fight__shout--fin { top: 17%; color: var(--yellow); }
+.fight__shout.fight__shout--fin b { font-size: min(9.5cqh, 44px); }
+.fight__btn--now { animation: race-ready 0.4s ease-in-out infinite; box-shadow: 0 5px 0 var(--ink), 0 0 0 5px #fff, 0 0 26px #ffd23f; }
+.fight__run { display: inline-flex; gap: 3px; }
+.fight__run i { font-style: normal; font-size: 10px; font-weight: 900; padding: 1px 4px; border-radius: 6px; background: rgba(18, 5, 31, 0.65); color: #fff; }
+.fight__run i.on { background: var(--yellow); color: var(--ink); }
+.fight__run i.next { background: #fff; color: var(--ink); animation: race-ready 0.35s ease-in-out infinite; }
+.race-moves__keys { display: inline-flex; flex-wrap: wrap; gap: 5px; }
+.race-moves__keys i { font-style: normal; font-size: 12px; font-weight: 800; padding: 2px 7px; border-radius: 7px; background: rgba(255, 255, 255, 0.14); }
 .fight__unlock { position: absolute; right: 180px; bottom: 44px; width: 84px; height: 84px; }
 .fight__btn--power { inset: 0; width: 84px; height: 84px; }
 .fight__btn--lit { color: var(--ink); background: radial-gradient(circle, #fff3b0, #ffd23f 45%, #ff3d9a); box-shadow: 0 5px 0 var(--ink), 0 0 26px #ffd23f; animation: race-ready 0.55s ease-in-out infinite; }

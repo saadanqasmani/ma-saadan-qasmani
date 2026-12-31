@@ -23,7 +23,7 @@ export const CPU = "cpu";
 /** Somebody on the other half of the same keyboard. */
 export const P2 = "p2";
 
-export type AttackId = "p1" | "p2" | "p3" | "kick" | "kick2" | "low" | "upper" | "air" | "sig";
+export type AttackId = "p1" | "p2" | "p3" | "kick" | "kick2" | "low" | "upper" | "air" | "sig" | "fin";
 export type Attack = {
   dur: number;
   /** When it connects. */
@@ -54,14 +54,18 @@ export const ATTACKS: Record<AttackId, Attack> = {
   upper: { dur: 0.62, from: 0.13, to: 0.27, reach: 1.4, dmg: 9, push: 3, stun: 0.4, fells: true, step: 0.8, heavy: true },
   air: { dur: 0.6, from: 0.06, to: 0.5, reach: 1.6, dmg: 7, push: 3, stun: 0.36, step: 0, heavy: true },
   sig: { dur: 0.86, from: 0.3, to: 0.52, reach: 2, dmg: 10, push: 5, stun: 0.5, fells: true, step: 2.4, heavy: true },
+  /** The last button of a combo that landed. What happens next is in finishers.ts. */
+  fin: { dur: 0.6, from: 0.12, to: 0.34, reach: 2.5, dmg: 13, push: 0, stun: 0.5, fells: true, step: 4, heavy: true },
 };
 
 export const kicks = (a: AttackId | null) => a === "kick" || a === "kick2";
 
 /* --- the fighters ------------------------------------------------------------------ */
 
-/** Picked up and put down: over the hip, by the legs, or from as high as they will go. */
-export type Grab = "hip" | "legs" | "slam";
+/** Picked up and put down: over the hip, by the legs, from as high as they will go, or however their school likes to finish. */
+export type Grab = "hip" | "legs" | "slam" | "fin";
+/** The four ways to hit somebody. */
+export type Limb4 = "lp" | "rp" | "lk" | "rk";
 export const GRAB = 1.05;
 /** Share of a grab at which they meet the ground. */
 export const THUD = 0.72;
@@ -75,6 +79,8 @@ export type Kit = {
   /** How little a shove moves them. */
   weight: number;
   sig: { name: string; reach?: number; dmg?: number; step?: number; grab?: Grab };
+  /** Four buttons in a row: land two of the first three, and the fourth is something else. */
+  fin: { name: string; keys: [Limb4, Limb4, Limb4, Limb4] };
   /** What they trained in. */
   style: string;
   /** How the browser's own voice should say it. */
@@ -89,43 +95,43 @@ export type Kit = {
 
 export const KITS: Record<string, Kit> = {
   lilichka: {
-    speed: 4.3, jump: 11.6, power: 1, reach: 1, weight: 0.95, style: "Karate", sig: { name: "Catwalk Kick", reach: 2.15 }, voice: { pitch: 1.35, rate: 0.95 }, throat: 330,
+    speed: 4.3, jump: 11.6, power: 1, reach: 1, weight: 0.95, style: "Karate", sig: { name: "Catwalk Kick", reach: 2.15 }, fin: { name: "Up, Up and Away", keys: ["lk", "rk", "lk", "rk"] }, voice: { pitch: 1.35, rate: 0.95 }, throat: 330,
     enters: "Try not to stare.", wins: "And I didn't even smudge.", taunts: ["Cute.", "Mind the coat!", "Oops!"],
   },
   jakho: {
-    speed: 3.7, jump: 11.2, power: 1.08, reach: 1.06, weight: 1.05, style: "Brazilian Jiu-Jitsu", sig: { name: "Hips Don't Lie", reach: 1.7, step: 2.6, dmg: 12, grab: "hip" }, voice: { pitch: 0.55, rate: 0.8 }, throat: 118,
+    speed: 3.7, jump: 11.2, power: 1.08, reach: 1.06, weight: 1.05, style: "Brazilian Jiu-Jitsu", sig: { name: "Hips Don't Lie", reach: 1.7, step: 2.6, dmg: 12, grab: "hip" }, fin: { name: "Airplane Mode", keys: ["lp", "lk", "rk", "lp"] }, voice: { pitch: 0.55, rate: 0.8 }, throat: 118,
     enters: "Aura: ten thousand.", wins: "Minus one thousand aura. For you.", taunts: ["Hm.", "Too easy.", "Feel that?"],
   },
   pleeboo: {
-    speed: 3, jump: 10, power: 1.2, reach: 0.98, weight: 1.6, style: "Street Fighting", sig: { name: "Unskippable Ad", dmg: 12, step: 4.6, reach: 1.7 }, voice: { pitch: 0.4, rate: 0.95 }, throat: 92,
+    speed: 3, jump: 10, power: 1.2, reach: 0.98, weight: 1.6, style: "Street Fighting", sig: { name: "Unskippable Ad", dmg: 12, step: 4.6, reach: 1.7 }, fin: { name: "Free Hug, No Returns", keys: ["rp", "rp", "lp", "rk"] }, voice: { pitch: 0.4, rate: 0.95 }, throat: 92,
     enters: "What's up guys, welcome back!", wins: "Like and subscribe!", taunts: ["Boom!", "Content!", "Say cheese!"],
   },
   nada: {
-    speed: 5, jump: 12.2, power: 0.9, reach: 0.9, weight: 0.8, style: "Boxing", sig: { name: "Pride & Prejudice", reach: 1.8, step: 3 }, voice: { pitch: 1.7, rate: 1.15 }, throat: 390,
+    speed: 5, jump: 12.2, power: 0.9, reach: 0.9, weight: 0.8, style: "Boxing", sig: { name: "Pride & Prejudice", reach: 1.8, step: 3 }, fin: { name: "Good Night, Bestie", keys: ["rp", "lp", "lk", "rp"] }, voice: { pitch: 1.7, rate: 1.15 }, throat: 390,
     enters: "Hiii! Sorry in advance!", wins: "That was so fun! Again?", taunts: ["Hehe!", "Boop!", "Sorry!"],
   },
   time: {
-    speed: 3.9, jump: 11.2, power: 1.05, reach: 1, weight: 1.05, style: "WWE Wrestling", sig: { name: "Siesta Slam", reach: 1.7, step: 2.4, dmg: 13, grab: "slam" }, voice: { pitch: 0.75, rate: 1.05 }, throat: 135,
+    speed: 3.9, jump: 11.2, power: 1.05, reach: 1, weight: 1.05, style: "WWE Wrestling", sig: { name: "Siesta Slam", reach: 1.7, step: 2.4, dmg: 13, grab: "slam" }, fin: { name: "Layover in Madrid", keys: ["rp", "lk", "lk", "rp"] }, voice: { pitch: 0.75, rate: 1.05 }, throat: 135,
     enters: "You are late, por favor.", wins: "Right on time, por favor.", taunts: ["Por favor!", "Tick!", "Tock!"],
   },
   moses: {
-    speed: 3.9, jump: 11.8, power: 0.98, reach: 1.18, weight: 0.95, style: "Kickboxing", sig: { name: "Long-Distance Call", reach: 2.75, step: 0.6 }, voice: { pitch: 0.65, rate: 0.9 }, throat: 126,
+    speed: 3.9, jump: 11.8, power: 0.98, reach: 1.18, weight: 0.95, style: "Kickboxing", sig: { name: "Long-Distance Call", reach: 2.75, step: 0.6 }, fin: { name: "Knee-gotiations", keys: ["lp", "rp", "rk", "lk"] }, voice: { pitch: 0.65, rate: 0.9 }, throat: 126,
     enters: "How's the weather down there?", wins: "All good, bro.", taunts: ["Reach!", "Easy, bro.", "Too short!"],
   },
   assel: {
-    speed: 4.6, jump: 11.8, power: 0.96, reach: 0.98, weight: 0.88, style: "Wing Chun", sig: { name: "Chain Reaction", reach: 1.75, step: 3.2 }, voice: { pitch: 1.25, rate: 1, lang: "zh-CN" }, throat: 320,
+    speed: 4.6, jump: 11.8, power: 0.96, reach: 0.98, weight: 0.88, style: "Wing Chun", sig: { name: "Chain Reaction", reach: 1.75, step: 3.2 }, fin: { name: "One Inch Goodbye", keys: ["lp", "lp", "rp", "rp"] }, voice: { pitch: 1.25, rate: 1, lang: "zh-CN" }, throat: 320,
     enters: "你好!", wins: "再见!", taunts: ["哈!", "嘿!", "来!"],
   },
   mujahid: {
-    speed: 3.6, jump: 11, power: 1.08, reach: 1, weight: 0.95, style: "Guerrilla Warfare", sig: { name: "Jump Scare", dmg: 11, step: 4, reach: 1.8 }, voice: { pitch: 0.85, rate: 0.72 }, throat: 240,
+    speed: 3.6, jump: 11, power: 1.08, reach: 1, weight: 0.95, style: "Guerrilla Warfare", sig: { name: "Jump Scare", dmg: 11, step: 4, reach: 1.8 }, fin: { name: "Behind You", keys: ["rk", "lp", "lk", "rp"] }, voice: { pitch: 0.85, rate: 0.72 }, throat: 240,
     enters: "Do we have to?", wins: "Whatever. I still feel nothing.", taunts: ["Ugh.", "Fine.", "Whatever."],
   },
   saddy: {
-    speed: 4.1, jump: 11.5, power: 1.02, reach: 1.02, weight: 1, style: "MMA", sig: { name: "Floor Inspection", reach: 1.75, step: 3, dmg: 12, grab: "legs" }, voice: { pitch: 0.9, rate: 1.05 }, throat: 142,
+    speed: 4.1, jump: 11.5, power: 1.02, reach: 1.02, weight: 1, style: "MMA", sig: { name: "Floor Inspection", reach: 1.75, step: 3, dmg: 12, grab: "legs" }, fin: { name: "Return to Sender", keys: ["lp", "rp", "lk", "rp"] }, voice: { pitch: 0.9, rate: 1.05 }, throat: 142,
     enters: "Please hold your questions until the end.", wins: "Any questions?", taunts: ["Source?", "Cite this!", "As I said!"],
   },
   aasiya: {
-    speed: 4.4, jump: 11.8, power: 1, reach: 1, weight: 0.92, style: "Catfight", sig: { name: "Claw Storm", reach: 1.75, step: 2.6 }, voice: { pitch: 1.2, rate: 1.05 }, throat: 300,
+    speed: 4.4, jump: 11.8, power: 1, reach: 1, weight: 0.92, style: "Catfight", sig: { name: "Claw Storm", reach: 1.75, step: 2.6 }, fin: { name: "Spin Cycle", keys: ["lp", "lp", "rp", "rk"] }, voice: { pitch: 1.2, rate: 1.05 }, throat: 300,
     enters: "Not one pin out of place.", wins: "Still not one pin.", taunts: ["Ha!", "Too slow!", "Watch it!"],
   },
 };

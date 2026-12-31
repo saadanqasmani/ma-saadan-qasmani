@@ -16,7 +16,7 @@ import { Confetti, colorOf } from "../ui";
 import type { GameProps } from "./common";
 import { Face } from "./Face";
 
-type Side = { id: string; name: string; color: number; look: string; hp: number; ghost: number; xp: number; losses: number; mood: Mood; hot: boolean; charm: boolean; mine: boolean };
+type Side = { id: string; name: string; color: number; look: string; hp: number; ghost: number; xp: number; losses: number; mood: Mood; hot: boolean; charm: boolean; mine: boolean; /** How much of their combo is in, and whether the last button is worth something. */ run: number; ripe: boolean };
 /** One half of the keyboard. In a fight for one, either half will do. */
 const HALVES: Record<"left" | "right" | "up" | "down" | "lp" | "rp" | "lk" | "rk" | "power", string>[] = [
   { left: "KeyA", right: "KeyD", up: "KeyW", down: "KeyS", lp: "KeyT", rp: "KeyY", lk: "KeyF", rk: "KeyG", power: "Space" },
@@ -24,13 +24,13 @@ const HALVES: Record<"left" | "right" | "up" | "down" | "lp" | "rp" | "lk" | "rk
 ];
 type Hud = { t: number; stage: Stage; clock: number; f: [Side, Side]; powered: boolean; special: boolean; playing: boolean; ace: string; live: number; /** Two at one keyboard. */ pair: boolean };
 /** Words across the middle of the screen. */
-type Shout = { id: number; text: string; small?: string; tone: "gold" | "red" | "cyan" };
+type Shout = { id: number; text: string; small?: string; tone: "gold" | "red" | "cyan" | "fin" };
 type Title = { id: number; look: string; title: string; left: boolean };
 
 function read(g: Engine): Hud {
   const side = (i: 0 | 1): Side => {
     const f = g.f[i];
-    return { id: f.id, name: f.name, color: f.color, look: f.look, hp: f.hp, ghost: f.ghost, xp: f.xp, losses: f.losses, mood: g.mood(f), hot: f.hot > 0, charm: f.charm, mine: f === g.me };
+    return { id: f.id, name: f.name, color: f.color, look: f.look, hp: f.hp, ghost: f.ghost, xp: f.xp, losses: f.losses, mood: g.mood(f), hot: f.hot > 0, charm: f.charm, mine: f === g.me, run: g.life - g.run[i].at < 1 ? g.run[i].n : 0, ripe: g.run[i].n === 3 && g.run[i].hits > 1 };
   };
   return { t: g.t, stage: g.stage, clock: Math.ceil(g.clock), f: [side(0), side(1)], powered: g.powered, special: Boolean(g.special), playing: Boolean(g.me), ace: g.me ? g.aceOf(g.me) : "", live: g.special?.id === "pleeboo" ? g.special.t : 0, pair: Boolean(g.pal) };
 }
@@ -184,6 +184,7 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
         if (e.e === "pick") say(DROPS[e.kind].name.toUpperCase(), "cyan", 1000, DROPS[e.kind].does);
         if (e.e === "full" && e.who === g.me) say("XP FULL!", "gold", 1300, "Use your power up");
         if (e.e === "foil") say("BLOCKED!", "cyan", 1300, `${castOf(e.by.look).name}'s power is wasted`);
+        if (e.e === "finisher") say(kitOf(e.who.look).fin.name.toUpperCase(), "fin", 1500, `${castOf(e.who.look).name}'s combo finisher`);
         if (e.e === "super") {
           const id = (ids += 1);
           setShout(null);
@@ -342,7 +343,7 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
           {canPlay && !hud.special && (
             <>
               {hud.pair ? <Pair hud={hud} /> : keys ? <div className="fight__keys" aria-hidden><span><kbd>A</kbd><kbd>D</kbd> walk</span><span><kbd>W</kbd> jump</span><span><kbd>S</kbd> duck</span><span>back = block</span></div> : <Stick sideways={sideways} onPad={(x, y) => { const g = engine.current; if (g) { g.pad.x = x; g.pad.y = y; } }} onJump={() => engine.current?.press("jump")} />}
-              {!hud.pair && <Buttons ace={hud.ace} powered={hud.powered} onPress={press} />}
+              {!hud.pair && <Buttons ace={hud.ace} powered={hud.powered} next={hud.f.find((x) => x.mine && x.ripe)?.look} onPress={press} />}
             </>
           )}
           {!hud.playing && !done && <div className="fight__watch"><b>Watching.</b> {here?.watching ? <button type="button" disabled={busy} onClick={() => void run("seat", { watch: false })}>🥊 Fight the winner</button> : fight.queue.indexOf(meId) > 0 ? `You're number ${fight.queue.indexOf(meId) + 1} in line.` : "You fight the winner!"}</div>}
@@ -397,6 +398,7 @@ function Versus({ fight, meId, t }: { fight: FightView; meId: string; t: number 
             <span>🛡️ <b>go back to block</b> · left, right, left punch for a combo</span>
             <span>👇+👊 uppercut · 👇+🦶 sweep</span>
             <span>👉+right kick <b>{kitOf(mine.look).sig.name}</b></span>
+            <span>💥 combo <Combo look={mine.look} n={4} ripe={false} /> for <b>{kitOf(mine.look).fin.name}</b></span>
             <span>⚡ fill your XP to unleash <b>{specialsOf(mine.look).map((id) => superOf(id).title).join(" or ")}</b> · a block stops it</span>
           </>
         ) : <span>Best of three. Winner stays on.</span>}
@@ -422,6 +424,7 @@ function Bars({ hud, streak }: { hud: Hud; streak: number }) {
             <div className="fight__name">
               <b>{castOf(f.look).name}</b>
               <span>{hud.pair ? (i ? "player 2" : "player 1") : f.mine ? "you" : f.id === CPU ? "computer" : f.name}</span>
+              {(f.mine || (hud.pair && i === 1)) && <Combo look={f.look} n={f.run} ripe={f.ripe} />}
               {f.hot && <span>🌶️</span>}{f.charm && <span>🧿</span>}
               {i === 0 && streak > 1 && <span>🔥{streak}</span>}
             </div>
@@ -525,7 +528,7 @@ function Stick({ sideways, onPad, onJump }: { sideways: boolean; onPad: (x: -1 |
   );
 }
 
-function Buttons({ ace, powered, onPress }: { ace: string; powered: boolean; onPress: (w: Press) => void }) {
+function Buttons({ ace, powered, next, onPress }: { ace: string; powered: boolean; next?: string; onPress: (w: Press) => void }) {
   return (
     <div className="fight__buttons">
       <AnimatePresence>
@@ -536,12 +539,21 @@ function Buttons({ ace, powered, onPress }: { ace: string; powered: boolean; onP
         )}
       </AnimatePresence>
       {LIMBS.map(([what, label, icon, key]) => (
-        <button key={what} type="button" className={`fight__btn fight__btn--${what}`} aria-label={label} onPointerDown={() => onPress(what)}><span><i>{icon}</i><small>{label.toUpperCase()}</small></span><kbd>{key}</kbd></button>
+        <button key={what} type="button" className={`fight__btn fight__btn--${what} ${next && kitOf(next).fin.keys[3] === what ? "fight__btn--now" : ""}`} aria-label={label} onPointerDown={() => onPress(what)}><span><i>{icon}</i><small>{label.toUpperCase()}</small></span><kbd>{key}</kbd></button>
       ))}
     </div>
   );
 }
 const LIMBS: [Press, string, string, string][] = [["lp", "Left punch", "🤛", "J"], ["rp", "Right punch", "🤜", "K"], ["lk", "Left kick", "🦶", "N"], ["rk", "Right kick", "🦶", "M"]];
+
+/** Their combo, lighting up as it goes in. */
+function Combo({ look, n, ripe }: { look: string; n: number; ripe: boolean }) {
+  return (
+    <span className={`fight__run ${ripe ? "fight__run--ripe" : ""}`} aria-label={`Combo: ${kitOf(look).fin.keys.map((k) => LIMBS.find((l) => l[0] === k)![1]).join(", ")}`}>
+      {kitOf(look).fin.keys.map((k, i) => <i key={i} className={i < n ? "on" : ripe && i === n ? "next" : ""}>{k[0].toUpperCase()}{k[1] === "p" ? "👊" : "🦶"}</i>)}
+    </span>
+  );
+}
 
 /** Who has which half of the keyboard. */
 function Pair({ hud }: { hud: Hud }) {
