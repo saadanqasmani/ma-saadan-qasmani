@@ -135,6 +135,12 @@ export const KITS: Record<string, Kit> = {
     enters: "Not one pin out of place.", wins: "Still not one pin.", taunts: ["Ha!", "Too slow!", "Watch it!"],
   },
 };
+KITS.hafsa = {
+  ...KITS.aasiya, speed: 4.2, throat: 320, voice: { pitch: 1.35, rate: 1 }, style: "Catfight, second row", enters: "I read about this.", wins: "As predicted.", taunts: ["Actually...", "Technically!", "My glasses!"],
+};
+KITS.soldier = {
+  ...KITS.saddy, speed: 3.7, power: 0.8, throat: 130, voice: { pitch: 0.7, rate: 1.1 }, style: "Following orders", sig: { name: "Rifle Butt" }, enters: "Sir, yes, sir!", wins: "Mission complete.", taunts: ["Halt!", "Sir!", "Contact!"],
+};
 export const kitOf = (look: string): Kit => KITS[look] ?? KITS.saddy;
 
 /* --- the specials ------------------------------------------------------------------ */
@@ -254,7 +260,7 @@ export const SUPERS: Record<string, Super> = {
 };
 export const superOf = (id: string): Super => SUPERS[id] ?? SUPERS.saddy;
 /** Which specials somebody has. Most people have the one that carries their name. */
-export const specialsOf = (look: string): string[] => (look === "saddy" ? ["saddy", "biryani"] : look === "lilichka" ? ["lilichka", "lulu"] : look === "mujahid" ? ["mujahid", "dread"] : [look]);
+export const specialsOf = (look: string): string[] => (look === "saddy" ? ["saddy", "biryani"] : look === "lilichka" ? ["lilichka", "lulu"] : look === "mujahid" ? ["mujahid", "dread"] : look === "hafsa" ? ["aasiya"] : [look]);
 
 /* --- what falls out of the sky ------------------------------------------------------- */
 

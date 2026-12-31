@@ -12,6 +12,10 @@ export const SCALE = 1.28;
 
 export type Look = {
   id: string;
+  /** Whose model it is, for the ones who borrow somebody else's. */
+  model?: string;
+  /** And what they do to it: skin, and what each piece of clothing is made of. See dye() in people.ts. */
+  dye?: { skin: number; /** Times brighter than the model. */ pale: number; /** Not a hair showing. */ covered: boolean; wear: Record<number, number>; glasses?: boolean };
   name: string;
   line: string;
   /** Top of the head, hair and all, in metres. */
@@ -58,7 +62,13 @@ export function speech(l: Look, seconds: number, caught = false): string | null 
   return line.replace("{time}", new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
 }
 
-export const castOf = (id: string | null | undefined): Look => CAST.find((c) => c.id === id) ?? CAST[0];
+/** In the story and nowhere else: not on any menu. */
+export const EXTRAS: Look[] = [
+  { id: "hafsa", model: "aasiya", rests: "smug", name: "Hafsa", line: "Backs Nada. Has notes.", tall: 1.66, dye: { skin: 0xb4d6ff, pale: 2.7, wear: { 0: 0xe8b21c, 1: 0x4a74a8, 2: 0xf2c022, 3: 0x3f6698, 4: 0x86a9cf, 5: 0x86a9cf, 6: 0xf7d65a, 8: 0x1f4fc4 }, covered: true, glasses: true } },
+  { id: "soldier", model: "asker", rests: "fierce", name: "Soldier", line: "Yes, Moses. Right away, Moses.", tall: 1.88 },
+];
+
+export const castOf = (id: string | null | undefined): Look => CAST.find((c) => c.id === id) ?? EXTRAS.find((c) => c.id === id) ?? CAST[0];
 export const isCast = (id: string) => CAST.some((c) => c.id === id);
 
 /** The one doing the chasing. Not on the menu. */

@@ -168,6 +168,8 @@ export class Post {
   get mood() {
     return this.air.mix.uniforms;
   }
+  /** How far light spills, and how bright something has to be before it does. */
+  spill(strength: number, from: number) { this.bloom.strength = strength; this.bloom.threshold = from; }
   set shafts(v: number) {
     this.air.air.uniforms.shafts.value = v;
   }

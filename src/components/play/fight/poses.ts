@@ -1,7 +1,7 @@
 import { finOf, spinAt, themAt } from "./finishers";
 import * as THREE from "three";
 import { ATTACKS, ENTRANCE, type AttackId, type Grab } from "@/lib/play/fight/rules";
-import { SCALE } from "@/lib/play/race/cast";
+import { castOf, SCALE } from "@/lib/play/race/cast";
 import { MOODS, type Feeling, type Mood } from "@/lib/play/race/moods";
 import { setFace, type Rig } from "../race/people";
 import { arc, bodyOf, forgetBody, type Drive } from "../race/motion";
@@ -177,7 +177,7 @@ const STYLES: Record<string, Style> = {
     win: (t) => ({ aL: 1.9, eL: 2.1, hL: -0.2, aR: -0.35, oR: 0.75, eR: 1.05, hR: -0.6, spin: -0.5, tilt: 0.08 + sin(t * 1.6) * 0.05, nod: -0.08 }),
   },
 };
-export const styleOf = (id: string): Style => STYLES[id] ?? STYLES.saddy;
+export const styleOf = (id: string): Style => STYLES[id] ?? STYLES[castOf(id).model ?? ""] ?? STYLES.saddy;
 
 const DEFAULTS: Record<AttackId, Move> = { p1: jab(true), p2: jab(false), p3: hook(false), kick: front(1.4), kick2: front(1.6), low: LOW, upper: UPPER(false), air: FLY, sig: front(1.6), fin: m([{ bow: 0.25, aL: 0.6, aR: 0.6, eL: 1.6, eR: 1.6, lL: 0.5, kL: -0.7, lR: -0.2, kR: -0.6 }], [{ bow: 0.4, aL: 1.55, aR: 1.55, eL: 0.2, eR: 0.2, lL: 0.7, kL: -0.9, lR: -0.4, kR: -0.4 }]) };
 

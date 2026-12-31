@@ -177,6 +177,12 @@ export class Body {
     const down = /arm|fore|hand|hair/.test(NAMES[i]) ? -1 : 1;
     this.swingV[i].add(a.set(dir.z, 0, -dir.x).multiplyScalar(k * down));
   }
+  /** The ground they stand on is somewhere else now: everything remembered goes with it, so nothing jumps. */
+  shift(dy: number) {
+    this.rootAt.y += dy;
+    for (const v of [...this.X, ...this.p, ...this.pWas, ...this.aim, ...this.aimWas]) v.y += dy;
+    for (const f of this.feet) { f.held = false; f.w = 0; f.out.y += dy; }
+  }
   /** Comes down, or gathers to go up. */
   crouch(v: number) { this.sinkV += v; }
 
