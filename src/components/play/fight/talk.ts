@@ -20,6 +20,9 @@ type Line = {
 };
 type Show = { say(who: Fighter, text: string, double?: boolean): void; hush(who: Fighter): void };
 
+/** Malayalam looks like nothing else. A phone that cannot read it mumbles, which is what everybody hears anyway. */
+const tongue = (text: string) => (/[\u0d00-\u0d7f]/.test(text) ? "ml-IN" : undefined);
+
 /** About how long a phone takes over it, at an ordinary pace. */
 function lengthOf(text: string) {
   const wide = (text.match(/[\u3000-\u9fff]/g) ?? []).length;
@@ -75,7 +78,7 @@ export class Talk {
     }
     const line = l;
     const over = () => { if (this.now === line) this.end(); };
-    const has = this.muted ? [] : this.voices.filter((q) => q.lang.toLowerCase().startsWith((line.voice.lang ?? "en").slice(0, 2)));
+    const has = this.muted ? [] : this.voices.filter((q) => q.lang.toLowerCase().startsWith((tongue(line.text) ?? line.voice.lang ?? "en").slice(0, 2)));
     if (!has.length) {
       if (!this.muted) this.mumble(line.text, line.hz, line.voice.rate);
       this.timer = setTimeout(over, Math.max(line.who ? line.long : 0.5, 0.5) * 1000);

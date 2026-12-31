@@ -386,6 +386,22 @@ export class Supers {
       // As tall as a person, and it closes.
       make("safety", new Shape().cap(0.045, 1.5, -0.2, 0, 0, 0xdfe6f0, { glow: -0.7 }).cap(0.035, 1.5, 0.2, 0, 0, 0xdfe6f0, { glow: -0.7 }).ring(0.2, 0.045, 0, -0.78, 0, 0xdfe6f0, { rz: PI, arc: PI, glow: -0.7 }).ball(0.29, 0, 0.82, 0, 0xffc94a, { sy: 0.75, sz: 0.45, glow: -0.4 }));
     }
+    if (has("basim")) {
+      // Five plates, each with a different dinner still on it, and the pan they came out of.
+      const rests = [[0x9a5a1c, 0xc77a22], [0x7a2a12, 0xd8481e], [0x5a6a1e, 0x8a9a2e], [0x6a4020, 0xe0b040], [0x4a3018, 0x7fae5a]];
+      rests.forEach(([a, b], i) => {
+        const q = new Shape().lathe([[0.001, -0.02], [0.13, -0.02], [0.17, -0.01], [0.22, 0.022], [0.213, 0.03], [0.165, 0.002], [0.001, -0.006]], 0, 0, 0, [0xf4eee0, 0xdfe8ee, 0xf0dcc4, 0xe8efe0, 0xf4e4ea][i], { seg: 32 });
+        q.ball(0.09, 0.02, 0, 0.02, a, { sy: 0.16, sx: 1.25 }).ball(0.05, -0.07, 0, -0.06, b, { sy: 0.2 }).ball(0.03, 0.1, 0.002, -0.05, b, { sy: 0.3 });
+        for (let n = 0; n < 7; n += 1) q.cap(0.006, 0.022, cos(n * 2.4 + i) * 0.11, 0.008, sin(n * 2.4 + i) * 0.11, 0xfff6dc, { rz: 1.5, ry: n });
+        // Things have started to grow.
+        q.ball(0.02, -0.02, 0.012, 0.09, 0x7fae5a, { sy: 0.5 }).ball(0.014, 0.0, 0.012, 0.11, 0x9ac46a, { sy: 0.5 });
+        make(`dish${i}`, q);
+      });
+      make("pan", new Shape().lathe([[0.001, -0.04], [0.25, -0.04], [0.31, 0.05], [0.295, 0.055], [0.24, -0.02], [0.001, -0.02]], 0, 0, 0, 0x26262c, { seg: 32, glow: -0.4 }).cap(0.026, 0.36, 0.5, 0.05, 0, 0x5a2c14, { rz: PI / 2 }).ball(0.17, 0, -0.01, 0, 0x7a4a14, { sy: 0.16 }).ball(0.07, 0.08, 0.005, 0.07, 0xd8902a, { sy: 0.35 }).ball(0.05, -0.1, 0.004, 0.02, 0x9ac46a, { sy: 0.4 }));
+      // A good deal longer than a real one, so that it can be seen from the back row.
+      make("cig", new Shape().cyl(0.009, 0.009, 0.13, 0, 0, 0, 0xfaf6ee).cyl(0.0095, 0.0095, 0.05, 0, -0.088, 0, 0xd8903a).ball(0.011, 0, 0.068, 0, 0xff5a1a, { glow: 2.6 }));
+      make("lighter", new Shape().box(0.045, 0.08, 0.022, 0, 0, 0, 0xe0281a, { r: 0.006 }).box(0.042, 0.018, 0.02, 0, 0.048, 0, 0xd8dce4, { r: 0, glow: -0.6 }).ball(0.016, 0, 0.085, 0, 0xffb52e, { sy: 2, glow: 2.6 }));
+    }
   }
 
   private first(key: string, when: boolean) {
@@ -509,6 +525,8 @@ export class Supers {
     return p;
   }
 
+  /** Where each of them was when it left his hand. */
+  private tossed: THREE.Vector3[] = [];
   private wrists = new Map<string, THREE.Vector3>();
   private dt = 0;
   /** One frame of whichever scene is on. */
@@ -1429,6 +1447,137 @@ export class Supers {
         return {
           by: { pose: t < 1.4 ? { aL: 1.5, aR: 1.5, oL: 1.1, oR: 1.1, eL: 0.3, eR: 0.3, hL: 0.2, hR: 0.2 } : t < 4.1 ? { bow: 0.6, nod: 0.3, aL: 0.6, aR: 0.6, eL: 1.2, eR: 1.2, twist: search * 0.7, look: search, kL: -0.4, kR: -0.4, lL: 0.3, lR: 0.3 } : t < 5.3 ? { aL: 1.4 + step(4.1, 4.9, t) * 0.7, aR: 1.4 + step(4.1, 4.9, t) * 0.7, oL: 1, oR: 1, eL: 0.35, eR: 0.35, bow: -0.12, nod: 0.05 } : t < 6.4 ? { ...JAB(volleys.filter((h) => t > h - 0.16).length % 2 === 0), bow: 0.2 } : t < 7.05 ? { aR: 2.8, eR: 0.3, aL: 0.4, oL: 0.6, bow: -0.2 } : t < 7.5 ? { aR: 1, eR: 0.1, bow: 0.4, twist: 0.5, lL: 0.5, kL: -0.5, lR: -0.4 } : { aL: 1.9, eL: 2.1, hL: -0.2, aR: 1.9, eR: 2.1, hR: -0.2, nod: 0.08 }, mood: t < 4.1 ? "shocked" : t < 7.4 ? "fierce" : "proud", snap: t > 5.2 && t < 7.5 ? 30 : 14 },
           to: t > end ? { ...fall(end), y: max(0, sin(min(1, (t - end) / 0.6) * PI)) * 1.3, x: d * min(1.2, (t - end) * 3) } : { pose: hop ? { lR: 1.5, kR: -1.9, aR: 1, eR: 1.1, hR: -0.4, aL: 1, eL: 1, hL: -0.5, bow: 0.35, nod: -0.2, roll: sin(t * 8) * 0.14 } : t < 1.4 ? { aL: 1.4, aR: 1.4, oL: 0.6, oR: 0.6, eL: 1.2, eR: 1.2 } : t < 2.75 ? { bow: 0.55, nod: 0.4, look: -search, twist: -search * 0.6, aL: 0.5, aR: 0.5, eL: 0.8, eR: 0.8, lR: 0.4 * step(2.4, 2.6, t), kR: -0.6 * step(2.4, 2.6, t) } : pinned ? { oL: 1.5, oR: 1.5, eL: 0.05, eR: 0.05, bow: -0.25, nod: -0.35, split: 0.35, roll: sin(t * 40) * 0.04 } : SCARED, y: hop ? abs(sin(t * 8)) * 0.35 : pinned ? 0.35 * step(5.45, 5.8, t) : 0, mood: t < 1.4 ? "shocked" : t < 2.75 ? "calm" : hop ? "hurt" : pinned ? "hurt" : "scared", snap: 20 },
+        };
+      }
+      case "basim": {
+        // The tower comes out from behind him, and then it comes out one at a time.
+        const land = [3.7, 4.15, 4.6, 5.05, 5.5], last = 6.75, air = 0.2;
+        const tall = you.look.tall * SCALE;
+        const out = step(1.05, 1.5, t);
+        const thrown = land.filter((h) => t > h - air).length;
+        const next = [...land, last].find((h) => t < h + 0.12) ?? 99;
+        // From -1 (arm back) to 0 (let go) and on through.
+        const arm = (next - air - t) / 0.2;
+        const target = (i: number) => new THREE.Vector3(vx - d * 0.12, tall * [0.82, 0.62, 0.86, 0.5, 0.8][i], 0.15);
+        const high = this.mouth(you).setY(this.mouth(you).y + 0.12);
+        this.late = () => {
+          const base = this.palm(me, "handL", this.a).clone();
+          base.y += 0.05;
+          for (let i = 0; i < 5; i += 1) {
+            const m = this.things[`dish${i}`], go = land[i] - air, n = 4 - i;
+            if (t < go) {
+              // The top one is always the next to go. The whole pile leans.
+              const lean = n * 0.012;
+              m.visible = out > 0.02;
+              m.scale.setScalar(max(0.01, 1.15 * out));
+              m.position.set(base.x + sin(t * 5 + n * 0.5) * lean, base.y + n * 0.075 * out, base.z + cos(t * 4 + n * 0.6) * lean);
+              // Tipped towards whoever is watching, so that nobody misses what is on them.
+              m.rotation.set(0.42 + sin(t * 6 + n) * 0.06, i * 1.3, cos(t * 5 + n) * 0.06);
+              if (t > go - 0.24) m.position.lerp(this.palm(me, "handR", this.b), step(go - 0.24, go - 0.12, t));
+              this.tossed[i] = m.position.clone();
+            } else if (t < land[i]) {
+              const k = (t - go) / air;
+              m.visible = true;
+              m.position.copy(this.tossed[i] ?? base).lerp(target(i), k);
+              m.position.y += sin(k * PI) * 0.12;
+              m.rotation.set(1.1, t * 30, -d * 0.3);
+            } else m.visible = false;
+          }
+          const pan = this.things.pan, go = last - 0.32;
+          const has = step(5.8, 6.05, t);
+          pan.visible = has > 0.02;
+          pan.scale.setScalar(max(0.01, has));
+          if (t < go) {
+            this.palm(me, "handR", pan.position);
+            pan.rotation.set(0, d === 1 ? PI : 0, d * (0.5 + step(5.95, 6.3, t) * 0.9));
+            pan.position.x += d * 0.32; pan.position.y += 0.22;
+            this.from.copy(pan.position);
+          } else if (t < last) { const k = (t - go) / (last - go); pan.position.copy(this.from).lerp(high, k); pan.position.y += sin(k * PI) * 0.35; pan.rotation.set(0, 0, -d * t * 26); }
+          else { const k = min(1, (t - last) / 0.55); pan.position.set(high.x + d * -0.7 * k, lerp(high.y, 0.06, k * k) + sin(k * PI) * 0.5, 0.2 + k * 0.5); pan.rotation.set(k < 1 ? t * 14 : 0, k < 1 ? t * 9 : 1.2, 0); }
+        };
+        // It can be smelled from here.
+        if (t > 1.2 && t < 5.4 && Math.random() < dt * 13) fx.puff(bx + d * 0.4 + (Math.random() - 0.5) * 0.4, 1.7 + Math.random() * 0.5, 0.35, [0x86cc2c, 0x5cc22e][Math.floor(Math.random() * 2)], 0.1, 1, [d * 0.4, 0.7, 0], 0.5);
+        land.forEach((h, i) => {
+          if (!this.first(`d${i}`, t > h)) return;
+          const q = target(i);
+          fx.shake(0.45); fx.spark(q.x, q.y, 0.4, 0xffffff, 22, 7); fx.spark(q.x, q.y, 0.4, [0xc77a22, 0xd8481e, 0x8a9a2e, 0xe0b040, 0x7fae5a][i], 14, 5);
+          for (let n = 0; n < 4; n += 1) fx.puff(q.x, q.y, 0.4, [0x9a5a1c, 0x7a2a12, 0x5a6a1e, 0x6a4020, 0x4a3018][i], 0.13, 0.7, [(Math.random() - 0.5) * 3, Math.random() * 2, 0.4], 0.4);
+        });
+        if (this.first("bong", t > last)) { fx.shake(1.2); fx.ring(high.x, high.y, 0.3, 0xffd23f, 6); fx.spark(high.x, high.y, 0.4, 0xffc94a, 34, 9); for (const v of [-1.6, 0, 1.6]) fx.star(high.x, high.y + 0.2, 0.4, v, 3, 1); }
+        const struck = land.some((h) => hit(h, 0.24));
+        const wind = arm > 0 && arm < 1.3, let_ = arm <= 0;
+        const throwing = t > 3.2 && t < last + 0.1;
+        const carry = t > 1.05 && t < land[4] - air ? 1 : 0;
+        return {
+          by: {
+            pose: t < 1.05 ? { aL: 0.5, aR: -0.5, eR: 1.1, hR: -0.6, eL: 0.6, bow: 0.1 }
+              : !throwing ? (t < 3.2 ? { aL: 1.2, eL: 0.9, oL: 0.1, aR: -0.35, oR: 0.6, eR: 1, hR: -0.5, bow: -0.06, spin: 0.2 } : { aL: 0.75, aR: 0.75, oL: 0.35, oR: 0.35, eL: 1.2, eR: 1.2, hL: 0.35, hR: 0.35, spin: 0.35 })
+              : let_ ? { aL: 1.15, eL: 0.9, aR: 1.45, eR: 0.1, oR: -0.1, twist: 0.65, bow: 0.25, lL: 0.5, kL: -0.45, lR: -0.4, kR: -0.2 }
+              : { aL: 1.2, eL: 0.9, aR: wind ? 2.6 : 1.7, eR: wind ? 1.5 : 1.2, oR: 0.2, twist: wind ? -0.55 : -0.2, bow: wind ? -0.1 : 0, lL: 0.35, kL: -0.4, lR: -0.25, kR: -0.3 },
+            mood: t < 1.05 ? "calm" : t < 3.2 ? "proud" : throwing ? "fierce" : "happy", snap: throwing ? 34 : 14,
+            reach: carry ? [this.bring(me, "handL", new THREE.Vector3(bx + d * 0.42, me.look.tall * SCALE * 0.6, 0.36), step(1.05, 1.4, t) * (1 - step(land[4] - 0.4, land[4] - air, t)))] : undefined,
+          },
+          to: t > last ? { ...fall(last), x: d * min(1.1, (t - last) * 3) } : { pose: struck ? { ...HURT, roll: sin(thrown * 2) * 0.3 } : t < 2.4 ? { tilt: 0.2, nod: -0.05, aL: 0.5, aR: 0.5, oL: 0.4, oR: 0.4, eL: 1.2, eR: 1.2, hL: 0.4, hR: 0.4 } : t < 3.4 ? { bow: -0.2, aR: 1.75, eR: 2.25, hR: -0.35, aL: 1.4, eL: 0.4, oL: 0.2 } : thrown > 0 ? { bow: 0.25, aL: 1.7, aR: 1.7, eL: 1.9, eR: 1.9, hL: -0.3, hR: -0.3, lL: 0.3, kL: -0.5, lR: -0.2, kR: -0.5 } : SCARED, x: d * thrown * 0.04, mood: struck ? "hurt" : t < 2.4 ? "calm" : t < 3.4 ? "disgusted" : "scared", snap: struck ? 40 : 18 },
+        };
+      }
+      case "smoke": {
+        // Everybody waits while he lights it. That is the trick.
+        const go = 3.72, land = 3.95, over = 6.9;
+        const lips = this.mouth(me).clone(), eye = this.mouth(you).clone();
+        eye.y += 0.1; eye.z += 0.05;
+        const lit = t > 1.45, drag = step(2.05, 2.35, t) * (1 - step(3.05, 3.3, t));
+        const blow = t > 5.3 && t < 7;
+        const near = step(4.6, 5.2, t) * (1 - step(7.1, 7.6, t));
+        this.late = () => {
+          const m = this.things.cig, l = this.things.lighter;
+          const mouth = this.mouth(me, this.a);
+          l.visible = t > 0.95 && t < 1.75;
+          if (l.visible) { this.palm(me, "handL", l.position); l.rotation.set(0, 0, 0); l.scale.setScalar(1.3); l.position.y += 0.05; }
+          m.visible = t > 0.3 && t < land + 1.1;
+          m.scale.setScalar(1.25);
+          if (t < 2.95) {
+            // Between his lips, ember first.
+            m.position.copy(mouth).add(this.b.set(d * 0.1, -0.005, 0.045));
+            m.rotation.set(0.35, 0, -d * 1.45);
+            this.from.copy(m.position);
+          } else if (t < go) { this.palm(me, "handR", this.b); m.position.copy(this.from).lerp(this.b.add(new THREE.Vector3(d * 0.06, 0.05, 0.02)), step(2.95, 3.1, t)); m.rotation.set(0, 0, -d * 1.2); this.tossed[0] = m.position.clone(); }
+          else if (t < land) { const k = (t - go) / (land - go); m.position.copy(this.tossed[0] ?? this.from).lerp(eye, k); m.position.y += sin(k * PI) * 0.16; m.rotation.set(0, 0, t * 44); }
+          else { const k = min(1, (t - land) / 0.6); m.position.set(eye.x - d * 0.55 * k, lerp(eye.y, 0.03, k * k) + sin(k * PI) * 0.3, 0.25 + k * 0.4); m.rotation.set(0, 0, k < 1 ? t * 20 : PI / 2); }
+          // The end of it.
+          if (t < go && lit && Math.random() < dt * 14) fx.puff(m.position.x + d * 0.09, m.position.y + 0.03, m.position.z, 0xc8ccd8, 0.03, 0.9, [0, 0.55, 0], 0.12);
+          if (drag > 0.5 && Math.random() < dt * 30) fx.spark(m.position.x + d * 0.09, m.position.y, m.position.z, 0xff6a1a, 1, 0.8, 0.35);
+          if (t > go && t < land) fx.spark(m.position.x, m.position.y, m.position.z, 0xff8a2a, 2, 1.4, 0.5);
+        };
+        if (this.first("eye", t > land)) { fx.shake(0.9); fx.spark(eye.x, eye.y, 0.4, 0xff7a1e, 36, 7); fx.spark(eye.x, eye.y, 0.4, 0xffe08a, 16, 9); fx.ring(eye.x, eye.y, 0.3, 0xff7a1e, 3.4); }
+        // It still hurts.
+        if (t > land && t < 5.2 && Math.random() < dt * 16) fx.puff(eye.x, eye.y, 0.35, 0x8a8a96, 0.05, 0.7, [0, 0.9, 0], 0.25);
+        if (blow) {
+          const from = lips.clone().add(new THREE.Vector3(d * 0.12, 0, 0.05));
+          for (let i = 0; i < Math.max(1, Math.round(dt * 95)); i += 1) { const v = 2.6 + Math.random() * 1.6; fx.puff(from.x, from.y + (Math.random() - 0.5) * 0.05, from.z, [0xd8dce8, 0xb8becc, 0xeef0f6][Math.floor(Math.random() * 3)], 0.07, 0.75 + Math.random() * 0.4, [d * v, (Math.random() - 0.45) * 0.7, (Math.random() - 0.5) * 0.5], 0.75); }
+        }
+        if (t > 5.7 && t < 8 && Math.random() < dt * 22) fx.puff(vx + (Math.random() - 0.5) * 1.1, 1.5 + Math.random() * 0.9, 0.35, [0xd8dce8, 0xb8becc][Math.floor(Math.random() * 2)], 0.28, 1.1, [d * 0.3, 0.3, 0], 0.7);
+        [5.8, 6.3].forEach((h, i) => { if (this.first(`cough${i}`, t > h)) fx.shake(0.35); });
+        if (this.first("over", t > over)) { fx.shake(1); fx.ring(vx, 0.15, 0, 0xd8dce8, 7); }
+        const hack = abs(sin(t * 9));
+        return {
+          by: {
+            pose: t < 1.9 ? { aL: 1.35, eL: 2.05, hL: -0.35, aR: 1.2, eR: 1.9, hR: -0.5, nod: 0.22, spin: 0.25 }
+              : t < 3 ? { aL: 0.1, eL: 0.4, aR: 1.35, eR: 2.1, hR: -0.3, nod: -0.12 - drag * 0.1, bow: -0.08, spin: 0.3 }
+              : t < go - 0.12 ? { aR: 1.35, eR: 1.6, twist: -0.3, aL: 0.1, eL: 0.4, spin: 0.1 }
+              : t < 4.3 ? { aR: 1.6, eR: 0.15, oR: -0.05, twist: 0.45, bow: 0.12, lL: 0.35, kL: -0.3, lR: -0.3 }
+              : t < 5.25 ? { bow: -0.22, nod: -0.2, aL: -0.2, aR: -0.2, oL: 0.35, oR: 0.35, eL: 0.5, eR: 0.5 }
+              : t < 7.1 ? { bow: 0.34, nod: -0.22, aL: -0.35, aR: -0.35, oL: 0.3, oR: 0.3, eL: 0.6, eR: 0.6, lL: 0.35, kL: -0.4, lR: -0.3 }
+              : { aL: 0.75, aR: 0.75, oL: 0.35, oR: 0.35, eL: 1.2, eR: 1.2, hL: 0.35, hR: 0.35, spin: 0.35 },
+            x: d * 0.45 * near, mood: t < 3 ? "calm" : t < 4.3 ? "smug" : t < 7.1 ? "proud" : "sad", snap: t > go - 0.15 && t < 4.3 ? 36 : 14,
+            reach: t > 0.9 && t < 1.9 ? [this.bring(me, "handL", new THREE.Vector3(lips.x + d * 0.24, lips.y - 0.13, lips.z + 0.04), step(0.9, 1.15, t) * (1 - step(1.65, 1.9, t)))]
+              : t > 2 && t < 3.3 ? [this.bring(me, "handR", new THREE.Vector3(lips.x + d * 0.12, lips.y - 0.06, lips.z + 0.06), step(2, 2.3, t) * (1 - step(3.05, 3.3, t)))] : undefined,
+          },
+          to: t > over ? { ...fall(over), x: d * min(0.9, (t - over) * 2.4) } : {
+            pose: t < land ? { tilt: 0.16, aL: 0.95, aR: 0.95, eL: 1.75, eR: 1.75, hL: -1.15, hR: -1.15, lR: 0.1 + max(0, sin(t * 7)) * 0.12 }
+              : t < land + 0.25 ? HURT
+              : t < 5.7 ? { bow: 0.35 + sin(t * 10) * 0.1, nod: 0.25, aL: 1.9, aR: 1.9, eL: 2.25, eR: 2.25, hL: -0.35, hR: -0.35, roll: sin(t * 7) * 0.16, lL: 0.4, kL: -0.7, lR: -0.1, kR: -0.6 }
+              : { bow: 0.45 + hack * 0.3, nod: 0.2 + hack * 0.15, aR: 1.65, eR: 2.3, hR: -0.35, aL: 1.4 + sin(t * 16) * 0.3, eL: 1 + cos(t * 16) * 0.4, oL: 0.3, lL: 0.4, kL: -0.8, lR: -0.1, kR: -0.7 },
+            x: t > 5.7 ? d * min(0.3, (t - 5.7) * 0.25) : 0, mood: t < land ? "calm" : t < 5.7 ? "hurt" : "disgusted", snap: 20 },
         };
       }
       case "aasiya": {

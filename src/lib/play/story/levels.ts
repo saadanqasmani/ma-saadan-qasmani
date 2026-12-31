@@ -44,7 +44,7 @@ export type Step =
   | { out: string }
   | { puff: string }
   | { join: Spawn }
-  | { call: "jakhoTurns" | "jakhoReturns" | "jakhoFalls" | "rage" | "fuse" | "blown" };
+  | { call: "jakhoTurns" | "jakhoReturns" | "jakhoFalls" | "rage" | "fuse" | "blown" | "tidy" };
 
 export type When = { key: string; hp: number } | { beaten: number } | { after: number };
 export type Beat =
@@ -83,7 +83,8 @@ const it = (kind: DropId, x: number, y = 0): Item => ({ kind, x, y });
 export const LEVELS: Level[] = [
   /* --- before anything happens ------------------------------------------------------------- */
   {
-    scene: "home", title: "Saving Lilichka", place: "Saddy's room, much too late", long: 12, plats: [], ladders: [], items: [], keen: 0,
+    scene: "home", title: "Saving Lilichka", place: "Saddy's room, much too late", long: 14.6, plats: [], ladders: [], items: [], keen: 0,
+    // Nobody goes anywhere before the dishes are done.
     beats: [{
       talk: [
         { put: "saddy", x: 5.2, face: 1, pose: "study", mood: "tired" },
@@ -101,10 +102,47 @@ export const LEVELS: Level[] = [
         { pose: "saddy", as: "hero", mood: "fierce" },
         { cam: { who: "saddy", d: 4 } },
         { say: "saddy", text: "Okay. Let's go.", mood: "fierce" },
-        { cam: { x: 7, d: 7 } },
+        { cam: { x: 8.4, d: 7 } },
         { pose: "saddy", as: null },
-        { walk: "lulu", to: 13.5, fast: true, go: true },
-        { walk: "saddy", to: 14, fast: true },
+        { walk: "lulu", to: 30, fast: true, go: true },
+        { walk: "saddy", to: 8.6, fast: true },
+        { cam: { x: 10, d: 8 } },
+        { say: "saddy", text: "Wait. I can't leave the house like this. It's DISGUSTING in here.", mood: "disgusted" },
+        { say: "saddy", text: "BASIM!", mood: "fierce" },
+        { put: "basim", x: 16.5, face: -1, mood: "calm" }, { walk: "basim", to: 11.6 },
+        { cam: { x: 10, d: 6.4 } },
+        { say: "basim", text: "എന്താടാ?", mood: "calm" },
+        { say: "saddy", text: "Nobody leaves until this house is clean. Clean it.", mood: "fierce" },
+        { cam: { who: "basim", d: 3.8 } },
+        { say: "basim", text: "ഇല്ല.", mood: "smug" },
+        { cam: { x: 10, d: 6.4 } },
+        { say: "saddy", text: "You're wobbling your head. Is that a yes?", mood: "calm" },
+        { say: "basim", text: "No. First, biryani. When is Saadan going to make biryani?", mood: "smug" },
+        { say: "saddy", text: "I'm standing right HERE. And Lilichka is in DANGER!", mood: "shocked" },
+        { say: "basim", text: "Okay, okay. Do you have a cigarette?", mood: "calm" },
+        { say: "saddy", text: "I don't smoke!", mood: "fierce" },
+        { say: "basim", text: "One cigarette.", mood: "sad" },
+        { say: "saddy", text: "That's it. You're cleaning this house if I have to mop it with you.", mood: "fierce" },
+      ],
+    }, {
+      fight: [{ look: "basim", x: 11.6, hp: 75, power: 0.8, special: true, encore: true }], lock: [7.4, 14.6], name: "Basim",
+      mid: [{ when: { key: "basim", hp: 0.5 }, talk: [
+        { say: "basim", text: "ഒരു മിനിറ്റ്! Cigarette?", mood: "hurt" },
+        { say: "saddy", text: "NO!", mood: "fierce" },
+        { say: "basim", text: "Biryani?", mood: "sad" },
+      ] }],
+    }, {
+      talk: [
+        { say: "basim", text: "അയ്യോ... okay... I clean...", mood: "dizzy" },
+        { put: "basim", x: 11.6, face: 1, mood: "sad" }, { cam: { x: 10.6, d: 8 } },
+        { walk: "basim", to: 13.8, fast: true }, { puff: "basim" }, { walk: "basim", to: 9.8, fast: true }, { puff: "basim" }, { call: "tidy" },
+        { walk: "basim", to: 12, fast: true }, { puff: "basim" },
+        { say: "saddy", text: "Wow. We have a FLOOR.", mood: "shocked" },
+        { say: "basim", text: "Now do you have a cigarette?", mood: "happy" },
+        { say: "saddy", text: "No.", mood: "calm" },
+        { say: "basim", text: "Do you have food?", mood: "sad" },
+        { say: "saddy", text: "I'll make biryani when I've saved Lilichka. Don't touch anything!", mood: "smug" },
+        { walk: "saddy", to: 18, fast: true },
       ],
     }],
   },

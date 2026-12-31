@@ -811,7 +811,7 @@
 .race__order { display: flex; flex-direction: column; gap: 5px; margin: 0; padding: 0; list-style: none; }
 .race__order li { display: flex; align-items: center; gap: 10px; padding: 5px 10px; border-left: 6px solid; border-radius: 9px; background: rgba(255, 255, 255, 0.09); font-weight: 700; }
 
-.race-say { position: absolute; left: 0; top: 0; padding: 7px 13px; border: 3px solid var(--ink); border-radius: 16px; background: #fff; color: var(--ink); font-size: 15px; font-weight: 900; white-space: nowrap; will-change: transform; }
+.race-say { position: absolute; left: 0; top: 0; padding: 7px 13px; border: 3px solid var(--ink); border-radius: 16px; background: #fff; color: var(--ink); font-size: 15px; font-weight: 900; width: max-content; max-width: min(300px, 82vw); text-align: center; line-height: 1.2; will-change: transform; }
 .race-say::after { content: ""; position: absolute; left: 50%; bottom: -10px; width: 14px; height: 14px; margin-left: -7px; border: solid var(--ink); border-width: 0 3px 3px 0; background: #fff; transform: rotate(45deg) skew(12deg, 12deg); }
 .race-say--still { left: 50%; top: 4px; z-index: 1; transform: translateX(-50%); }
 

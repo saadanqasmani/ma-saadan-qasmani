@@ -37,7 +37,7 @@ const CLOSE: Record<string, [number, number, "by" | "to", number, number?][]> = 
   dread: [[1.45, 3.1, "by", 0.78], [6.6, 8.1, "to", 0.74], [9.4, 11.4, "to", 0.42]],
   lulu: [[2.95, 4.75, "to", 0.76], [6.05, 7.8, "by", 0.52, 4.3]],
   bus: [[5.15, 5.75, "to", 0.72]], ban: [[1.05, 2.9, "by", 0.86, 4.2]], gift: [[2.1, 3.1, "to", 0.62, 4.2]], rewind: [[3.55, 4, "to", 0.76]],
-  cook: [[1.05, 2, "by", 0.8, 4], [4.4, 6.2, "to", 0.76]], crack: [[1.05, 2.5, "by", 0.78, 3.6], [3.6, 5, "by", 0.4, 4.2]], pins: [[2.9, 4, "to", 0.5, 4.2]],
+  cook: [[1.05, 2, "by", 0.8, 4], [4.4, 6.2, "to", 0.76]], crack: [[1.05, 2.5, "by", 0.78, 3.6], [3.6, 5, "by", 0.4, 4.2]], pins: [[2.9, 4, "to", 0.5, 4.2]], basim: [[1.05, 2.45, "by", 0.7, 4], [2.45, 3.3, "to", 0.78]], smoke: [[1.05, 3.55, "by", 0.84, 3], [4.1, 5.1, "to", 0.86, 2.8]],
   biryani: [[1.05, 2.5, "by", 0.64], [4.25, 5.65, "to", 0.68]],
 };
 
@@ -595,7 +595,7 @@ export class Arena {
       const loud = this.cheer > 0.1;
       const t = this.time + i * 0.7;
       const s = g.special;
-      const mood: Mood = s ? ({ mujahid: "disgusted", saddy: "sleepy", nada: "happy", lilichka: "happy", lulu: "happy", dread: "crying", gift: "happy", cook: "disgusted", crack: "disgusted" } as Record<string, Mood>)[s.id] ?? "shocked" : g.stage === "over" ? "happy" : loud ? "shocked" : g.f.some((f) => f.hp < 25) ? "scared" : castOf(c.look).rests;
+      const mood: Mood = s ? ({ mujahid: "disgusted", saddy: "sleepy", nada: "happy", lilichka: "happy", lulu: "happy", dread: "crying", gift: "happy", cook: "disgusted", crack: "disgusted", basim: "disgusted" } as Record<string, Mood>)[s.id] ?? "shocked" : g.stage === "over" ? "happy" : loud ? "shocked" : g.f.some((f) => f.hp < 25) ? "scared" : castOf(c.look).rests;
       setPose(c.rig, { mode: loud && !s && (g.stage !== "fight" || i % 2 === 0) ? "win" : "idle", stride: 0, air: 0, spin: 0, stumble: 0, lean: 0, smoking: false, time: t, mood, talk: loud }, dt);
       const root = c.rig.root;
       root.position.set(c.x, root.userData.y ?? 0, c.z);

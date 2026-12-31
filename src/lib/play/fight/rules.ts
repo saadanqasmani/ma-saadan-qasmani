@@ -134,6 +134,11 @@ export const KITS: Record<string, Kit> = {
     speed: 4.4, jump: 11.8, power: 1, reach: 1, weight: 0.92, style: "Catfight", sig: { name: "Claw Storm", reach: 1.75, step: 2.6 }, fin: { name: "Spin Cycle", keys: ["lp", "lp", "rp", "rk"] }, voice: { pitch: 1.2, rate: 1.05 }, throat: 300,
     enters: "Not one pin out of place.", wins: "Still not one pin.", taunts: ["Ha!", "Too slow!", "Watch it!"],
   },
+  // Nobody has ever understood a word of it. He is mostly asking for food.
+  basim: {
+    speed: 4.2, jump: 11.6, power: 1.06, reach: 1.02, weight: 1, style: "Muay Thai", sig: { name: "Elbow Grease", reach: 1.75, step: 3.2, dmg: 11 }, fin: { name: "Knees Before Dishes", keys: ["rk", "lp", "rk", "lp"] }, voice: { pitch: 0.95, rate: 1.1 }, throat: 138,
+    enters: "ഭക്ഷണം ഉണ്ടോ?", wins: "When is Saadan going to make biryani?", taunts: ["എടാ!", "പോടാ!", "അടിപൊളി!"],
+  },
 };
 KITS.hafsa = {
   ...KITS.aasiya, speed: 4.2, throat: 320, voice: { pitch: 1.35, rate: 1 }, style: "Catfight, second row", enters: "I read about this.", wins: "As predicted.", taunts: ["Actually...", "Technically!", "My glasses!"],
@@ -323,12 +328,33 @@ export const SUPERS: Record<string, Super> = {
       [7.6, "a", "Not one out of place."],
     ],
   },
+  basim: {
+    title: "DIRTY DISHES", icon: "🍽️", dur: 8.9, hits: [[3.7, 4], [4.15, 4], [4.6, 5], [5.05, 5], [5.5, 5], [6.75, 12]],
+    lines: [
+      [0.1, "a", "ഈ പാത്രം ആര് കഴുകും?"],
+      [1.6, "v", "What did he say?"],
+      [2.5, "v", "Are those from LAST MONTH?!"],
+      [3.35, "a", "നീ കഴുക്!"],
+      [5.75, "a", "ഇതും കൂടി!"],
+      [7.4, "a", "Do you have food?"],
+    ],
+  },
+  smoke: {
+    title: "SMOKE BREAK", icon: "🚬", dur: 9.2, hits: [[3.95, 12], [5.8, 6], [6.3, 6], [6.9, 11]],
+    lines: [
+      [0.1, "a", "ഒരു മിനിറ്റ്, ചേട്ടാ."],
+      [1.6, "v", "Is he... on a break?"],
+      [4.05, "v", "MY EYE! MY EYE!!!"],
+      [5.9, "v", "*cough* I can't *cough* see!"],
+      [7.5, "a", "When is Saadan going to make biryani?"],
+    ],
+  },
 };
 export const superOf = (id: string): Super => SUPERS[id] ?? SUPERS.saddy;
 /** Which specials somebody has: two each, in turn. The first carries their name. */
 const PAIRS: Record<string, string[]> = {
   saddy: ["saddy", "biryani"], lilichka: ["lilichka", "lulu"], mujahid: ["mujahid", "dread"], jakho: ["jakho", "bus"], pleeboo: ["pleeboo", "ban"], nada: ["nada", "gift"],
-  time: ["time", "rewind"], moses: ["moses", "cook"], assel: ["assel", "crack"], aasiya: ["aasiya", "pins"], hafsa: ["aasiya", "pins"],
+  time: ["time", "rewind"], moses: ["moses", "cook"], assel: ["assel", "crack"], aasiya: ["aasiya", "pins"], basim: ["basim", "smoke"], hafsa: ["aasiya", "pins"],
 };
 export const specialsOf = (look: string): string[] => PAIRS[look] ?? [look];
 

@@ -118,6 +118,14 @@ export const FINS: Record<string, Fin> = {
     to: [[0.14, HUNG], [0.4, { look: 0.7, bow: 0, aL: 0.8, aR: 0.8, eL: 1.4, eR: 1.4, kL: -0.3, kR: -0.3 }], [0.58, { look: -0.7, bow: 0, aL: 0.8, aR: 0.8, eL: 1.4, eR: 1.4, kL: -0.3, kR: -0.3 }], [0.68, { bow: -0.5, nod: -0.4, aL: 1.2, aR: 1.2, eL: 0.5, eR: 0.5, lL: 0.6, kL: -1.2, lR: 0.5, kR: -1.2 }], [1, LIMP]],
     path: [[0, 0.85, 0.95, 0], [0.6, 0.85, 0.95, 0], [0.74, 0.8, 0.88, 0.05], [1, 1, 0.85, 0.5], [1.36, 1.3, 0.1, PI / 2]],
   },
+  // Muay Thai: both hands behind the head, a knee from each side, and an elbow from above.
+  basim: {
+    dur: 2, land: 1.62, free: true, hold: [[0.12, 1.02, "head"]], beats: [[0.32, "shinR", "chest"], [0.6, "shinR", "chest"], [0.88, "shinR", "chest"], [1.42, "handR", "head"]],
+    by: [[0.16, { ...ARMS, aL: 1.85, aR: 1.85, bow: 0.12, lR: -0.45, kR: -0.6 }], ...[0.32, 0.6, 0.88].flatMap((t, i): [number, Q][] => [[t, { ...ARMS, aL: 1.55, aR: 1.55, eL: 1, eR: 1, bow: -0.15, lR: 1.8, kR: -2.2, lL: -0.05, kL: -0.1, lift: 0.06 * i }], [t + 0.14, { ...ARMS, aL: 1.85, aR: 1.85, bow: 0.12, lR: -0.45, kR: -0.7, lL: 0.2, kL: -0.35 }]]), [1.2, { bow: -0.25, nod: 0.1, twist: -0.5, aR: 2.9, eR: 2.3, oR: 0.1, aL: 1, eL: 1.8, lL: 1.2, kL: -1.9, lR: 0.3, kR: -1.3 }], [1.42, { bow: 0.5, nod: 0.1, twist: 0.6, aR: 1.5, eR: 2.4, oR: -0.1, aL: 0.6, eL: 1.7, lL: 0.7, kL: -1.2, lR: -0.1, kR: -0.8 }], [1.7, { bow: 0.35, twist: 0.4, aR: 1.1, eR: 2, aL: 0.8, eL: 1.8, lL: 0.6, kL: -0.9, lR: -0.2, kR: -0.7 }]],
+    me: [[0, 0, 0], [1.04, 0, 0], [1.24, 0.25, 0.6], [1.46, 0.4, 0.05], [1.56, 0.4, 0], [2, 0.4, 0]],
+    to: [[0.14, HUNG], [0.32, OOF], [0.88, { ...OOF, bow: 0.8 }], [1.15, REEL], [1.38, REEL], [1.5, { ...LIMP, bow: 0.7 }]],
+    path: [[0, 0.85, 0.95, 0], [0.24, 0.72, 0.95, -0.12], [0.98, 0.74, 0.97, -0.12], [1.2, 0.98, 0.95, 0.05], [1.42, 1.05, 0.92, 0.3], [1.62, 1.25, 0.1, PI / 2]],
+  },
 };
 export const finOf = (look: string) => FINS[look] ?? FINS.saddy;
 

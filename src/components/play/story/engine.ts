@@ -117,6 +117,8 @@ export class Story {
   wave: { name: string; keys: string[] } | null = null;
   goal: { x: number; hint?: string } | null = null;
   live = false;
+  /** The house has been cleaned. It took some persuading. */
+  tidy = false;
   liveFor = 0;
   readonly run = { n: 0, at: 0, hits: 0 };
   /** Whether somebody is still in the middle of saying it. */
@@ -367,6 +369,7 @@ export class Story {
       for (let i = 0; i < 5; i += 1) this.emit({ e: "shoot", x: j.x + 6, y: 1.5, dir: -1 });
       this.emit({ e: "beat", who: j, i: 0, last: true }); this.emit({ e: "down", who: j });
     }
+    if (what === "tidy") this.tidy = true;
     if (what === "rage") { me.xp = XP; me.hot = 10; me.hp = me.max; this.emit({ e: "full", who: me }); }
     const t = this.who("time");
     if (what === "fuse" && t) {
