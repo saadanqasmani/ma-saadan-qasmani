@@ -10,7 +10,7 @@ import type { FightView } from "@/lib/play/types";
 import { early, makeRescue, slowDriver, whatHappened } from "../race/power";
 import { clockOffset, realtimeClient, useKeys, type Realtime } from "../hooks";
 import { Arena } from "../fight/arena";
-import { Engine, type FightEvent, type Msg, type Pad, type Press, type Stage } from "../fight/engine";
+import { Engine, type Fighter, type FightEvent, type Msg, type Pad, type Press, type Stage } from "../fight/engine";
 import { Sound } from "../fight/sound";
 import { Confetti, colorOf } from "../ui";
 import type { GameProps } from "./common";
@@ -25,6 +25,9 @@ export const HALVES: Record<"left" | "right" | "up" | "down" | "lp" | "rp" | "lk
 type Hud = { t: number; stage: Stage; clock: number; f: [Side, Side]; powered: boolean; special: boolean; playing: boolean; ace: string; live: number; /** Two at one keyboard. */ pair: boolean };
 /** Words across the middle of the screen. */
 type Shout = { id: number; text: string; small?: string; tone: "gold" | "red" | "cyan" | "fin" };
+/** By character, unless both of them are the same one. */
+const called = (g: Engine, f: Fighter) => (g.f[0].look !== g.f[1].look ? castOf(f.look).name : f === g.pal ? "Player 2" : g.pal ? "Player 1" : f.name);
+
 export type Title = { id: number; look: string; title: string; left: boolean };
 
 function read(g: Engine): Hud {
@@ -183,8 +186,8 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
         if (e.e === "perfect") later(1500, () => say("PERFECT!", "gold", 1700));
         if (e.e === "pick") say(DROPS[e.kind].name.toUpperCase(), "cyan", 1000, DROPS[e.kind].does);
         if (e.e === "full" && e.who === g.me) say("XP FULL!", "gold", 1300, "Use your power up");
-        if (e.e === "foil") say("BLOCKED!", "cyan", 1300, `${castOf(e.by.look).name}'s power is wasted`);
-        if (e.e === "finisher") say(kitOf(e.who.look).fin.name.toUpperCase(), "fin", 1500, `${castOf(e.who.look).name}'s combo finisher`);
+        if (e.e === "foil") say("BLOCKED!", "cyan", 1300, `${called(g, e.by)}'s power is wasted`);
+        if (e.e === "finisher") say(kitOf(e.who.look).fin.name.toUpperCase(), "fin", 1500, `${called(g, e.who)}'s combo finisher`);
         if (e.e === "super") {
           const id = (ids += 1);
           setShout(null);
@@ -582,7 +585,7 @@ function After({ view, fight, busy, isHost, onNext, onSeat, onLobby }: { view: G
   return (
     <motion.div className="fight__after" initial={{ y: 60, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
       {w.id !== CPU && <Confetti fire={`${fight.round}`} count={90} />}
-      <h2 className="font-display stroke-text">{pair ? `${castOf(w.look).name} WINS!` : mine ? "YOU WIN!" : `${w.id === CPU ? castOf(w.look).name : w.name} WINS!`}</h2>
+      <h2 className="font-display stroke-text">{pair ? `${fight.fighters[0].look === fight.fighters[1].look ? (w.id === P2 ? "Player 2" : "Player 1") : castOf(w.look).name} WINS!` : mine ? "YOU WIN!" : `${w.id === CPU ? castOf(w.look).name : w.name} WINS!`}</h2>
       <p>{pair ? `Player ${mine ? 1 : 2} takes it.` : fight.streak > 1 && w.id !== CPU ? `${fight.streak} in a row. ` : ""}{solo ? (mine ? "The computer wants a word." : "Beaten by a phone.") : next ? `${next.id === view.meId ? "You're" : `${next.name} is`} up next.` : ""}</p>
       <div className="flex gap-2">
         {watching

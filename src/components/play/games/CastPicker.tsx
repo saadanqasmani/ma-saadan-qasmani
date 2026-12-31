@@ -2,14 +2,14 @@
 
 import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import type { RoomView } from "@/lib/play/types";
+import { SAME_LOOK, type RoomView } from "@/lib/play/types";
 import { BEKCI, CAST, castOf, speech } from "@/lib/play/race/cast";
 import { SUPERS, specialsOf, KITS } from "@/lib/play/fight/rules";
 import { fetchPerson } from "../race/people";
 import { Turntable } from "../race/stage";
 import { colorOf } from "../ui";
 
-/** Who are you tonight? One of each, first come first served. */
+/** Who are you tonight? Two people can be the same one, and no more than two. */
 export function CastPicker({ view, moves, onPick }: { view: RoomView; /** Say how they fight, too. */ moves?: boolean; onPick: (look: string) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const table = useRef<Turntable | null>(null);
@@ -19,9 +19,10 @@ export function CastPicker({ view, moves, onPick }: { view: RoomView; /** Say ho
   const [here, setHere] = useState<{ id: string; ok: boolean } | null>(null);
 
   const me = view.players.find((p) => p.id === view.meId);
-  const takenBy = (id: string) => view.players.find((p) => p.look === id && p.id !== view.meId);
-  const mine = hope && !takenBy(hope) ? hope : (me?.look ?? null);
-  const shown = mine ?? CAST.find((c) => !takenBy(c.id))?.id ?? CAST[0].id;
+  const others = (id: string) => view.players.filter((p) => p.look === id && p.id !== view.meId);
+  const full = (id: string) => others(id).length >= SAME_LOOK;
+  const mine = hope && !full(hope) ? hope : (me?.look ?? null);
+  const shown = mine ?? CAST.find((c) => !others(c.id).length)?.id ?? CAST[0].id;
   const look = castOf(shown);
   const kit = KITS[shown];
   const specials = specialsOf(shown).map((id) => SUPERS[id]);
@@ -111,23 +112,24 @@ export function CastPicker({ view, moves, onPick }: { view: RoomView; /** Say ho
       )}
       <div className="mt-4 grid grid-cols-4 gap-2" role="radiogroup" aria-label="Characters">
         {CAST.map((c) => {
-          const by = takenBy(c.id);
+          const by = others(c.id);
+          const names = by.map((p) => p.name).join(" & ");
           return (
             <button
               key={c.id}
               type="button"
               role="radio"
               aria-checked={mine === c.id}
-              aria-label={by ? `${c.name}, taken by ${by.name}` : c.name}
-              disabled={Boolean(by)}
+              aria-label={full(c.id) ? `${c.name}, taken by ${names}` : by.length ? `${c.name}, also picked by ${names}` : c.name}
+              disabled={full(c.id)}
               onClick={() => { setHope(c.id); onPick(c.id); }}
               className={`race-card ${mine === c.id ? "race-card--mine" : ""}`}
-              style={by ? { background: colorOf(by.color) } : undefined}
+              style={by.length && mine !== c.id ? { background: colorOf(by[0].color) } : undefined}
             >
               {/* 240px and already webp: nothing to optimise. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={`/play/race/${c.id}.webp`} alt="" width={240} height={260} />
-              <span className="race-card__name">{by ? by.name : c.name}{moves && !by && <small>{KITS[c.id].style}</small>}</span>
+              <span className="race-card__name">{c.name}{by.length ? <small>{full(c.id) ? names : `${mine === c.id ? "with" : "👤"} ${names}`}</small> : moves && <small>{KITS[c.id].style}</small>}</span>
             </button>
           );
         })}

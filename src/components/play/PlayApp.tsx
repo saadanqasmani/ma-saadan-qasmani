@@ -502,9 +502,8 @@ function Room({
 function Couch({ mine, busy, onStart }: { mine: string | null; busy: boolean; onStart: (look: string) => void }) {
   const keys = useKeys();
   const [open, setOpen] = useState(false);
-  const [pal, setPal] = useState<string | null>(null);
+  const [them, setPal] = useState<string | null>(null);
   if (!keys) return null;
-  const them = pal && pal !== mine ? pal : null;
   return (
     <section className="panel p-4">
       <button type="button" className="btn btn--pink btn--block" aria-expanded={open} onClick={() => setOpen((o) => !o)}>👥 Two players on this keyboard</button>
@@ -513,7 +512,7 @@ function Couch({ mine, busy, onStart }: { mine: string | null; busy: boolean; on
           <p className="text-center text-sm font-bold">{mine ? <>Player 1 is <b>{castOf(mine).name}</b>. Who is player 2?</> : "Player 1, pick yourself below first. Then choose player 2 here."}</p>
           <div className="grid grid-cols-5 gap-2" role="radiogroup" aria-label="Player 2">
             {CAST.map((c) => (
-              <button key={c.id} type="button" role="radio" aria-checked={them === c.id} aria-label={c.name} disabled={c.id === mine} onClick={() => setPal(c.id)} className={`race-card ${them === c.id ? "race-card--mine" : ""} ${c.id === mine ? "opacity-40" : ""}`}>
+              <button key={c.id} type="button" role="radio" aria-checked={them === c.id} aria-label={c.name} onClick={() => setPal(c.id)} className={`race-card ${them === c.id ? "race-card--mine" : ""}`}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={`/play/race/${c.id}.webp`} alt="" width={240} height={260} />
                 <span className="race-card__name">{c.name}</span>

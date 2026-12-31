@@ -134,7 +134,7 @@ export async function start(ctx: Ctx, pal?: string) {
   const beside = pal ?? (ctx.room.phase === "done" && !line.length ? again : undefined);
   const rival = beside ? undefined : line.shift();
 
-  // One of each. Anybody who has not chosen gets somebody nobody has.
+  // Anybody who has not chosen gets somebody nobody has.
   const taken = new Set(ctx.players.map((p) => p.assigned).filter(Boolean));
   const spare = shuffle(CAST.filter((c) => !taken.has(c.id)));
   const dress = (id: string): Fighter => {
@@ -142,7 +142,7 @@ export async function start(ctx: Ctx, pal?: string) {
     return { id, name: p.name, color: p.color, look: p.assigned && isCast(p.assigned) ? p.assigned : (spare.pop() ?? CAST[0]).id };
   };
   const a = dress(champion);
-  const other = (CAST.find((c) => c.id === beside && c.id !== a.look) ?? spare.pop() ?? CAST.find((c) => c.id !== a.look)!);
+  const other = (CAST.find((c) => c.id === beside) ?? spare.pop() ?? CAST.find((c) => c.id !== a.look)!);
   const b = rival ? dress(rival) : { id: beside ? P2 : CPU, name: beside ? "Player 2" : other.name, color: (a.color + 5) % 10, look: other.id };
   const s: State = { seed: randomInt(2 ** 31), startAt: Date.now() + LEAD_MS, fighters: [a, b], queue: line, winner: null, streak: was.winner === champion ? was.streak : 0 };
   await saveRoom(ctx, { phase: "fight", round: ctx.room.round + 1, state: s, turn_player_id: null });
