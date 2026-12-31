@@ -168,9 +168,10 @@ export async function walkOut(code: string) {
 }
 
 /** Opens a new fight room and sits down in it. */
-export async function openFight(name: string): Promise<string> {
+export async function openFight(name: string, tag = false): Promise<string> {
   const { code, token } = await call<{ code: string; token: string }>({ op: "join", game: "fight", create: true, name });
   localStorage.setItem(tokenKey(code), token);
+  if (tag) await call({ op: "tag", code, token, on: true });
   return code;
 }
 

@@ -176,9 +176,10 @@ async function view(ctx: Ctx): Promise<RoomView> {
       score: p.score,
       isHost: p.id === ctx.room.host_id,
       ...(hasCast(ctx.room.game) && p.assigned ? { look: p.assigned } : {}),
-      ...(ctx.room.game === "fight" && fight.watches(p) ? { watching: true } : {}),
+      ...(ctx.room.game === "fight" ? fight.place(ctx, p) : {}),
     })),
   };
+  if (ctx.room.game === "fight" && fight.isTag(ctx.room)) base.room.tag = true;
   if (ctx.room.phase === "lobby") return base;
   switch (ctx.room.game) {
     case "who":
@@ -232,6 +233,9 @@ async function openRoom(client: SupabaseClient, game: GameId): Promise<RoomRow> 
   return made.data as RoomRow;
 }
 
+/** A room with nothing going on in it. The fights remember how many a side they were. */
+const blank = (room: RoomRow): Record<string, unknown> => (room.game === "fight" && fight.isTag(room) ? { tag: true } : {});
+
 /** Two to a fight, so there can be as many rooms as there are pairs. */
 async function fightRoom(client: SupabaseClient, body: Body): Promise<RoomRow> {
   const code = String(body.code ?? "").toLowerCase();
@@ -253,8 +257,8 @@ async function join(body: Body): Promise<Result> {
   cleanName(body.name);
   const room = game === "fight" ? await fightRoom(client, body) : await openRoom(client, game);
   if ((game === "race" && race.abandoned(room)) || (game === "fight" && fight.abandoned(room))) {
-    check(await client.from("play_rooms").update({ phase: "lobby", state: {} }).eq("id", room.id));
-    Object.assign(room, { phase: "lobby", state: {} });
+    check(await client.from("play_rooms").update({ phase: "lobby", state: blank(room) }).eq("id", room.id));
+    Object.assign(room, { phase: "lobby", state: blank(room) });
   }
   let players = await loadPlayers(client, room.id);
   if (game === "run") players = await run.reclaim(client, room, players);
@@ -279,7 +283,7 @@ async function join(body: Body): Promise<Result> {
       me = check(
         await client
           .from("play_players")
-          .insert({ room_id: room.id, name, token_hash: await hashToken(issued), color: freeColor(players), seat, ...(game === "fight" ? fight.seatFor(players, Boolean(body.watch)) : {}) })
+          .insert({ room_id: room.id, name, token_hash: await hashToken(issued), color: freeColor(players), seat, ...(game === "fight" ? fight.seatFor(players, Boolean(body.watch), fight.isTag(room)) : {}) })
           .select("*")
           .single(),
       ) as PlayerRow;
@@ -394,9 +398,14 @@ async function roomOp(op: string, body: Body): Promise<Result> {
     const pal = String(body.pal ?? "");
     await startGame(ctx, false, isCast(pal) ? pal : undefined);
   } else if (op === "look" && hasCast(ctx.room.game)) {
-    await race.pick(ctx, String(body.look ?? ""));
+    await (ctx.room.game === "fight" ? fight.dress : race.pick)(ctx, String(body.look ?? ""));
   } else if (op === "seat" && ctx.room.game === "fight") {
     await fight.seat(ctx, Boolean(body.watch));
+  } else if (op === "tag" && ctx.room.game === "fight") {
+    requireHost(ctx);
+    await fight.setTag(ctx, Boolean(body.on));
+  } else if (op === "team" && ctx.room.game === "fight") {
+    await fight.join(ctx, body.team === 1 ? 1 : 0);
   } else if (op === "again") {
     // Restart: same players, scores back to zero.
     requireHost(ctx);
@@ -404,7 +413,7 @@ async function roomOp(op: string, body: Body): Promise<Result> {
   } else if (op === "lobby") {
     // End game: everyone back to the room, still sitting together.
     requireHost(ctx);
-    await saveRoom(ctx, { phase: "lobby", state: {}, turn_player_id: null });
+    await saveRoom(ctx, { phase: "lobby", state: blank(ctx.room), turn_player_id: null });
   } else {
     if (ctx.room.phase === "lobby") fail("not-started");
     switch (ctx.room.game) {

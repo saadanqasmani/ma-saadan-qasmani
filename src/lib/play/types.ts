@@ -5,7 +5,7 @@ export type GameId = "race" | "fight" | "who" | "cards" | "never" | "truth" | "m
 export const MAX_PLAYERS = 30;
 
 export const GAMES: { id: GameId; title: string; tag: string; min: number; max?: number }[] = [
-  { id: "fight", title: "Clash of Clowns", tag: "One on one. Open a room, invite somebody, or watch a fight.", min: 1, max: 20 },
+  { id: "fight", title: "Clash of Clowns", tag: "One on one, or two against two. Open a room, invite somebody, or watch a fight.", min: 1, max: 20 },
   { id: "race", title: "Biryani Run", tag: "Race through Istanbul. Throw a beer at a friend. Last one standing wins.", min: 2, max: 10 },
   { id: "run", title: "Don't Get Cooked", tag: "A giant biryani pot is chasing you. Own lane, own problems. Last one uncooked wins.", min: 1, max: 5 },
   { id: "who", title: "Who Am I?", tag: "Everyone knows who you are. Except you.", min: 2 },
@@ -30,6 +30,8 @@ export type PublicPlayer = {
   look?: string;
   /** Clash of Clowns: here for the show, not in the line to fight. */
   watching?: boolean;
+  /** Clash of Clowns, two against two: which side they are on. */
+  team?: 0 | 1;
 };
 
 /** One fight room, as seen from outside. */
@@ -38,7 +40,9 @@ export type FightRoom = {
   phase: string;
   host: string;
   /** Whoever is in the ring, or sitting down to be. */
-  fighters: { name: string; look: string | null }[];
+  fighters: { name: string; look: string | null; team?: 0 | 1 }[];
+  /** Two against two. */
+  tag: boolean;
   watching: string[];
 };
 
@@ -47,8 +51,10 @@ export type FightView = {
   round: number;
   seed: number;
   startAt: number;
-  /** Left corner, right corner. The second may be the computer. */
-  fighters: { id: string; name: string; color: number; look: string }[];
+  /** Two against two: four fighters, the left pair and then the right. */
+  tag: boolean;
+  /** Left corner, right corner. The second may be the computer. `by`: whose phone runs them, when it is not their own. */
+  fighters: { id: string; name: string; color: number; look: string; by?: string }[];
   queue: string[];
   lost: string | null;
   streak: number;
@@ -207,7 +213,7 @@ export type RaceView = {
 };
 
 export type RoomView = {
-  room: { id: string; code: string; game: GameId; phase: string; round: number; hostId: string | null };
+  room: { id: string; code: string; game: GameId; phase: string; round: number; hostId: string | null; /** Clash of Clowns: two against two. */ tag?: boolean };
   meId: string;
   players: PublicPlayer[];
   who?: WhoView;

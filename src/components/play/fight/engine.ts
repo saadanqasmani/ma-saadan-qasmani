@@ -1,5 +1,5 @@
 import {
-  ATTACKS, BODY, CPU, P2, DROP_STAYS, dropsFor, EDGE, ENTRANCE, HP, kitOf, OVER, READY, ROUND_SECONDS, specialsOf, superOf, WINS, XP,
+  ATTACKS, BENCH, BODY, CPU, P2, DROP_STAYS, dropsFor, EDGE, ENTRANCE, HP, kitOf, OVER, READY, ROUND_SECONDS, specialsOf, superOf, TAG_REST, TAG_SECONDS, TAG_WAIT, WINS, XP,
   type AttackId, type Drop, type DropId, type Kit, GRAB, THUD, type Grab } from "@/lib/play/fight/rules";
 import { finOf, meAt, roomOf, themAt, type Spot } from "./finishers";
 import { castOf } from "@/lib/play/race/cast";
@@ -12,7 +12,8 @@ import type { Mood } from "@/lib/play/race/moods";
  * It knows nothing about pixels: the arena draws it, the buttons feed it.
  */
 
-export type Corner = { id: string; name: string; color: number; look: string };
+/** `by`: whose phone runs them, when it is not their own. */
+export type Corner = { id: string; name: string; color: number; look: string; by?: string };
 export type Stage = "enter" | "ready" | "fight" | "over" | "done";
 
 type StateMsg = {
@@ -20,13 +21,22 @@ type StateMsg = {
   k: "s"; z?: number; i: number; r: number; l: [number, number]; x: number; y: number; v: number; w: number; h: number; p: number;
   /** What they are doing: which move, how many so far, how far into it. */
   a: AttackId | ""; n: number; t: number; f: number; g: number; c: number;
+  /** Two against two: how much is left of whoever is resting, or -1 for nothing. */
+  b?: number;
 };
 type HitMsg = { k: "h"; i: number; a: AttackId; d: number; r: number };
 /** `m`: which of their specials, for those with a choice. */
 type SuperMsg = { k: "u"; i: number; r: number; x: number; b: boolean; m?: string };
 type PickMsg = { k: "p"; i: number; id: string };
 type EndMsg = { k: "ko"; i: number; r: number; t: boolean };
-export type Msg = StateMsg | HitMsg | SuperMsg | PickMsg | EndMsg;
+/** Two against two: they swap, `h` being what the one stepping out has left. The one resting wants in. The one resting is still there. */
+type TagMsg = { k: "t"; i: number; h: number };
+type CallMsg = { k: "c"; i: number };
+type BenchMsg = { k: "b"; i: number; n: number };
+/** `j`: how many times that side has swapped, which also says who of them is in. `o`: the same for the side being hit. */
+/** The developer has something to say to whoever is holding the phone. */
+export type WallMsg = { k: "w"; i: number; r: number };
+export type Msg = (StateMsg | HitMsg | SuperMsg | PickMsg | EndMsg | TagMsg | CallMsg | BenchMsg | WallMsg) & { j?: number; o?: number };
 
 const F = { block: 1, crouch: 2, stun: 4, down: 8, hot: 16, charm: 32, air: 64 };
 
@@ -78,6 +88,10 @@ export type Fighter = Corner & {
   side: number;
   /** The last thing their own phone said about where they are. */
   net?: { x: number; y: number; vx: number; vy: number; at: number } | null;
+  /** Two against two: first or second of the pair, whether they are finished for tonight, and how far back from the ring (0 to 1). */
+  slot?: 0 | 1;
+  beaten?: boolean;
+  back?: number;
 };
 
 /** `at`: where the one doing it stood when it began. */
@@ -88,7 +102,11 @@ export type Special = { by: Fighter; to: Fighter; t: number; dur: number; at: nu
 export type FightEvent =
   | { e: "swing"; who: Fighter; a: AttackId }
   | { e: "hit"; who: Fighter; by: Fighter; a: AttackId; dmg: number; blocked: boolean; saved?: boolean }
-  | { e: "jump" | "land" | "step" | "down" | "rise" | "full" | "enter" | "win" | "ko" | "dash" | "thud"; who: Fighter }
+  | { e: "jump" | "land" | "step" | "down" | "rise" | "full" | "enter" | "win" | "dash" | "thud"; who: Fighter }
+  /** `more`: their partner is coming in for them. */
+  | { e: "ko"; who: Fighter; more?: boolean }
+  | { e: "tag"; who: Fighter; from: Fighter }
+  | { e: "call"; who: Fighter }
   | { e: "pick"; who: Fighter; kind: DropId }
   | { e: "drop"; drop: Drop }
   | { e: "super"; who: Fighter; id: string }
@@ -96,6 +114,7 @@ export type FightEvent =
   | { e: "finisher" | "smoke"; who: Fighter }
   | { e: "knock"; who: Fighter; by: Fighter; spot: Spot; last: boolean }
   | { e: "foil"; who: Fighter; by: Fighter }
+  | { e: "wall"; who: Fighter }
   | { e: "say"; who: Fighter; text: string; long: number; double?: boolean; lang?: string; /** Seconds until the next line of the script. */ room?: number; /** Only if nobody is speaking. */ small?: boolean; /** To be read, not heard. */ quiet?: boolean }
   | { e: "round"; n: number; last: boolean }
   | { e: "fight" | "timeup" | "perfect" }
@@ -106,6 +125,7 @@ export type Pad = { x: -1 | 0 | 1; y: -1 | 0 | 1; block: boolean };
 export type Press = "lp" | "rp" | "lk" | "rk" | "power" | "jump";
 
 type Options = {
+  /** Two corners, or four in pairs. */
   corners: Corner[]; meId: string; seed: number; startAt: number; round: number; saveKey: string;
   send: (m: Msg, to: "duel" | "watch") => void;
   onLost: (id: string) => void;
@@ -113,7 +133,12 @@ type Options = {
 };
 
 export const GRAVITY = 31;
+/** Turning round, up to the glass, what they have to say, and back to work: seconds. */
+export const WALL = { turn: 0.5, there: 2.5, talk: 3.1, back: 7.3, end: 9.4 };
+const HERS = new Set(["lilichka", "nada", "hafsa", "aasiya", "assel", "lulu", "mujahid"]);
 const START = 2.6;
+const brain = () => ({ think: 0, plan: "" as "" | "in" | "out" | "wait", guard: 0, string: 0 });
+const home = (seat: number) => (seat ? BENCH : -BENCH);
 
 /** Where somebody being thrown is, from the one throwing: ahead of them, and up. */
 export function carried(k: Grab, t: number): [number, number] {
@@ -128,6 +153,19 @@ export function carried(k: Grab, t: number): [number, number] {
 export class Engine {
   readonly f: [Fighter, Fighter];
   readonly me: Fighter | null;
+  /** Everybody, pair by pair. Whoever is in `f` is the one fighting. */
+  readonly teams: [Fighter[], Fighter[]];
+  readonly tag: boolean;
+  /** Seconds in a round, and rounds to win. */
+  readonly length: number;
+  readonly need: number;
+  /** How often each side has swapped, when they last did, and when a partner is due in for somebody on the floor. */
+  private swaps = [0, 0];
+  private since = [-99, -99];
+  private due = [0, 0];
+  private wants = [-99, -99];
+  /** When whoever is resting last asked to be let in. */
+  readonly calls = [-99, -99];
   t = -1;
   stage: Stage = "enter";
   /** Seconds into this stage. */
@@ -135,6 +173,10 @@ export class Engine {
   round = 1;
   clock = ROUND_SECONDS;
   special: Special | null = null;
+  /** Everything stops, and one of them walks up to the glass. */
+  aside: { by: Fighter; to: Fighter; t: number; said: boolean } | null = null;
+  private walled = false;
+  private readonly wallAt = 20 + Math.random() * 12;
   drops: Drop[] = [];
   gone = new Set<string>();
   winner: Fighter | null = null;
@@ -158,7 +200,7 @@ export class Engine {
   private quiet = 0;
   private feels = new Map<number, { mood: Mood; until: number }>();
   life = 0;
-  private brain = { think: 0, plan: "" as "" | "in" | "out" | "wait", guard: 0, string: 0 };
+  private brains = [brain(), brain()];
   private mail = [{ duel: 0, watch: 0, key: "", dirty: false }, { duel: 0, watch: 0, key: "", dirty: false }];
   private toldLost = false;
 
@@ -166,13 +208,19 @@ export class Engine {
   watchers = 0;
 
   constructor(private o: Options) {
-    const make = (c: Corner, seat: 0 | 1): Fighter => ({
-      ...c, seat, kit: kitOf(c.look), mine: c.id === o.meId || ((c.id === CPU || c.id === P2) && o.corners.some((q) => q.id === o.meId)), cpu: c.id === CPU,
-      x: seat ? START : -START, y: 0, vx: 0, vy: 0, prep: 0, toward: 0, face: seat ? -1 : 1, hp: HP, ghost: HP, xp: 0, act: null, actT: 0, acts: 0, landed: false, combo: 0, comboT: 0,
+    this.tag = o.corners.length === 4;
+    this.length = this.tag ? TAG_SECONDS : ROUND_SECONDS;
+    this.need = this.tag ? 1 : WINS;
+    this.clock = this.length;
+    const make = (c: Corner, seat: 0 | 1, slot: 0 | 1 = 0): Fighter => ({
+      ...c, seat, slot, beaten: false, back: slot, kit: kitOf(c.look), mine: this.tag ? (c.by ?? c.id) === o.meId : c.id === o.meId || ((c.id === CPU || c.id === P2) && o.corners.some((q) => q.id === o.meId)), cpu: c.id === CPU || Boolean(c.by),
+      x: slot ? home(seat) : seat ? START : -START, y: 0, vx: 0, vy: 0, prep: 0, toward: 0, face: seat ? -1 : 1, hp: HP, ghost: HP, xp: 0, act: null, actT: 0, acts: 0, landed: false, combo: 0, comboT: 0,
       block: false, crouch: false, stun: 0, hurtBy: null, down: 0, safe: 0, hot: 0, charm: false, ace: 0, losses: 0, taken: 0, heard: 0, walk: 0, held: null, grab: null, still: 0, side: 1,
     });
-    this.f = [make(o.corners[0], 0), make(o.corners[1], 1)];
-    this.me = this.f.find((x) => x.id === o.meId) ?? null;
+    const c = o.corners;
+    this.teams = this.tag ? [[make(c[0], 0), make(c[1], 0, 1)], [make(c[2], 1), make(c[3], 1, 1)]] : [[make(c[0], 0)], [make(c[1], 1)]];
+    this.f = [this.teams[0][0], this.teams[1][0]];
+    this.me = this.teams.flat().find((x) => x.id === o.meId) ?? null;
     this.pal = this.me ? (this.f.find((x) => x.id === P2) ?? null) : null;
     for (const f of [this.me, this.pal]) if (f) try { f.ace = Number(localStorage.getItem(`play:ace:${f.look}`)) || 0; } catch { /* the first one, then */ }
     this.resume();
@@ -184,6 +232,113 @@ export class Engine {
   }
   other(f: Fighter) {
     return this.f[f.seat ? 0 : 1];
+  }
+
+  /* --- two against two ------------------------------------------------------------------ */
+
+  partner(f: Fighter): Fighter | null {
+    return this.tag ? this.teams[f.seat][f.slot ? 0 : 1] : null;
+  }
+  /** In the ring, not on the bench. */
+  isIn(f: Fighter) {
+    return this.f[f.seat] === f;
+  }
+  /** Seconds until this side can swap again, or null if there is nobody left to swap with. */
+  tagIn(f: Fighter): number | null {
+    const p = this.partner(f);
+    return !p || p.beaten || f.beaten ? null : Math.max(0, TAG_WAIT - (this.life - this.since[f.seat]));
+  }
+  /** One button for both of them: whoever is in steps out, whoever is resting asks to be let in. */
+  swapOrCall(who = this.me) {
+    if (!this.tag || !who || who.cpu || this.stage !== "fight") return;
+    if (this.isIn(who)) { this.wants[who.seat] = this.life; return; }
+    if (who.beaten || this.life - this.calls[who.seat] < 1.5) return;
+    this.calls[who.seat] = this.life;
+    this.tell({ k: "c", i: who.seat });
+    this.emit({ e: "call", who });
+  }
+  /** Nobody gets away in the middle of a blow, theirs or anybody else's. */
+  private canTag(f: Fighter) {
+    return this.stage === "fight" && !this.special && this.isIn(f) && this.tagIn(f) === 0 && this.free(f) && f.y <= 0 && f.prep <= 0 && f.hp > 0;
+  }
+  private handOver(f: Fighter) {
+    this.swap(f.seat);
+    this.tell({ k: "t", i: f.seat, h: Math.round(f.hp) });
+  }
+  private swap(seat: 0 | 1) {
+    const was = this.f[seat], now = this.partner(was)!, v = this.f[seat ? 0 : 1];
+    this.swaps[seat] += 1;
+    this.since[seat] = this.life;
+    this.due[seat] = 0;
+    this.wants[seat] = this.calls[seat] = -99;
+    this.presses = this.presses.filter((p) => p.seat !== seat);
+    this.hand[seat] = "jump";
+    Object.assign(this.run[seat], { n: 0, at: 0, hits: 0 });
+    this.brains[seat] = brain();
+    this.owed[seat] = 0;
+    this.feels.delete(seat);
+    this.mail[seat].dirty = true;
+    this.special = this.aside = null;
+    if (was.held) v.grab = null;
+    if (was.grab) v.held = null;
+    const still = { act: null, block: false, crouch: false, stun: 0, vx: 0, vy: 0, y: 0, prep: 0, held: null, grab: null, net: null, hot: 0, combo: 0 };
+    const x = Math.max(-EDGE, Math.min(EDGE, was.x - was.face * 1.2));
+    Object.assign(was, still, was.beaten ? { x: home(seat), back: 1, down: 99 } : { back: 0, down: 0 });
+    // In over the top of them.
+    const face = v.x >= x ? 1 : -1;
+    Object.assign(now, still, { x, y: 2.5, vy: 0.5, vx: face * 2.5, face, down: 0, safe: 0.9, back: 0, still: 0, ghost: now.hp });
+    this.f[seat] = now;
+    this.emit({ e: "tag", who: now, from: was });
+  }
+  /** Whoever is resting: back to the bench, and their breath back. */
+  private rest(f: Fighter, dt: number) {
+    if (f.beaten) return;
+    const d = home(f.seat) - f.x;
+    f.vx = Math.abs(d) < 0.05 ? 0 : Math.max(-5, Math.min(5, d * 5));
+    f.x += f.vx * dt;
+    f.walk += Math.abs(f.vx) * dt * 1.15;
+    f.back = Math.min(1, (f.back ?? 1) + dt * 1.6);
+    f.face = Math.abs(f.vx) > 0.8 ? (f.vx > 0 ? 1 : -1) : f.seat ? -1 : 1;
+    if (this.stage === "fight" && !this.special) f.hp = Math.min(HP, f.hp + TAG_REST * dt);
+  }
+  private corners(dt: number) {
+    for (const f of [...this.f]) {
+      this.rest(this.partner(f)!, dt);
+      if (this.stage === "fight" && this.due[f.seat] && this.life >= this.due[f.seat] && !this.special && !f.held && !this.other(f).grab) this.swap(f.seat);
+    }
+    if (this.stage === "fight" && this.slow < 1) this.slow = Math.min(1, this.slow + dt * 0.9);
+  }
+  /** One of the pair is finished. Their partner is on the way. */
+  private fall(f: Fighter) {
+    f.beaten = true; f.hp = 0; f.down = 99; f.act = null;
+    if (!f.held) { f.vy = 7; f.y = 0.01; f.vx = this.other(f).face * 4.5; }
+    this.slow = 0.3; this.hold = 0.2;
+    this.due[f.seat] = this.life + 2.6;
+    this.mail[f.seat].dirty = true;
+    this.emit({ e: "ko", who: f, more: true });
+    this.save(true);
+  }
+  /** Somebody walked out, or came back: who runs whom from here on. */
+  staff(corners: Corner[]) {
+    if (!this.tag) return;
+    for (const c of corners) {
+      const f = this.teams.flat().find((q) => q.id === c.id);
+      if (!f || f.by === c.by) continue;
+      f.by = c.by;
+      f.cpu = Boolean(c.by);
+      f.mine = (c.by ?? c.id) === this.o.meId;
+      f.net = null;
+      f.heard = this.life;
+      this.mail[f.seat].dirty = true;
+    }
+  }
+  /** Brings a side up to date with what its own phones say. False: this is old news. */
+  private catchUp(seat: 0 | 1, count: number | undefined) {
+    if (!this.tag || count === undefined) return true;
+    if (count < this.swaps[seat]) return false;
+    if (this.stage !== "fight") return count === this.swaps[seat];
+    while (this.swaps[seat] < count) this.swap(seat);
+    return true;
   }
 
   /* --- feelings ------------------------------------------------------------------------ */
@@ -213,8 +368,10 @@ export class Engine {
     if (this.stage === "over" || this.stage === "done") {
       const w = this.stage === "done" ? this.winner : this.roundWinner;
       if (w === f) return castOf(f.look).sad ? "smug" : this.st % 5 < 2.6 ? "happy" : "proud";
+      if (this.tag && w && w.seat === f.seat) return f.beaten ? "dizzy" : "happy";
       return this.st < 1.6 ? "out" : "crying";
     }
+    if (this.tag && !this.isIn(f)) return f.beaten ? "dizzy" : f.hp < 30 ? "tired" : castOf(f.look).rests;
     const s = this.special;
     if (s) return s.by === f ? (s.t < 1 ? "proud" : "fierce") : s.t < 1.2 ? "shocked" : "scared";
     const now = this.feels.get(f.seat);
@@ -241,12 +398,13 @@ export class Engine {
   }
   get powered() {
     const m = this.me;
-    return Boolean(m && this.stage === "fight" && m.xp >= XP && !this.special);
+    return Boolean(m && this.isIn(m) && this.stage === "fight" && m.xp >= XP && !this.special && !this.aside);
   }
 
   /* --- messages ------------------------------------------------------------------------------ */
 
   private tell(m: Msg, watch = true) {
+    if (this.tag) m = { ...m, j: this.swaps[m.i], ...(m.k === "h" ? { o: this.swaps[m.i ? 0 : 1] } : {}) };
     this.o.send(m, "duel");
     if (watch && this.watchers) this.o.send(m, "watch");
   }
@@ -256,9 +414,17 @@ export class Engine {
       k: "s", i: f.seat, r: this.round, l: [this.f[0].losses, this.f[1].losses], x: r2(f.x), y: r2(f.y), v: r2(f.vx), w: r2(f.vy), h: Math.round(f.hp), p: Math.round(f.xp), z: Math.round(this.clock),
       a: f.act ?? "", n: f.acts, t: r2(f.actT), f: f.face, g: f.taken,
       c: (f.block ? F.block : 0) | (f.crouch ? F.crouch : 0) | (f.stun > 0 ? F.stun : 0) | (f.down > 0 ? F.down : 0) | (f.hot > 0 ? F.hot : 0) | (f.charm ? F.charm : 0),
+      ...(this.tag ? { j: this.swaps[f.seat], b: this.partner(f)!.beaten ? -1 : Math.round(this.partner(f)!.hp) } : {}),
     };
   }
   private post() {
+    const all = this.teams.flat();
+    // More phones, more ears: each says a little less often.
+    const k = this.tag ? Math.max(1, new Set(all.map((x) => x.by ?? x.id)).size * 0.36) : 1;
+    if (this.tag && this.life - this.waved > 2) {
+      this.waved = this.life;
+      if (all.some((x) => !x.mine)) for (const f of all) if (f.mine && !this.isIn(f)) this.o.send({ k: "b", i: f.seat, n: f.slot! }, "duel");
+    }
     for (const f of this.f) {
       if (!f.mine) continue;
       const m = this.mail[f.seat];
@@ -266,26 +432,36 @@ export class Engine {
       if (key !== m.key) { m.key = key; m.dirty = true; }
       const busy = Math.abs(f.vx) > 0.2 || f.y > 0 || f.act;
       // Nobody on the other end of a fight with the computer, except whoever is watching.
-      const duel = this.f.some((x) => !x.mine);
-      if (duel && this.life - m.duel > (m.dirty ? 0.085 : busy ? 0.13 : 0.45)) { this.o.send(this.stateOf(f), "duel"); m.duel = this.life; m.dirty = false; }
+      const duel = all.some((x) => !x.mine);
+      if (duel && this.life - m.duel > (m.dirty ? 0.085 : busy ? 0.13 : 0.45) * k) { this.o.send(this.stateOf(f), "duel"); m.duel = this.life; m.dirty = false; }
       // The free allowance is 100 a second for everyone together, and a message counts once for each who hears it.
       const every = Math.max(0.12, ((this.watchers + 1) * 2) / 42);
       if (this.watchers && this.life - m.watch > (busy || m.dirty ? every : 0.8)) { this.o.send(this.stateOf(f), "watch"); m.watch = this.life; if (!duel) m.dirty = false; }
     }
   }
 
+  private waved = 0;
+
   receive(m: Msg) {
+    if (!this.f[m.i]) return;
+    if (this.tag) {
+      const seat = m.i ? 1 : 0;
+      if (m.k === "b") { const q = this.teams[seat][m.n]; if (q) q.heard = this.life; return; }
+      if (m.k === "t" && m.j === this.swaps[seat] + 1 && !this.f[seat].mine) this.f[seat].hp = m.h;
+      if (!this.catchUp(seat, m.j) || !this.catchUp(seat ? 0 : 1, m.o)) return;
+    }
     const f = this.f[m.i];
-    if (!f) return;
     f.heard = this.life;
     if (m.k === "h") {
       const v = this.other(f);
       if (m.r !== this.round || this.stage !== "fight" || this.special) return;
       if (v.mine) this.take(v, f, m.a, m.d);
-      else if (!this.me) this.show(v, f, m.a, m.d);
+      else if (!this.me || this.tag) { this.owed[v.seat] = this.life; this.show(v, f, m.a, m.d); }
       return;
     }
-    if (f.mine) return;
+    if (m.k === "w") { if (f.look === "saddy" && !f.mine && m.r === this.round && this.stage === "fight" && !this.special && !this.aside) this.turnToCamera(f); return; }
+    if (m.k === "c") { this.calls[f.seat] = this.life; const p = this.partner(f); if (p) this.emit({ e: "call", who: p }); return; }
+    if (f.mine || m.k === "t" || m.k === "b") return;
     if (m.k === "u") {
       if (m.r !== this.round || this.stage !== "fight") return;
       const s = this.special;
@@ -306,7 +482,10 @@ export class Engine {
     }
     if (m.r !== this.round) return;
     if (!this.me && m.z !== undefined && this.stage === "fight" && Math.abs(m.z - this.clock) > 2.5) this.clock = m.z;
+    const p = this.partner(f);
+    if (p && !p.mine && m.b !== undefined) { if (m.b < 0) Object.assign(p, { beaten: true, hp: 0, down: 99 }); else p.hp = m.b; }
     if (this.special) { f.xp = m.p; return; }
+    if (f.beaten) return;
     f.xp = m.p;
     if (m.g >= f.taken || this.life - (this.owed[f.seat] ?? 0) > 1.2) { f.hp = m.h; f.taken = m.g; }
     f.net = { x: m.x, y: m.y, vx: m.v, vy: m.w, at: this.life };
@@ -431,6 +610,7 @@ export class Engine {
     this.emit({ e: "foil", who: v, by: f });
   }
   private begin(f: Fighter, x: number, id: string) {
+    this.aside = null;
     const v = this.other(f);
     f.xp = 0;
     this.special = { by: f, to: v, t: 0, dur: superOf(id).dur, at: Math.max(-EDGE + 2.6, Math.min(EDGE - 2.6, x)), next: 0, said: 0, id };
@@ -480,27 +660,31 @@ export class Engine {
   /* --- rounds --------------------------------------------------------------------------------------- */
 
   private go(stage: Stage) {
+    this.aside = null;
     this.stage = stage;
     this.st = 0;
     this.presses = [];
   }
   private reset() {
-    for (const f of this.f) Object.assign(f, {
-      x: f.seat ? START : -START, y: 0, vx: 0, vy: 0, prep: 0, face: f.seat ? -1 : 1, hp: HP, ghost: HP, act: null, block: false, crouch: false, stun: 0, down: 0, safe: 0, hot: 0, charm: false, combo: 0, taken: 0, net: null, held: null, grab: null, still: 0, side: 1,
+    for (const f of this.teams.flat()) Object.assign(f, {
+      x: !this.isIn(f) ? home(f.seat) : f.seat ? START : -START, back: this.isIn(f) ? 0 : 1, beaten: false, y: 0, vx: 0, vy: 0, prep: 0, face: f.seat ? -1 : 1, hp: HP, ghost: HP, act: null, block: false, crouch: false, stun: 0, down: 0, safe: 0, hot: 0, charm: false, combo: 0, taken: 0, net: null, held: null, grab: null, still: 0, side: 1,
     });
     for (const r of this.run) r.n = r.hits = 0;
-    this.brain.string = 0;
+    for (const b of this.brains) b.string = 0;
+    this.due = [0, 0];
     this.special = null;
-    this.clock = ROUND_SECONDS;
+    this.clock = this.length;
     this.gone.clear();
-    this.drops = dropsFor(this.o.seed, this.round);
+    this.drops = dropsFor(this.o.seed, this.round, this.length);
     this.told.clear();
     this.lastTick = 11;
     this.slow = 1;
   }
   private told = new Set<string>();
   private end(loser: Fighter, time: boolean) {
-    if (this.stage !== "fight") return;
+    if (this.stage !== "fight" || loser.beaten) return;
+    if (!time && this.partner(loser) && !this.partner(loser)!.beaten) return this.fall(loser);
+    if (!time) loser.beaten = true;
     const w = this.other(loser);
     loser.losses += 1;
     this.roundWinner = w;
@@ -509,17 +693,18 @@ export class Engine {
     w.act = null; w.block = false;
     this.go("over");
     this.emit(time ? { e: "timeup" } : { e: "ko", who: loser });
-    if (!time && w.hp >= HP) this.emit({ e: "perfect" });
+    if (!time && w.hp >= HP && (this.partner(w)?.hp ?? HP) >= HP) this.emit({ e: "perfect" });
     this.save(true);
   }
   /** The server's word that it is over, for whoever missed the last blow. */
   settle(lostId: string | null) {
     if (!lostId || this.stage === "done") return;
-    const loser = this.f.find((x) => x.id === lostId);
-    if (!loser) return;
+    const side = this.teams.find((q) => q.some((x) => x.id === lostId));
+    if (!side) return;
+    const loser = this.f[side[0].seat];
     this.winner = this.roundWinner = this.other(loser);
     this.special = null;
-    loser.losses = Math.max(loser.losses, WINS);
+    loser.losses = Math.max(loser.losses, this.need);
     loser.down = 99;
     if (this.stage !== "over") { this.go("over"); this.emit({ e: "ko", who: loser }); }
   }
@@ -534,7 +719,7 @@ export class Engine {
         if (this.t < ENTRANCE * n) { this.emit({ e: "enter", who }); this.lineAt = ENTRANCE * (n - 1) + 1.7; this.liner = who; }
       }
       if (this.liner && this.t > this.lineAt) { this.emit({ e: "say", who: this.liner, text: this.liner.kit.enters, long: 1.6 }); this.liner = null; }
-      if (this.t >= ENTRANCE * 2) { this.reset(); this.go("ready"); this.emit({ e: "round", n: this.round, last: this.f.every((f) => f.losses === WINS - 1) }); }
+      if (this.t >= ENTRANCE * 2) { this.reset(); this.go("ready"); this.emit({ e: "round", n: this.round, last: !this.tag && this.f.every((f) => f.losses === WINS - 1) }); }
     } else if (this.stage === "ready") {
       if (this.st >= READY) { this.go("fight"); this.emit({ e: "fight" }); }
     } else if (this.stage === "over") {
@@ -542,11 +727,11 @@ export class Engine {
       if (this.st > 1.8 && !this.cheered) {
         this.cheered = true;
         const w = this.roundWinner!;
-        const over = this.f.some((f) => f.losses >= WINS);
+        const over = this.f.some((f) => f.losses >= this.need);
         this.emit({ e: "win", who: w });
         this.emit({ e: "say", who: w, text: over ? w.kit.wins : w.kit.taunts[this.round % w.kit.taunts.length], long: over ? 2.6 : 1.4 });
       }
-      const beaten = this.f.find((f) => f.losses >= WINS);
+      const beaten = this.f.find((f) => f.losses >= this.need);
       if (beaten && beaten.mine && !this.toldLost) { this.toldLost = true; this.o.onLost(beaten.id); }
       if (this.st >= OVER) {
         this.cheered = false;
@@ -554,7 +739,7 @@ export class Engine {
         this.round += 1;
         this.reset();
         this.go("ready");
-        this.emit({ e: "round", n: this.round, last: this.f.every((f) => f.losses === WINS - 1) });
+        this.emit({ e: "round", n: this.round, last: !this.tag && this.f.every((f) => f.losses === WINS - 1) });
       }
     }
   }
@@ -568,10 +753,12 @@ export class Engine {
     this.t = (now - this.o.startAt) / 1000;
     this.life += real;
     if (this.hold > 0) { this.hold -= real; return this.post(); }
+    if (this.aside) { this.stepAside(real); this.post(); return this.listen(); }
     const dt = real * this.slow;
     if (this.stage === "over") this.stepStage(real);
     else this.stepStage(dt);
-    for (const f of this.f) f.ghost += (f.hp - f.ghost) * Math.min(1, dt * (f.ghost > f.hp ? 2.2 : 20));
+    if (this.tag) this.corners(dt);
+    for (const f of this.teams.flat()) f.ghost += (f.hp - f.ghost) * Math.min(1, dt * (f.ghost > f.hp ? 2.2 : 20));
     if (this.stage === "fight" && this.special) this.stepSpecial(dt);
     else if (this.stage === "fight") this.stepRound(dt);
     for (const f of this.f) this.move(f, dt);
@@ -585,18 +772,26 @@ export class Engine {
     this.clock = Math.max(0, this.clock - dt);
     const n = Math.ceil(this.clock);
     if (n < this.lastTick && n <= 10 && n > 0) { this.lastTick = n; this.emit({ e: "tick", n }); }
-    const gone = ROUND_SECONDS - this.clock;
+    const gone = this.length - this.clock;
     for (const d of this.drops) if (gone >= d.at && !this.told.has(d.id)) { this.told.add(d.id); if (gone < d.at + 1) this.emit({ e: "drop", drop: d }); }
     if (this.clock <= 0) {
       const [a, b] = this.f;
-      const loser = a.hp !== b.hp ? (a.hp < b.hp ? a : b) : a.xp !== b.xp ? (a.xp < b.xp ? a : b) : this.f[this.o.seed % 2];
+      const left = (f: Fighter) => f.hp + (this.partner(f)?.hp ?? 0);
+      const loser = left(a) !== left(b) ? (left(a) < left(b) ? a : b) : a.xp !== b.xp ? (a.xp < b.xp ? a : b) : this.f[this.o.seed % 2];
       // The left corner calls it. If they have gone quiet, the right does.
       this.late += dt;
       if (a.mine || (b.mine && this.late > 2)) { this.tell({ k: "ko", i: loser.seat, r: this.round, t: true }); this.end(loser, true); }
       return;
     }
     this.late = 0;
-    if (this.me) this.drive(this.me, this.pad);
+    if (this.tag) for (const f of [...this.f]) {
+      if (!f.mine || !this.canTag(f)) continue;
+      const p = this.partner(f)!;
+      if (f.cpu ? this.life - this.calls[f.seat] < 4 || (f.hp < 40 && p.hp > f.hp + 20 && Math.random() < dt * 0.6) : this.life - this.wants[f.seat] < 0.6) this.handOver(f);
+    }
+    this.breakWall(gone);
+    if (this.aside) return;
+    if (this.me && !this.me.cpu && this.isIn(this.me)) this.drive(this.me, this.pad);
     if (this.pal) this.drive(this.pal, this.pad2);
     for (const f of this.f) if (f.cpu && f.mine) this.drive(f, this.think(f, dt));
     for (const f of this.f) {
@@ -609,8 +804,41 @@ export class Engine {
     }
   }
   private late = 0;
+
+  /* --- the fourth wall ------------------------------------------------------------------------------- */
+
+  /** Once a fight, against anybody with a pulse, somewhere in the middle of it. */
+  private breakWall(gone: number) {
+    if (this.walled || gone < 10) return;
+    const by = this.f.find((f) => f.look === "saddy" && f.mine && !this.other(f).cpu);
+    if (!by) return;
+    const to = this.other(by);
+    if (gone < this.wallAt && Math.min(by.hp, to.hp) > 60) return;
+    if (Math.min(by.hp, to.hp) <= 0 || ![by, to].every((f) => this.free(f) && !f.held && f.y <= 0 && f.prep <= 0)) return;
+    this.tell({ k: "w", i: by.seat, r: this.round });
+    this.turnToCamera(by);
+  }
+  private turnToCamera(by: Fighter) {
+    this.walled = true;
+    this.aside = { by, to: this.other(by), t: 0, said: false };
+    for (const f of this.f) Object.assign(f, { act: null, block: false, crouch: false, vx: 0, vy: 0, y: 0, prep: 0 });
+    this.emit({ e: "wall", who: by });
+  }
+  private stepAside(dt: number) {
+    const a = this.aside!;
+    a.t += dt;
+    if (!a.said && a.t >= WALL.talk) {
+      a.said = true;
+      this.emit({ e: "say", who: a.by, text: `This bitch really thinks ${HERS.has(a.to.look) ? "she" : "he"} can beat the developer LOL`, long: WALL.back - WALL.talk - 0.2 });
+    }
+    if (a.t < WALL.end) return;
+    this.aside = null;
+    this.presses = [];
+    // Nobody gets hit for having listened.
+    for (const f of this.f) f.safe = Math.max(f.safe, 0.7);
+  }
   live(): Drop[] {
-    const gone = ROUND_SECONDS - this.clock;
+    const gone = this.length - this.clock;
     return this.stage === "fight" ? this.drops.filter((d) => gone >= d.at && gone < d.at + DROP_STAYS && !this.gone.has(d.id)) : [];
   }
   private collect(f: Fighter, id: string) {
@@ -693,11 +921,13 @@ export class Engine {
   /** The computer: decent company, not a wall. */
   private think(f: Fighter, dt: number): Pad {
     const v = this.other(f);
-    const b = this.brain;
+    const b = this.brains[f.seat];
+    // One long round: it starts as it would the second of three.
+    const round = this.tag ? 2 : this.round;
     const gap = Math.abs(v.x - f.x);
     b.think -= dt; b.guard -= dt;
     // It learns as the rounds go by.
-    const keen = 0.45 + this.round * 0.12 + v.losses * -0.05;
+    const keen = 0.45 + round * 0.12 + v.losses * -0.05;
     if (v.act && v.actT < 0.06 && gap < 2.3 && Math.random() < keen * 0.5) b.guard = 0.35 + Math.random() * 0.3;
     if (b.string > 0) {
       // Halfway through a combo of its own.
@@ -713,7 +943,7 @@ export class Engine {
         b.think = 0.22 + Math.random() * (0.75 - keen * 0.5);
         const r = Math.random();
         const loot = this.live().find((d) => Math.abs(d.x - f.x) < Math.abs(d.x - v.x) + 1);
-        if (gap < 1.75 && Math.random() < 0.05 + this.round * 0.03) b.string = 4;
+        if (gap < 1.75 && Math.random() < 0.05 + round * 0.03) b.string = 4;
         else if (gap < 1.75 && r < 0.72) {
           const pad: Pad = { x: 0, y: r < 0.1 ? 1 : 0, block: false };
           const left = Math.random() < 0.5;
@@ -830,6 +1060,11 @@ export class Engine {
   /** Nothing from the other phone for a while: ask the server about them. */
   private listen() {
     if (!this.me || this.stage !== "fight" || this.special) { this.quiet = this.life; return; }
+    if (this.tag) {
+      const v = this.teams.flat().find((q) => !q.mine && this.life - Math.max(q.heard, this.quiet) > 6);
+      if (v && this.life - this.askedAt > 5) { this.askedAt = this.life; this.o.onQuiet(v.by ?? v.id); }
+      return;
+    }
     const v = this.other(this.me);
     if (v.mine) return;
     if (this.life - Math.max(v.heard, this.quiet) > 6 && this.life - this.askedAt > 5) { this.askedAt = this.life; this.o.onQuiet(v.id); }
@@ -840,13 +1075,13 @@ export class Engine {
     this.lastSave = this.life;
     if (!this.me || (this.stage !== "fight" && !now)) return;
     try {
-      sessionStorage.setItem(this.o.saveKey, JSON.stringify({ round: this.round, clock: this.clock, gone: [...this.gone], f: this.f.map((f) => ({ hp: f.hp, xp: f.xp, x: f.x, losses: f.losses, taken: f.taken })) }));
+      sessionStorage.setItem(this.o.saveKey, JSON.stringify({ round: this.round, clock: this.clock, gone: [...this.gone], swaps: this.swaps, f: this.teams.flat().map((f) => ({ hp: f.hp, xp: f.xp, x: f.x, losses: f.losses, taken: f.taken, beaten: f.beaten })) }));
     } catch {
       // private mode; a reload starts the round again
     }
   }
   private resume() {
-    this.drops = dropsFor(this.o.seed, 1);
+    this.drops = dropsFor(this.o.seed, 1, this.length);
     const late = (Date.now() - this.o.startAt) / 1000 > ENTRANCE * 2 + READY;
     if (!late) return;
     this.entered = 2;
@@ -855,10 +1090,13 @@ export class Engine {
       const s = JSON.parse(sessionStorage.getItem(this.o.saveKey) ?? "null");
       if (s) {
         this.round = s.round;
+        if (this.tag && s.swaps) { this.swaps = s.swaps; for (const i of [0, 1] as const) this.f[i] = this.teams[i][this.swaps[i] % 2]; }
         this.reset();
         this.clock = s.clock;
         for (const id of s.gone) this.gone.add(id);
-        this.f.forEach((f, i) => { Object.assign(f, s.f[i]); f.ghost = f.hp; if (f.hp <= 0) f.hp = 1; });
+        this.teams.flat().forEach((f, i) => { Object.assign(f, s.f[i]); f.ghost = f.hp; if (f.beaten) f.down = 99; else if (f.hp <= 0) f.hp = 1; });
+        // Went away with somebody on the floor: their partner is still on the way.
+        for (const f of this.f) if (f.beaten) this.due[f.seat] = 1;
       }
     } catch {
       // nothing to go back to

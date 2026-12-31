@@ -6,7 +6,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { GAMES, maxPlayers, type GameId } from "@/lib/play/types";
 import { CAST, castOf } from "@/lib/play/race/cast";
 import { errorText, FIGHT_CODE, useKeys, usePresence, useRoom, useRooms, walkOut, type Online, type Realtime } from "./hooks";
-import { FightRooms, Invite, Invited } from "./FightRooms";
+import { FightRooms, Invite, Invited, Sides } from "./FightRooms";
 import { Avatar, Background, Pop, Toast, Waiting, useToast } from "./ui";
 import { WhoGame } from "./games/WhoGame";
 import { CardsGame } from "./games/CardsGame";
@@ -388,14 +388,16 @@ function Room({
           tag={meta.tag}
           onStart={() => run("start")}
           onKick={(id) => run("kick", { playerId: id })}
-          start={game === "fight" ? (fighters.length > 1 ? "🥊 START THE FIGHT" : "🤖 FIGHT THE COMPUTER") : undefined}
-          waiting={game === "fight" ? fighters.length < 2 : false}
+          start={game === "fight" ? (view.room.tag ? "👥 START THE 2 VS 2" : fighters.length > 1 ? "🥊 START THE FIGHT" : "🤖 FIGHT THE COMPUTER") : undefined}
+          waiting={game === "fight" ? fighters.length < (view.room.tag ? 4 : 2) : false}
+          note={view.room.tag && fighters.length < 4 ? "The computer takes the empty places." : undefined}
         >
+          {game === "fight" && <Sides view={view} isHost={isHost} busy={busy} onTag={(on) => void run("tag", { on })} onTeam={(team) => void run("team", { team })} />}
           {game === "fight" && (
             <Invite code={code} players={view.players} online={online} me={me} busy={busy} onInvite={(to) => { onInvite(to, code); toast.show(`Asked ${to} to come and fight.`); }} onSeat={(w) => void run("seat", { watch: w })} />
           )}
-          {game === "fight" && isHost && !me?.watching && <Couch mine={me?.look ?? null} busy={busy} onStart={(pal) => void run("start", { pal })} />}
-          {(game === "race" || (game === "fight" && !me?.watching)) && <CastPicker view={view} moves={game === "fight"} onPick={(look) => run("look", { look })} />}
+          {game === "fight" && isHost && !me?.watching && !view.room.tag && <Couch mine={me?.look ?? null} busy={busy} onStart={(pal) => void run("start", { pal })} />}
+          {(game === "race" || game === "fight") && <CastPicker view={view} moves={game === "fight" && !me?.watching} onPick={(look) => run("look", { look })} />}
         </RoomLobby>
       ) : game === "race" ? (
         <RaceGame
@@ -537,6 +539,7 @@ function RoomLobby({
   onKick,
   start = "▶ START THE GAME",
   waiting = false,
+  note,
   children,
 }: {
   view: NonNullable<ReturnType<typeof useRoom>["view"]>;
@@ -551,6 +554,8 @@ function RoomLobby({
   start?: string;
   /** Can start, but somebody better may still turn up. */
   waiting?: boolean;
+  /** What to say about that, instead of the usual. */
+  note?: string;
   children?: React.ReactNode;
 }) {
   const host = view.players.find((p) => p.id === view.room.hostId);
@@ -606,7 +611,7 @@ function RoomLobby({
           >
             {enough ? start : `Need ${min - view.players.length} more`}
           </button>
-          <p className="text-center text-sm font-bold opacity-70">{waiting ? "Waiting for somebody to fight. Or warm up on the computer." : "You're the host 👑 It starts for everyone when you press it."}</p>
+          <p className="text-center text-sm font-bold opacity-70">{note ?? (waiting ? "Waiting for somebody to fight. Or warm up on the computer." : "You're the host 👑 It starts for everyone when you press it.")}</p>
         </div>
       ) : (
         <div className="panel p-4 text-center">

@@ -883,6 +883,10 @@
 .fight__btn span i { font-style: normal; }
 .fight__btn--lk span i { transform: scaleX(-1); }
 .fight__shout--fin { top: 17%; color: var(--yellow); }
+/* From the bench: loud enough to notice, small enough to fight under. */
+.fight__shout--call { top: 19%; color: var(--cyan); }
+.fight__shout.fight__shout--call b { font-size: min(8cqh, 34px); }
+.fight__shout--call span { color: #fff; font-size: 12px; }
 .fight__shout.fight__shout--fin b { font-size: min(9.5cqh, 44px); }
 .fight__btn--now { animation: race-ready 0.4s ease-in-out infinite; box-shadow: 0 5px 0 var(--ink), 0 0 0 5px #fff, 0 0 26px #ffd23f; }
 .fight__run { display: inline-flex; gap: 3px; }
@@ -903,7 +907,66 @@
 .fight__live span { padding: 2px 9px; border-radius: 6px; background: rgba(18, 5, 31, 0.72); }
 .fight__eyes { height: 34px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 11px; background: rgba(18, 5, 31, 0.6); font-size: 13px; font-weight: 900; }
 .fight__watch button { margin-left: 6px; padding: 3px 12px; border-radius: 99px; background: var(--lime); color: var(--ink); font-weight: 900; }
+.fight__paused { position: absolute; left: 50%; bottom: calc(18px + var(--sb)); transform: translateX(-50%); padding: 6px 20px; border-radius: 99px; background: rgba(18, 5, 31, 0.78); font-size: 18px; letter-spacing: 0.06em; }
 .fight__watch { position: absolute; left: 50%; bottom: calc(12px + var(--sb)); transform: translateX(-50%); padding: 5px 16px; border-radius: 99px; background: rgba(18, 5, 31, 0.72); font-size: 14px; white-space: nowrap; }
+
+/* Two against two: whoever is resting, and the button that brings them in. */
+.fight__pal { flex: none; width: 44px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10px; font-weight: 800; text-shadow: 0 1px 3px var(--ink); }
+.fight__pal .fight__face { width: 32px; height: 32px; border-width: 2px; }
+.fight__pal .fight__life { display: block; width: 40px; height: 8px; border-width: 1.5px; border-radius: 3px; }
+.fight__pal small { max-width: 50px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fight__pal--out { filter: grayscale(1); opacity: 0.7; }
+.fight__tag { position: absolute; right: calc(200px + var(--sr)); bottom: calc(150px + var(--sb)); width: 68px; height: 68px; padding: 0; border-radius: 50%; border: 3px solid var(--ink); background: var(--cyan); color: var(--ink); box-shadow: 0 5px 0 var(--ink), inset 0 0 0 2px rgba(255, 255, 255, 0.45); touch-action: none; display: grid; place-items: center; }
+.fight__tag > :first-child { width: 58px; height: 58px; }
+.fight__tag b { position: absolute; left: 50%; bottom: -7px; transform: translateX(-50%); padding: 1px 8px; border-radius: 99px; border: 2px solid var(--ink); background: var(--paper); font-size: 11px; font-weight: 900; }
+.fight__tag kbd { display: none; }
+.fight--keys .fight__tag kbd { display: block; position: absolute; top: -9px; left: 50%; transform: translateX(-50%); padding: 3px 7px; border-radius: 6px; border: 2px solid var(--ink); background: var(--paper); font-size: 11px; font-weight: 900; }
+.fight__tag--wait { filter: grayscale(0.8); opacity: 0.6; }
+.fight__tag--asked { background: var(--lime); animation: race-ready 0.4s ease-in-out infinite; }
+.fight__rest { position: absolute; left: 50%; bottom: calc(14px + var(--sb)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; padding: 8px 30px; border-radius: 99px; border: 3px solid var(--ink); background: var(--cyan); color: var(--ink); box-shadow: 0 5px 0 var(--ink); font-size: 12px; font-weight: 800; touch-action: none; }
+.fight__rest b { font-size: 19px; line-height: 1.1; font-weight: 900; }
+.fight__poster--pair img { left: 62%; }
+.fight__poster--pair img:first-child { left: 26%; height: 76%; }
+.fight__poster--pair.fight__poster--right img { left: 40%; }
+.fight__poster--pair.fight__poster--right img:first-child { left: 78%; }
+.fight__poster--pair b { font-size: min(10cqh, 44px); }
+.fight__enter b small { font-size: 0.5em; }
+
+/* Somebody at the railing: their name, what they say, and what they can shout. */
+.fight-tag--fan { padding: 1px 7px; font-size: 10px; border-width: 1px; opacity: 0.85; }
+.fight-tag--me { border-color: var(--yellow); color: var(--yellow); }
+.race-say.fight-say--fan { padding: 4px 10px; border-width: 2px; border-radius: 12px; background: #fff3c4; font-size: 12px; max-width: 210px; }
+.race-say.fight-say--fan::after { background: #fff3c4; width: 10px; height: 10px; margin-left: -5px; bottom: -7px; border-width: 0 2px 2px 0; }
+.fight__cheer { position: absolute; right: calc(14px + var(--sr)); bottom: calc(12px + var(--sb)); display: flex; flex-direction: column; flex-wrap: wrap-reverse; gap: 8px; max-height: 176px; }
+.fight__cheer button { position: relative; width: 52px; height: 52px; padding: 0; border-radius: 50%; border: 3px solid var(--ink); background: var(--yellow); font-size: 25px; line-height: 1; box-shadow: 0 4px 0 var(--ink); touch-action: none; }
+.fight__cheer button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+.fight__cheer .fight__root { background: #6a3fc0; }
+.fight__root > :first-child { width: 46px; height: 46px; }
+.fight__root i { position: absolute; right: -7px; bottom: -5px; font-style: normal; font-size: 17px; }
+.fight__dress { position: absolute; left: 50%; bottom: calc(10px + var(--sb)); z-index: 4; transform: translateX(-50%); width: min(720px, 96%); max-height: 82%; overflow: auto; padding: 12px 14px; border-radius: 20px; border: 3px solid var(--ink); background: rgba(27, 10, 58, 0.94); touch-action: pan-y; }
+.fight__dress > div:first-child span { flex: 1; min-width: 0; font-size: 12px; font-weight: 700; opacity: 0.85; }
+.fight__wardrobe { display: grid; grid-template-columns: repeat(6, 1fr); gap: 7px; margin-top: 10px; }
+.fight__wardrobe button { display: flex; flex-direction: column; align-items: center; padding: 4px 2px 5px; border-radius: 13px; border: 2px solid rgba(255, 255, 255, 0.22); background: rgba(255, 255, 255, 0.1); font-size: 12px; font-weight: 900; }
+.fight__wardrobe button[aria-pressed="true"] { border-color: var(--yellow); background: rgba(255, 210, 63, 0.28); }
+.fight__wardrobe img { height: min(19cqh, 96px); max-width: 100%; object-fit: contain; }
+
+/* Two against two is a circus: red and cream stripes, gold edges. */
+.fight--tag { background: #2a0a2e; }
+.fight--tag .fight__vs { background: repeating-conic-gradient(from 0deg at 50% 118%, #a3173a 0deg 7deg, #f1d9ae 7deg 14deg); }
+.fight--tag .fight__vs::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 50% 60%, rgba(42, 10, 46, 0.25), rgba(42, 10, 46, 0.86)); }
+.fight--tag .fight__poster { inset: 9% 52% 27% 3%; clip-path: none; border: 5px solid #ffd23f; border-radius: 22px; box-shadow: 0 0 0 4px #5a0d2a, 0 0 34px rgba(255, 210, 63, 0.45); }
+.fight--tag .fight__poster--right { inset: 9% 3% 27% 52%; }
+.fight--tag .fight__v { top: 42%; color: #ffd23f; font-size: min(22cqh, 100px); }
+.fight--tag .fight__how { background: rgba(42, 10, 46, 0.94); border: 2px solid #ffd23f; }
+.fight--tag .fight__top .fight__life { border-color: #ffd23f; border-radius: 99px; background: #3d0a22; }
+.fight--tag .fight__top .fight__life i { border-radius: 99px; }
+.fight--tag .fight__top .fight__side > .fight__face { border-radius: 14px; background: repeating-linear-gradient(90deg, #a3173a 0 8px, #d9b98f 8px 16px); }
+.fight--tag .fight__clock { top: -4px; min-width: 54px; padding: 9px 4px; text-align: center; font-size: 27px; color: #ffd23f; background: radial-gradient(circle at 40% 30%, #e23a55, #8d1230); border-radius: 50%; border: 3px solid #ffd23f; }
+.fight--tag .fight__clock--low { color: #fff; }
+.fight--tag .fight__title { background: repeating-linear-gradient(100deg, #a3173a 0 40px, #c42448 40px 80px); }
+.fight--tag .fight__after { border-color: #ffd23f; background: linear-gradient(rgba(122, 16, 48, 0.94), rgba(42, 10, 46, 0.96)); }
+.fight--tag .fight__enter { background: linear-gradient(90deg, rgba(122, 16, 48, 0.95), rgba(42, 10, 46, 0.6)); }
+.circus { background: repeating-linear-gradient(90deg, #c42448 0 26px, #fff1d6 26px 52px) !important; }
 
 .fight__vs { position: absolute; inset: 0; z-index: 1; background: #1b0a3a; overflow: hidden; }
 .fight__poster { position: absolute; inset: 0 47% 0 0; clip-path: polygon(0 0, 100% 0, 88% 100%, 0 100%); overflow: hidden; }

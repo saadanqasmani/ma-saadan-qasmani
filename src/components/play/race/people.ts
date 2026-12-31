@@ -132,40 +132,18 @@ function rim(s: THREE.WebGLProgramParametersWithUniforms) {
       );
 }
 
-/** Same person, other clothes. `wear` goes by the order of the pieces in the model. */
-function dye(o: THREE.Object3D, d: NonNullable<Look["dye"]>) {
-  let n = 0;
-  o.traverse((m) => {
-    if (!(m instanceof THREE.Mesh)) return;
-    const mat = m.material as THREE.MeshStandardMaterial;
-    if (mat.name === "skin") mat.color.set(d.skin).multiplyScalar(d.pale);
-    if (mat.name === "hair" && d.covered) m.visible = false;
-    if (mat.name !== "wear") return;
-    const c = d.wear[n];
-    n += 1;
-    if (c === undefined) return;
-    const own = mat.clone();
-    own.map = null;
-    own.color.set(c);
-    m.material = own;
-  });
-}
-
 /** Fetches somebody, once. Call it early and they are there when needed. */
 export function fetchPerson(look: Look, fine: boolean): Promise<THREE.Group> {
   const url = `/play/race/${look.model ?? look.id}${fine ? "" : ".run"}.glb`;
-  // Somebody in borrowed clothes needs a copy of their own to dye.
-  const key = look.dye ? `${url}#${look.id}` : url;
-  let p = cache.get(key);
+  let p = cache.get(url);
   if (!p) {
     p = loader.loadAsync(url).catch(() => loader.loadAsync(url)).then((g) => {
-      if (look.dye) dye(g.scene, look.dye);
       dress(g.scene, look);
       return g.scene;
     });
-    cache.set(key, p);
+    cache.set(url, p);
     // A dropped connection is not for ever: the next ask tries again.
-    p.catch(() => cache.delete(key));
+    p.catch(() => cache.delete(url));
   }
   return p;
 }
@@ -265,26 +243,6 @@ export function buildRig(look: Look, { fine = false } = {}): Rig {
       w.position.set(...palm).addScaledVector(z, 0.021);
       w.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z));
       bones.handL.add(w);
-    }
-    if (look.dye?.covered) {
-      // Hers goes all the way round: over the ears, under the chin and down the neck.
-      const [, ey, ez] = bones.head.userData.eye as [number, number, number], c = look.dye.wear[8];
-      const m = prop(new Shape()
-        .ball(1, 0, ey + 0.014, ez - 0.112, c, { sx: 0.092, sy: 0.128, sz: 0.108, seg: 26 })
-        .ring(0.083, 0.012, 0, ey - 0.014, ez - 0.045, c, { sy: 1.42, sz: 1.5, rx: -0.12, seg: 34 })
-        .cyl(0.066, 0.108, 0.12, 0, ey - 0.17, ez - 0.088, c, { seg: 24 }).ball(0.074, 0, ey - 0.118, ez - 0.07, c, { sy: 0.5, seg: 18 })
-        .ring(0.086, 0.017, 0, ey - 0.2, ez - 0.08, c, { rx: 1.75, seg: 28 }));
-      m.visible = true;
-      bones.head.add(m);
-    }
-    if (look.dye?.glasses) {
-      const [ex, ey, ez] = bones.head.userData.eye as [number, number, number];
-      const g = new Shape();
-      for (const s of [-1, 1]) g.ring(0.0285, 0.0024, s * Math.abs(ex) * 1.02, 0, 0.004, 0x101014, { seg: 28 }).box(0.0035, 0.0045, 0.1, s * (Math.abs(ex) + 0.0315), 0.005, -0.046, 0x101014, { r: 0, ry: s * 0.06 });
-      const m = prop(g.box(0.012, 0.004, 0.004, 0, 0.004, 0.006, 0x101014, { r: 0 }));
-      m.visible = true;
-      m.position.set(0, ey - 0.002, ez + 0.021);
-      bones.head.add(m);
     }
     if (look.aura) {
       const e = bones.head.userData.eye as [number, number, number] | undefined;

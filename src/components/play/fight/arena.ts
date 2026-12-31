@@ -7,9 +7,10 @@ import { bodyOf, hang, type Drive } from "../race/motion";
 import { buildRig, moveBody, setPose, type Rig } from "../race/people";
 import { Mirror, Post, wet } from "../race/post";
 import { FEEL, Pool, SKY } from "../race/world";
-import { GRAVITY, type Engine, type Fighter, type FightEvent } from "./engine";
+import { GRAVITY, WALL, type Engine, type Fighter, type FightEvent } from "./engine";
+import { BigTop, BOX, GLOW } from "./bigtop";
 import { finOf } from "./finishers";
-import { aimOf, applyPose, headOf, LYING, poseFrom, poseOf } from "./poses";
+import { aimOf, applyPose, headOf, LYING, poseFrom, poseOf, wallShow } from "./poses";
 import { Pace, warm } from "../race/power";
 import { Supers, type Act, type Fx } from "./supers";
 import { colorOf } from "../ui";
@@ -18,11 +19,16 @@ import { colorOf } from "../ui";
  * A tea terrace over the Bosphorus at sundown: wet cobbles, water behind,
  * lanterns above, and whoever is not fighting leaning on the railing. The
  * camera keeps both of them in the picture and steps in when it matters.
+ * Two against two happens somewhere else altogether: see bigtop.ts.
  */
+
+/** Somebody at the railing, watching. */
+export type Fan = { id: string; look: string; name: string | null; /** Whoever is holding this phone. */ me?: boolean };
+type Seat = Fan & { rig: Rig; x: number; z: number; tag: HTMLDivElement; /** Until when they are making a point. */ loud: number };
 
 type Bit = { x: number; y: number; z: number; vx: number; vy: number; vz: number; s: number; life: number; age: number; c: THREE.Color; grow: number; spin: number; fall: number };
 type Ring = { x: number; y: number; z: number; size: number; age: number; c: THREE.Color; flat: boolean };
-type Words = { el: HTMLDivElement; who: Fighter | null; until: number; double?: boolean };
+type Words = { el: HTMLDivElement; who: Fighter | Seat | null; until: number; double?: boolean };
 
 const { sin, abs, min, max, PI } = Math;
 const clamp = (x: number, lo: number, hi: number) => max(lo, min(hi, x));
@@ -68,6 +74,12 @@ const WATER = {
 /** The race's sky an hour later, so that whoever is in front of it is the brightest thing on the screen. */
 const DUSK = SKY.fragmentShader.replace(/\}\s*$/, "gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(1.6)) * vec3(.5,.42,.62); }");
 
+/** How far behind the ring the bench is, and what standing there looks like before the bell. */
+const BACK = 1.7;
+/** Along the railing, best places first. */
+const PLACES = [-3.7, 3.7, -1.6, 1.6, -5.6, 5.6];
+const REST = { stage: "ready", st: 0 };
+
 export class Arena {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -77,11 +89,13 @@ export class Arena {
   private sun: THREE.DirectionalLight;
   private key: THREE.DirectionalLight;
   private sky: THREE.Mesh;
-  private floor!: THREE.Mesh;
-  private water!: THREE.Mesh;
+  private floor?: THREE.Mesh;
+  private water?: THREE.Mesh;
+  private tent?: BigTop;
   private paint = makePaint();
-  private rigs: [Rig, Rig];
-  private crowd: { rig: Rig; x: number; z: number; look: string; name: string | null }[] = [];
+  /** One each: the two in the ring, and with two a side their partners after them. */
+  private rigs: Rig[];
+  private crowd: Seat[] = [];
   private supers: Supers;
   private pools: Record<string, Pool> = {};
   private drops = {} as Record<DropId, Pool>;
@@ -104,16 +118,16 @@ export class Arena {
   /** Resolves when both of them are dressed. */
   readonly ready: Promise<unknown>;
 
-  constructor(private canvas: HTMLCanvasElement, private labels: HTMLElement, private g: Engine, watching: { look: string; name: string | null }[]) {
+  constructor(private canvas: HTMLCanvasElement, private labels: HTMLElement, private g: Engine, watching: Fan[]) {
     // No hill here.
     bend.value.set(0, 0);
     const r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", stencil: false });
     this.renderer = r;
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
-    this.scene.fog = new THREE.Fog(0x8c4468, 40, 330);
+    this.scene.fog = g.tag ? new THREE.Fog(0x1c0a34, 14, 60) : new THREE.Fog(0x8c4468, 40, 330);
 
-    const skyMat = new THREE.ShaderMaterial({ ...SKY, fragmentShader: DUSK, uniforms: { time: { value: 0 } }, side: THREE.BackSide, depthWrite: false, fog: false });
+    const skyMat = new THREE.ShaderMaterial({ ...(g.tag ? GLOW : { ...SKY, fragmentShader: DUSK }), uniforms: { time: { value: 0 } }, side: THREE.BackSide, depthWrite: false, fog: false });
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 20), skyMat);
     this.sky.frustumCulled = false;
     const skyScene = new THREE.Scene();
@@ -121,17 +135,17 @@ export class Arena {
     const pm = new THREE.PMREMGenerator(r);
     const env = pm.fromScene(skyScene, 0.02, 0.1, 1000);
     this.scene.environment = env.texture;
-    this.scene.environmentIntensity = 1;
+    this.scene.environmentIntensity = g.tag ? 0.65 : 1;
     this.trash.push(env, pm, skyMat, this.sky.geometry);
-    this.scene.add(this.sky);
+    if (!g.tag) this.scene.add(this.sky);
 
-    this.scene.add(new THREE.HemisphereLight(0xb8a0ff, 0x7a4030, 0.9));
+    this.scene.add(g.tag ? new THREE.HemisphereLight(0x9a8cff, 0x3a2a6a, 0.8) : new THREE.HemisphereLight(0xb8a0ff, 0x7a4030, 0.9));
     // The stage light: warm, from over the audience's shoulder.
-    this.key = new THREE.DirectionalLight(0xffe6d0, 3.3);
+    this.key = new THREE.DirectionalLight(g.tag ? 0xfff2e4 : 0xffe6d0, g.tag ? 3 : 3.3);
     this.key.position.set(2.5, 5, 9);
     this.scene.add(this.key);
-    this.sun = new THREE.DirectionalLight(0xff9a55, 3);
-    this.sun.position.set(-6, 9, -13);
+    this.sun = g.tag ? new THREE.DirectionalLight(0xe6e0ff, 2.2) : new THREE.DirectionalLight(0xff9a55, 3);
+    if (g.tag) this.sun.position.set(2, 14, 3); else this.sun.position.set(-6, 9, -13);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.setScalar(this.quality > 1 ? 2048 : 1024);
     if (this.quality === 0) this.sun.castShadow = false;
@@ -142,19 +156,14 @@ export class Arena {
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target);
 
-    this.build();
+    if (g.tag) this.trash.push((this.tent = new BigTop(this.scene, this.paint)));
+    else this.build();
     this.pool();
 
-    const [a, b] = g.f;
-    this.rigs = [buildRig(castOf(a.look), { fine: true }), buildRig(castOf(b.look), { fine: true })];
+    const everybody = g.teams.flatMap((q) => q).sort((p, q) => (p.slot ?? 0) - (q.slot ?? 0) || p.seat - q.seat);
+    this.rigs = everybody.map((f) => buildRig(castOf(f.look), { fine: true }));
     this.rigs.forEach((q) => { this.scene.add(q.root); this.trash.push(q); });
-    watching.slice(0, 4).forEach((w, i) => {
-      const rig = buildRig(castOf(w.look));
-      const x = [-3.7, 3.7, -1.6, 5.6][i];
-      this.scene.add(rig.root);
-      this.trash.push(rig);
-      this.crowd.push({ rig, x, z: -2.75 - (i % 2) * 0.12, look: w.look, name: w.name });
-    });
+    this.audience(watching);
 
     const fx: Fx = {
       puff: (x, y, z, c, s, life, v = [0, 0.5, 0], grow = 1.2) => this.puff(x, y, z, c, s, life, v, grow),
@@ -163,11 +172,11 @@ export class Arena {
       ring: (x, y, z, c, size) => this.ring(x, y, z, c, size),
       shake: (k) => { this.shake = max(this.shake, k); },
     };
-    this.supers = new Supers(this.scene, this.paint, [a.look, b.look], fx);
+    this.supers = new Supers(this.scene, this.paint, everybody.map((f) => f.look), fx);
     this.trash.push(this.supers);
     this.ready = Promise.all([...this.rigs.map((q) => q.ready), this.supers.ready]);
 
-    for (let i = 0; i < 4; i += 1) {
+    for (let i = 0; i < 6; i += 1) {
       const el = document.createElement("div");
       el.className = "race-say fight-say";
       el.style.display = "none";
@@ -176,22 +185,67 @@ export class Arena {
     }
 
     // The same face twice: each wears a name, or nobody knows which one they are.
-    if (a.look === b.look) for (const f of g.f) {
+    for (const f of everybody) {
+      if (everybody.filter((q) => q.look === f.look).length < 2) continue;
       const el = document.createElement("div");
       el.className = "race-tag fight-tag";
       el.textContent = f === g.pal ? "Player 2" : f.mine ? (g.pal ? "Player 1" : "You") : f.cpu ? "Computer" : f.name;
       el.style.borderColor = el.style.color = colorOf(f.color);
       el.style.display = "none";
       labels.append(el);
-      this.tags.push(el);
+      this.tags.push({ el, f });
     }
 
     this.post = new Post(r, this.scene, this.camera, new THREE.Vector3(-0.24, 0.07, -1), FEEL);
-    this.post.shafts = 0.05;
-    this.post.mood.fog.value = 0.004;
+    this.post.shafts = g.tag ? 0 : 0.05;
+    this.post.mood.fog.value = g.tag ? 0 : 0.004;
     this.off = g.on((e) => this.react(e));
     this.resize();
     void this.prepare(this.ready);
+  }
+
+  /** Whoever is watching, at the railing. Called again whenever somebody comes, goes or changes their mind. */
+  audience(watching: Fan[]) {
+    const mine = watching.findIndex((w) => w.me);
+    // Room for six, and always for whoever is holding the phone.
+    const want = mine > 5 ? [...watching.slice(0, 5), watching[mine]] : watching.slice(0, 6);
+    this.crowd = this.crowd.filter((c) => {
+      if (want.some((w) => w.id === c.id && w.look === c.look)) return true;
+      this.scene.remove(c.rig.root);
+      c.rig.dispose();
+      c.tag.remove();
+      for (const w of this.words) if (w.who === c) { w.who = null; w.until = 0; }
+      return false;
+    });
+    for (const w of want) {
+      if (this.crowd.some((c) => c.id === w.id)) continue;
+      const x = PLACES.find((p) => !this.crowd.some((c) => c.x === p))!;
+      const rig = buildRig(castOf(w.look));
+      this.scene.add(rig.root);
+      const tag = document.createElement("div");
+      tag.className = `race-tag fight-tag fight-tag--fan ${w.me ? "fight-tag--me" : ""}`;
+      tag.textContent = `👁 ${w.me ? "You" : w.name ?? castOf(w.look).name}`;
+      tag.style.display = "none";
+      this.labels.append(tag);
+      this.crowd.push({ ...w, rig, x, z: this.g.tag ? BOX.z : -2.75 - abs(x % 1) * 0.12, tag, loud: 0 });
+    }
+  }
+
+  /** Something from the railing. It never gets in the way of what the fighters have to say. */
+  remark(id: string, text: string) {
+    const c = this.crowd.find((q) => q.id === id);
+    if (!c) return false;
+    const w = this.words.find((q) => q.who === c) ?? this.words.slice(2).find((q) => q.until <= this.time);
+    if (!w) return false;
+    w.who = c;
+    w.double = false;
+    w.el.dir = "auto";
+    w.until = this.time + 1.7 + text.length * 0.05;
+    c.loud = w.until;
+    w.el.textContent = text;
+    w.el.classList.add("fight-say--fan");
+    w.el.classList.toggle("fight-say--long", text.length > 28);
+    return true;
   }
 
   /* --- the place ----------------------------------------------------------------------------- */
@@ -256,7 +310,7 @@ export class Arena {
     for (let i = 0; i < 12; i += 1) f.box(0.6, 0.7, 0.1, -6 + i * 1, 3.1, 1.75, 0xffd48a, { r: 0, glow: 1.7 });
     this.ferry = this.add(f.done(), this.paint, -60, -1.3, -86);
   }
-  private ferry!: THREE.Mesh;
+  private ferry?: THREE.Mesh;
 
   private pool() {
     const mk = (n: string, s: Shape, count: number, tinted = true) => {
@@ -332,16 +386,16 @@ export class Arena {
     this.shake = max(this.shake, blocked ? 0.12 : at.heavy ? 0.5 : 0.2);
     const up = (y - v.y) / tall;
     const part = at.low ? "legL" : up < 0.72 && !v.crouch ? "chest" : "head";
-    bodyOf(this.rigs[v.seat]).hit(part, dir, (blocked ? 2.5 : at.fells ? 12 : part === "chest" && !at.fells ? 6.5 : at.heavy ? 9 : 5.5) / v.kit.weight);
+    bodyOf(this.rigOf(v)).hit(part, dir, (blocked ? 2.5 : at.fells ? 12 : part === "chest" && !at.fells ? 6.5 : at.heavy ? 9 : 5.5) / v.kit.weight);
   }
 
   private react(e: FightEvent) {
     switch (e.e) {
       case "hit": this.struck(e.who, e.by, e.a, e.blocked, Boolean(e.saved)); if (e.dmg > 6) this.cheer = max(this.cheer, 0.8); break;
       case "knock": {
-        const b = this.rigs[e.who.seat].bones;
+        const b = this.rigOf(e.who).bones;
         const at = b ? b[e.spot].getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(e.who.x, 1.5, 0);
-        bodyOf(this.rigs[e.who.seat]).hit(e.spot === "head" ? "head" : "chest", new THREE.Vector3(e.by.face, 0.15, 0), e.last ? 9 : 4);
+        bodyOf(this.rigOf(e.who)).hit(e.spot === "head" ? "head" : "chest", new THREE.Vector3(e.by.face, 0.15, 0), e.last ? 9 : 4);
         this.burst(e.last ? 30 : 10, at.x, at.y, at.z + 0.2, [0xffffff, 0xffd23f], e.last ? 8 : 4);
         if (e.last) this.ring(at.x, at.y, at.z + 0.2, 0xffffff, 3.4);
         this.shake = max(this.shake, e.last ? 0.7 : 0.3);
@@ -352,7 +406,7 @@ export class Arena {
       case "beat": {
         // Words do not knock anybody about.
         if (e.soft) break;
-        bodyOf(this.rigs[e.who.seat]).hit(e.last ? "chest" : e.i % 2 ? "head" : "chest", new THREE.Vector3(-e.who.face, e.last ? 0.6 : 0.1, 0), e.last ? 13 : 6);
+        bodyOf(this.rigOf(e.who)).hit(e.last ? "chest" : e.i % 2 ? "head" : "chest", new THREE.Vector3(-e.who.face, e.last ? 0.6 : 0.1, 0), e.last ? 13 : 6);
         this.cheer = 1.4;
         break;
       }
@@ -364,13 +418,21 @@ export class Arena {
         break;
       }
       case "land": case "dash": for (let i = 0; i < 5; i += 1) this.puff(e.who.x + (Math.random() - 0.5) * 0.8, 0.1, 0.3, 0xd9b9a8, 0.4, 0.5, [(Math.random() - 0.5) * 3, 0.5, 0]); break;
-      case "thud": this.shake = 1; this.ring(e.who.x, 0.1, 0, 0xffe3a0, 6); this.cheer = 2; bodyOf(this.rigs[e.who.seat]).hit("chest", new THREE.Vector3(0, 0.6, 0.2), 9); break;
+      case "thud": this.shake = 1; this.ring(e.who.x, 0.1, 0, 0xffe3a0, 6); this.cheer = 2; bodyOf(this.rigOf(e.who)).hit("chest", new THREE.Vector3(0, 0.6, 0.2), 9); break;
       case "swing": if (e.a === "sig" && e.who.look === "mujahid") for (let i = 0; i < 22; i += 1) this.puff(e.who.x + (Math.random() - 0.5), 0.3 + Math.random() * 1.8, 0.3, [0x4a4f45, 0x5d6356, 0x3a3f36][i % 3], 0.8, 0.8, [(Math.random() - 0.5) * 3, 0.6, 0], 1.4); break;
       case "down": this.shake = max(this.shake, 0.35); for (let i = 0; i < 8; i += 1) this.puff(e.who.x + (Math.random() - 0.5) * 1.6, 0.1, 0.4, 0xd9b9a8, 0.5, 0.7, [(Math.random() - 0.5) * 4, 0.7, 0]); break;
       case "jump": for (let i = 0; i < 3; i += 1) this.puff(e.who.x, 0.08, 0.2, 0xd9b9a8, 0.35, 0.4, [(Math.random() - 0.5) * 3, 0.3, 0]); break;
       case "pick": this.burst(34, e.who.x, 1.4, 0.3, { biryani: [0xffb52e, 0xfff3c0], chai: [0xff5a2a, 0xffffff], mirchi: [0xff1f1f, 0xffd23f], nazar: [0x2a7bff, 0xffffff] }[e.kind], 6); this.ring(e.who.x, 0.1, 0, 0xffd23f, 2.6); break;
       case "full": this.ring(e.who.x, 0.1, 0, 0xffd23f, 4); this.burst(40, e.who.x, 1, 0.2, [0xffd23f, 0xff3d9a], 7); break;
       case "super": this.flash = 1; this.shake = 0.4; this.cheer = 2; break;
+      case "tag": {
+        this.cheer = max(this.cheer, 1.6);
+        this.ring(e.who.x, 0.1, 0, 0x7fe8ff, 3.6);
+        this.burst(18, e.who.x, 1.8, 0.2, [0x7fe8ff, 0xffffff], 5);
+        // Gone in a cloud, for whoever could not walk back.
+        if (e.from.beaten) for (let i = 0; i < 12; i += 1) this.puff(e.from.x + (Math.random() - 0.5), 0.2 + Math.random(), -BACK, 0xe8d8ff, 0.7, 0.8, [(Math.random() - 0.5) * 2, 0.8, 0]);
+        break;
+      }
       case "ko": this.shake = 1; this.flash = 0.6; this.cheer = 5; break;
       case "win": this.cheer = 5; for (let i = 0; i < 40; i += 1) this.stars.push({ x: e.who.x + (Math.random() - 0.5) * 5, y: 5 + Math.random() * 2, z: (Math.random() - 0.5) * 2, vx: 0, vy: 0, vz: 0, s: 0.08 + Math.random() * 0.07, life: 3, age: 0, c: new THREE.Color([0xffd23f, 0xff3d9a, 0x2de2e6, 0xa6ff4d][i % 4]), grow: 0, spin: 3 + Math.random() * 4, fall: 1.6 }); break;
       case "enter": this.cheer = 2; break;
@@ -384,12 +446,13 @@ export class Arena {
     w.el.dir = "auto";
     w.until = Infinity;
     w.el.textContent = text;
+    w.el.classList.remove("fight-say--fan");
     // The lecture does not fit on one line.
     w.el.classList.toggle("fight-say--long", text.length > 34);
   }
 
   hush(who: Fighter) {
-    for (const w of this.words) if (w.who === who) w.until = this.time + 0.2;
+    for (const w of this.words) if (w.who === who) w.until = this.time + (this.g.aside?.by === who ? Math.max(0.2, WALL.back - this.g.aside.t) : 0.2);
   }
 
   /* --- every frame -------------------------------------------------------------------------------- */
@@ -428,9 +491,9 @@ export class Arena {
     // Bodies freeze with the blow and crawl through the knockout like everything else.
     const dt = g.hold > 0 ? real * 0.06 : real * g.slow;
     this.placeFighters(dt);
-    this.placeCrowd(real);
+    if (!g.aside) { this.placeBench(dt); this.placeCrowd(real); }
     this.placeDrops();
-    this.placeBits(dt);
+    this.placeBits(g.aside ? 0 : dt);
     this.moveCamera(real);
     this.placeWords();
 
@@ -443,9 +506,10 @@ export class Arena {
     u.danger.value = near(u.danger.value, low, 4);
     (this.sky.material as THREE.ShaderMaterial).uniforms.time.value = this.time;
     this.mirror.uniforms.uTime.value = this.time;
-    this.ferry.position.x = -70 + ((this.time * 1.6) % 160);
+    if (this.ferry) this.ferry.position.x = -70 + ((this.time * 1.6) % 160);
+    this.tent?.frame(this.time, min(1, this.cheer / 1.2), this.quality);
     if (!this.drawn) return;
-    this.mirror.draw(this.renderer, this.scene, this.camera, this.sun, [this.floor, this.water, this.pools.puff.mesh, ...this.rigs.flatMap((q) => (q.vibe ? [q.vibe.group] : []))]);
+    if (this.floor && this.water) this.mirror.draw(this.renderer, this.scene, this.camera, this.sun, [this.floor, this.water, this.pools.puff.mesh, ...this.rigs.flatMap((q) => (q.vibe ? [q.vibe.group] : []))]);
     this.post.render(real, this.time);
   }
 
@@ -453,7 +517,7 @@ export class Arena {
   /** Where a hand or a foot ought to end up, and how far to slide in so that it can. */
   private warp(f: Fighter, dt: number): { shift: number; reach?: Drive["reach"] } {
     const i = f.seat, v = this.g.other(f), mark = this.marks[i], face = f.face;
-    const rig = this.rigs[i], body = this.rigs[v.seat].bones, own = rig.bones;
+    const rig = this.rigOf(f), body = this.rigOf(v).bones, own = rig.bones;
     const aim = this.g.special || f.grab ? null : aimOf(f);
     const gap = (v.x - f.x) * face;
     let want = 0, reach: Drive["reach"];
@@ -528,7 +592,7 @@ export class Arena {
   private limbV = [new THREE.Vector3(), new THREE.Vector3()];
   private limbOn = ["", ""];
   private follow(f: Fighter, dt: number) {
-    const i = f.seat, limb = aimOf(f)?.limbs[0], b = this.rigs[i].bones;
+    const i = f.seat, limb = aimOf(f)?.limbs[0], b = this.rigOf(f).bones;
     if (!limb || !b) { this.limbOn[i] = ""; return; }
     if (dt <= 0) return;
     const key = `${f.acts}${limb}`;
@@ -539,19 +603,45 @@ export class Arena {
     this.limbAt[i].copy(p);
   }
 
+  private rigOf(f: Fighter | Seat) {
+    if ("rig" in f) return f.rig;
+    return this.rigs[(f.slot ?? 0) * 2 + f.seat];
+  }
+
+  /** Two against two: whoever is resting stands behind the ring, and whoever is finished lies there. */
+  private placeBench(dt: number) {
+    const g = this.g;
+    if (g.tag) for (const at of g.f) {
+      const f = g.partner(at)!, rig = this.rigOf(f);
+      rig.root.visible = !g.special && !(g.stage === "enter" && g.t < f.seat * ENTRANCE - 0.05);
+      if (!rig.root.visible) continue;
+      const show = poseOf(f, g.stage === "enter" ? { ...REST, t: g.t } : g, this.time);
+      const talk = this.words.some((w) => w.who === f && w.until > this.time);
+      applyPose(rig, show.pose, show.snap, dt, { mood: g.mood(f), time: this.time, talk, face: f.face, x: f.x, y: f.y, show, z: -BACK * smooth(f.back ?? 1), feel: 0.8 });
+      if (rig.vibe) { rig.vibe.group.visible = false; for (const q of rig.glow) q.visible = false; }
+    }
+  }
+
   private placeFighters(dt: number) {
     const g = this.g;
     const s = g.special;
     let acts: { by: Act; to: Act } | null = null;
-    if (s) acts = this.supers.play(s, this.rigs[s.by.seat], this.rigs[s.to.seat], this.time, dt);
+    if (s) acts = this.supers.play(s, this.rigOf(s.by), this.rigOf(s.to), this.time, dt);
     else this.supers.hide();
     // Hers takes the colour out of everything.
     this.grey += ((s?.id === "dread" && s.t > 0.2 && s.t < 11.6 ? 1 : 0) - this.grey) * (1 - Math.exp(-dt * 6));
     const wash = this.grey > 0.01 ? `saturate(${(1 - this.grey * 0.72).toFixed(2)}) brightness(${(1 - this.grey * 0.14).toFixed(2)})` : "";
     if (wash !== this.washed) { this.washed = wash; this.renderer.domElement.style.filter = wash; }
     for (const f of g.f) {
-      const rig = this.rigs[f.seat];
+      const rig = this.rigOf(f);
       const talk = this.words.some((w) => w.who === f && !w.double && w.until > this.time);
+      if (g.aside) {
+        // Everybody else stays exactly as they were.
+        if (g.aside.by !== f) continue;
+        const { show, z, turn } = wallShow(f, g.aside.t, GLASS - 1);
+        applyPose(rig, show.pose, show.snap, dt, { mood: g.aside.t < WALL.there ? "smug" : g.aside.t < WALL.back ? "proud" : "smug", time: this.time, talk, face: f.face, x: f.x, y: 0, show, z, turn, feel: 0.25 });
+        continue;
+      }
       const act = s && acts ? (s.by === f ? acts.by : acts.to) : null;
       // Nearer the front row for a moment, and back again.
       this.deep[f.seat] = act ? (act.z ?? 0) : this.deep[f.seat] * Math.exp(-dt * 5);
@@ -590,15 +680,17 @@ export class Arena {
     const g = this.g;
     const mid = (g.f[0].x + g.f[1].x) / 2;
     this.crowd.forEach((c, i) => {
-      c.rig.root.visible = this.quality > 0;
+      // A slow phone draws fewer of them, but never leaves out its own.
+      c.rig.root.visible = this.quality > 1 || c.me || i < (this.quality ? 4 : 2);
       if (!c.rig.root.visible) return;
-      const loud = this.cheer > 0.1;
+      const says = c.loud > this.time;
+      const loud = this.cheer > 0.1 || says;
       const t = this.time + i * 0.7;
       const s = g.special;
       const mood: Mood = s ? ({ mujahid: "disgusted", saddy: "sleepy", nada: "happy", lilichka: "happy", lulu: "happy", dread: "crying", gift: "happy", cook: "disgusted", crack: "disgusted", basim: "disgusted" } as Record<string, Mood>)[s.id] ?? "shocked" : g.stage === "over" ? "happy" : loud ? "shocked" : g.f.some((f) => f.hp < 25) ? "scared" : castOf(c.look).rests;
-      setPose(c.rig, { mode: loud && !s && (g.stage !== "fight" || i % 2 === 0) ? "win" : "idle", stride: 0, air: 0, spin: 0, stumble: 0, lean: 0, smoking: false, time: t, mood, talk: loud }, dt);
+      setPose(c.rig, { mode: loud && !s && (g.stage !== "fight" || says || i % 2 === 0) ? "win" : "idle", stride: 0, air: 0, spin: 0, stumble: 0, lean: 0, smoking: false, time: t, mood, talk: loud && (says || !this.crowd.some((q) => q.loud > this.time)) }, dt);
       const root = c.rig.root;
-      root.position.set(c.x, root.userData.y ?? 0, c.z);
+      root.position.set(c.x, (root.userData.y ?? 0) + (g.tag ? BOX.y : 0), c.z);
       // Facing the front row, eyes on the fight.
       root.rotation.y = PI + clamp((mid - c.x) * 0.11, -0.7, 0.7);
       moveBody(c.rig);
@@ -614,7 +706,7 @@ export class Arena {
     this.pools.halo.begin();
     for (const k of Object.keys(this.drops) as DropId[]) this.drops[k].begin();
     for (const d of live) {
-      const t = 75 - g.clock - d.at;
+      const t = g.length - g.clock - d.at;
       const fall = clamp(t / 0.7, 0, 1);
       const y = 1 + (1 - fall * fall) * 6 + sin(this.time * 3) * 0.1;
       // Blinks before it goes.
@@ -673,6 +765,9 @@ export class Arena {
       d = 6.2 - near * 2.7;
       ly = 1.25 + near * (tallOf(f) * 0.8 - 1.25);
       y = ly + 0.1; side = f.face * (0.7 - near * 0.3); k = 11;
+    } else if (g.aside && g.aside.t < WALL.end - 0.7) {
+      // Eye to eye with whoever is holding the phone.
+      x = g.aside.by.x; ly = tallOf(g.aside.by) * 0.9; y = ly; d = GLASS; k = 3.5;
     } else if (s && s.t < FLASH) {
       x = s.by.x; ly = tallOf(s.by) * 0.86; y = ly - 0.12; d = 2.7 - s.t * 0.5; side = s.by.face * 0.7; k = 16;
     } else if (s) {
@@ -708,11 +803,11 @@ export class Arena {
   }
 
   private v = new THREE.Vector3();
-  private tags: HTMLElement[] = [];
+  private tags: { el: HTMLElement; f: Fighter }[] = [];
   private placeWords() {
     const { w, h } = this.size;
-    this.tags.forEach((el, seat) => {
-      const rig = this.rigs[seat], talks = this.words.some((q) => q.who?.seat === seat && q.until > this.time);
+    this.tags.forEach(({ el, f }) => {
+      const rig = this.rigOf(f), talks = Boolean(this.g.aside) || this.words.some((q) => q.who === f && q.until > this.time);
       const on = rig.root.visible && !talks;
       el.style.display = on ? "" : "none";
       if (!on) return;
@@ -722,11 +817,19 @@ export class Arena {
       const half = el.offsetWidth / 2 + 6;
       el.style.transform = `translate(${clamp((p.x * 0.5 + 0.5) * w, half, w - half).toFixed(0)}px,${clamp((-p.y * 0.5 + 0.5) * h, 110, h - 40).toFixed(0)}px) translate(-50%,-100%)`;
     });
+    for (const c of this.crowd) {
+      const on = c.rig.root.visible && !this.g.special && c.loud <= this.time && this.g.stage !== "enter";
+      c.tag.style.display = on ? "" : "none";
+      if (!on) continue;
+      // On the railing in front of them, out of the way of the faces.
+      const p = this.v.set(c.x, this.g.tag ? BOX.y + 0.72 : 0.5, this.g.tag ? BOX.z + 0.9 : c.z + 0.3).project(this.camera);
+      c.tag.style.transform = `translate(${((p.x * 0.5 + 0.5) * w).toFixed(0)}px,${((-p.y * 0.5 + 0.5) * h).toFixed(0)}px) translate(-50%,-50%)`;
+    }
     for (const q of this.words) {
       const on = q.who && q.until > this.time;
       q.el.style.display = on ? "" : "none";
       if (!on) continue;
-      const rig = this.rigs[q.who!.seat];
+      const rig = this.rigOf(q.who!);
       const p = (this.g.special?.by === q.who && this.supers.head(Boolean(q.double), this.v)) || headOf(rig, this.v);
       p.y += 0.5;
       p.project(this.camera);
@@ -742,7 +845,8 @@ export class Arena {
     this.gone = true;
     this.off();
     this.words.forEach((w) => w.el.remove());
-    this.tags.forEach((el) => el.remove());
+    this.tags.forEach(({ el }) => el.remove());
+    this.audience([]);
     this.trash.forEach((t) => t.dispose());
     this.scene.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); });
     this.paint.dispose();
@@ -753,4 +857,6 @@ export class Arena {
     bend.value.set(0, 0.0006);
   }
 }
+/** How far from the stage the glass is when somebody comes up to it. */
+const GLASS = 4.8;
 const HALO: Record<DropId, THREE.Color> = { biryani: new THREE.Color(0xffb52e), chai: new THREE.Color(0xff6a3a), mirchi: new THREE.Color(0xff2a2a), nazar: new THREE.Color(0x3a8aff) };

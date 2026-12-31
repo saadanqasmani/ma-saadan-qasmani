@@ -16,6 +16,8 @@ type Line = {
   room: number; long: number;
   /** Not worth saying any more after this long in the line. */
   wait: number;
+  /** From the railing: anybody in the ring talks over it. */
+  aside?: boolean;
   at: number;
 };
 type Show = { say(who: Fighter, text: string, double?: boolean): void; hush(who: Fighter): void };
@@ -56,6 +58,7 @@ export class Talk {
       if (last === this.now) this.show?.say(l.who!, l.text, true);
       return;
     }
+    if (this.now?.aside && !l.aside) this.cut();
     // Small talk is only for when nobody is speaking.
     if (l.wait <= 0 && (this.now || this.queue.length)) return;
     this.queue.push({ ...l, at: performance.now() });
