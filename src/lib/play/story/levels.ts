@@ -8,9 +8,8 @@ import type { Mood } from "../race/moods";
  */
 
 export const LIVES = 5;
-export const MOST_LIVES = 9;
 /** Plates of biryani for one more life. */
-export const PLATES = 5;
+export const PLATES = 3;
 
 export type PoseId = "study" | "tied" | "cry" | "phone" | "stream" | "sit" | "plead" | "arms" | "salute" | "hero" | "dead";
 
