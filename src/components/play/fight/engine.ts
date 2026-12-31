@@ -96,7 +96,7 @@ export type FightEvent =
   | { e: "finisher" | "smoke"; who: Fighter }
   | { e: "knock"; who: Fighter; by: Fighter; spot: Spot; last: boolean }
   | { e: "foil"; who: Fighter; by: Fighter }
-  | { e: "say"; who: Fighter; text: string; long: number; double?: boolean; lang?: string; /** Seconds until the next line of the script. */ room?: number; /** Only if nobody is speaking. */ small?: boolean }
+  | { e: "say"; who: Fighter; text: string; long: number; double?: boolean; lang?: string; /** Seconds until the next line of the script. */ room?: number; /** Only if nobody is speaking. */ small?: boolean; /** To be read, not heard. */ quiet?: boolean }
   | { e: "round"; n: number; last: boolean }
   | { e: "fight" | "timeup" | "perfect" }
   | { e: "tick"; n: number };

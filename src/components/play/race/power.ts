@@ -1,23 +1,26 @@
 import * as THREE from "three";
 
 /**
- * How much a device is asked to draw. Being smooth comes before being pretty:
- * everybody starts at what their graphics chip should manage, steps down
- * within a second or so if it does not, and starts there the next time.
+ * How much a device is asked to draw. Everybody starts at what their graphics
+ * chip should manage. If that is too much, the extras go first (shade, fog,
+ * shadows) and sharpness last, and it comes back once there is room for it.
  */
 export type Power = 0 | 1 | 2;
-/** `most`: as many pixels as are ever drawn, however big the screen. */
+/** `most`: as many pixels as are ever drawn, however big the screen. The first is for when nothing else works. */
 const STEPS: { quality: Power; ratio: number; most: number }[] = [
-  { quality: 0, ratio: 0.55, most: 0.5e6 },
-  { quality: 0, ratio: 0.8, most: 0.9e6 },
-  { quality: 0, ratio: 1, most: 1.5e6 },
-  { quality: 1, ratio: 1.4, most: 2.1e6 },
+  { quality: 0, ratio: 0.6, most: 0.5e6 },
+  { quality: 0, ratio: 1.1, most: 0.8e6 },
+  { quality: 0, ratio: 1.5, most: 1.3e6 },
+  { quality: 0, ratio: 2, most: 1.7e6 },
+  { quality: 1, ratio: 2, most: 2.2e6 },
   { quality: 2, ratio: 2, most: 3.7e6 },
 ];
+/** From here down there is nothing left to give up but sharpness. */
+const PLAIN = 3;
 /** Smoothing inside the graphics chip costs four times the memory, so only the strongest get it. */
 export const SAMPLES: Record<Power, number> = { 0: 0, 1: 0, 2: 4 };
 
-const KEY = "play:power";
+const KEY = "play:power-2";
 const SOON = "play:power-reload";
 const FORGET = 3 * 24 * 3600 * 1000;
 
@@ -33,7 +36,7 @@ function likely(): number {
     gl?.getExtension("WEBGL_lose_context")?.loseContext();
   } catch { /* a browser that keeps it to itself */ }
   const strong = /nvidia|geforce|rtx|radeon (rx|pro)|apple m|arc\(?/i.test(chip) && !/intel\(r\) (u?hd|iris)/i.test(chip);
-  guess = slowDriver() ? 0 : window.matchMedia("(pointer: coarse)").matches || !strong ? 3 : 4;
+  guess = slowDriver() ? 0 : window.matchMedia("(pointer: coarse)").matches || !strong ? 4 : 5;
   return guess;
 }
 /** The browser is drawing without the graphics chip at all. Nothing 3D is smooth like that. */
@@ -53,37 +56,72 @@ function keep(level: number) {
 
 /**
  * Whether it is too early for another frame. Screens that refresh 120 or 165
- * times a second would have a laptop draw every one of them, for nothing but heat.
+ * times a second would have a laptop draw every one of them, for nothing but
+ * heat. One of 90 draws them all: every other one would only be 45.
  */
-export const early = (now: number, last: number) => now - last < 12.9;
+export const early = (now: number, last: number) => now - last < 9.5;
 
-/** Watches how long frames take, and says when to draw less. */
+/** What was learnt about this device since the page was opened: as high as is worth trying, and whether drawing less ever helped. */
+let roof = Infinity;
+let capped = false;
+
+/** Watches how long frames take, and says when to draw less, or more. */
 export class Pace {
   private level = levelOf();
   private seen = 0;
   private late = 0;
   private sum = 0;
   private skip = 30;
+  private good = 0;
+  /** Where it was, and how slow, before it started stepping down. */
+  private from: { level: number; each: number } | null = null;
   get quality(): Power { return STEPS[this.level].quality; }
   ratio(w: number, h: number) {
     const s = STEPS[this.level];
     return Math.min(window.devicePixelRatio || 1, s.ratio, Math.sqrt(s.most / Math.max(1, w * h)));
   }
-  /** Whether it just stepped down. */
+  private to(level: number) {
+    this.level = level;
+    this.skip = 12;
+    this.good = 0;
+    keep(level);
+    return true;
+  }
+  /** Whether it just changed. */
   tick(dt: number): boolean {
-    if (this.level === 0) return false;
     // The first few after a change are always slow, and a tab that was away is not slow at all.
     if (this.skip > 0) { this.skip -= 1; return false; }
+    // Extras are worth 60 a second. Sharpness is not given up for anything over 40.
+    const slow = this.level > PLAIN ? 0.0205 : 0.0255;
     if (dt >= 0.1) { this.skip = 3; this.late += 4; this.seen += 4; this.sum += 0.1 * 4; }
-    else { this.seen += 1; this.sum += dt; if (dt > 0.0205) this.late += 1; }
+    else { this.seen += 1; this.sum += dt; if (dt > slow) this.late += 1; }
     if (this.seen < 45 && this.sum < 0.8) return false;
-    const bad = this.late / this.seen > 0.3, awful = this.sum / this.seen > 0.045;
+    const share = this.late / this.seen, each = this.sum / this.seen;
     this.seen = this.late = this.sum = 0;
-    if (!bad) return false;
-    this.level = Math.max(0, this.level - (awful ? 2 : 1));
-    this.skip = 12;
-    keep(this.level);
-    return true;
+    if (share <= 0.3) {
+      this.from = null;
+      this.good = share < 0.08 ? this.good + 1 : 0;
+      // Ten calm stretches in a row: there is room for more.
+      if (this.good < 10 || this.level >= Math.min(likely(), roof)) return false;
+      return this.to(this.level + 1);
+    }
+    this.good = 0;
+    if (capped) return false;
+    this.from ??= { level: this.level, each };
+    const bottom = each > 0.045 ? 0 : 1;
+    if (this.level > bottom) {
+      roof = Math.min(roof, this.level - 1);
+      return this.to(Math.max(bottom, this.level - (each > 0.045 ? 2 : 1)));
+    }
+    if (each < this.from.each * 0.88) return false;
+    // All the way down, and no faster for it: a phone saving its battery, or
+    // something else that holds it back. Then it may as well be sharp.
+    const { level } = this.from;
+    this.from = null;
+    if (level === this.level) return false;
+    capped = true;
+    roof = level;
+    return this.to(level);
   }
 }
 

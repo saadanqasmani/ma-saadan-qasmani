@@ -572,6 +572,8 @@ export class Story {
       const long = min(until - at - 0.05, 1.3 + text.length * 0.045);
       if (who !== "b") this.emit({ e: "say", who: who === "v" ? s.to : s.by, text, long, lang, room: until - at });
       if (who.includes("b")) this.emit({ e: "say", who: s.by, text, long, lang, double: true, room: until - at });
+      // Everybody has eaten the same thing.
+      if (who === "v" && s.id === "biryani") for (const q of s.all.slice(1, 3)) this.emit({ e: "say", who: q, text, long, lang, quiet: true });
     }
     while (!s.show && s.next < hits.length && s.t >= hits[s.next][0]) {
       const last = s.next === hits.length - 1;
@@ -579,10 +581,10 @@ export class Story {
       this.hold = last ? 0.14 : 0.05;
       s.all.forEach((v, i) => {
         const mine = s.by.team === "me";
-        const n = hits[s.next - 1][1] * (mine ? (s.id === "saddy" ? 1.55 : i ? 0.75 : 1.35) : 0.55);
+        const n = hits[s.next - 1][1] * (mine ? (s.id === "saddy" ? 1.55 : 1.35) : 0.55);
         v.taken += 1;
         if (!v.mad) v.hp = max(0, v.hp - n);
-        if (i < 3) this.emit({ e: "beat", who: v, i: s.next - 1, last });
+        if (i < 3 || s.id === "biryani") this.emit({ e: "beat", who: v, i: s.next - 1, last });
       });
     }
     if (s.t < s.dur) return;

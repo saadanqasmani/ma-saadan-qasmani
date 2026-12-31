@@ -163,7 +163,7 @@ export const FLASH = 0.95;
 
 export const SUPERS: Record<string, Super> = {
   jakho: {
-    title: "+10,000 AURA", dur: 6.2, hits: [[2, 7], [2.65, 7], [3.3, 7], [4.5, 14]],
+    title: "+10,000 AURA", icon: "😎", dur: 6.2, hits: [[2, 7], [2.65, 7], [3.3, 7], [4.5, 14]],
     lines: [[0.1, "a", "You're standing in my aura."], [1.2, "a", "Hah! Huh! Hoo!"], [2.7, "v", "Why... is he... so cool?!"], [4.9, "a", "Plus ten thousand aura."]],
   },
   mujahid: {
@@ -218,7 +218,7 @@ export const SUPERS: Record<string, Super> = {
     ],
   },
   pleeboo: {
-    title: "LIKE, SUBSCRIBE & DUCK", dur: 10.2, hits: [[8.02, 34]],
+    title: "LIKE, SUBSCRIBE & DUCK", icon: "🤳", dur: 10.2, hits: [[8.02, 34]],
     lines: [
       [0.1, "a", "Hey yo, what's up, gang!"],
       [1.6, "a", "Today we're gonna be beating this dumbass."],
@@ -229,11 +229,11 @@ export const SUPERS: Record<string, Super> = {
     ],
   },
   nada: {
-    title: "RAINBOW TO THE FACE", dur: 7.4, hits: [[1.7, 6], [4.6, 5], [4.9, 5], [5.2, 5], [6, 13]],
+    title: "RAINBOW TO THE FACE", icon: "🌈", dur: 7.4, hits: [[1.7, 6], [4.6, 5], [4.9, 5], [5.2, 5], [6, 13]],
     lines: [[0.1, "a", "Taste the rainbow!"], [2.3, "v", "Oh my God, I'm gay now. YASSS!"], [3.5, "v", "Honey, this lighting? Iconic."], [4.3, "a", "Welcome! Also, sorry!"]],
   },
   time: {
-    title: "TIME AND A HALF", dur: 11.6, hits: [[9.1, 5], [9.35, 5], [9.6, 5], [9.9, 19]],
+    title: "TIME AND A HALF", icon: "👯", dur: 11.6, hits: [[9.1, 5], [9.35, 5], [9.6, 5], [9.9, 19]],
     lines: [
       [0.1, "a", "One Time is not enough, por favor."],
       [1.5, "b", "أنا من الشام يا حبيبي!", "ar"],
@@ -246,21 +246,91 @@ export const SUPERS: Record<string, Super> = {
     ],
   },
   moses: {
-    title: "1-800-BABA", dur: 7.4, hits: [[3.6, 4], [3.95, 4], [4.3, 4], [4.65, 4], [5, 4], [5.7, 14]],
+    title: "1-800-BABA", icon: "📞", dur: 7.4, hits: [[3.6, 4], [3.95, 4], [4.3, 4], [4.65, 4], [5, 4], [5.7, 14]],
     lines: [[0.1, "a", "Hello? HELP ME BABA!"], [2.5, "v", "Who did you just call?"], [6.3, "a", "Pakistan zindabad."]],
   },
   assel: {
-    title: "HELLO AND GOODBYE", dur: 5.2, hits: [[2, 14], [2.9, 20]],
+    title: "HELLO AND GOODBYE", icon: "👋", dur: 5.2, hits: [[2, 14], [2.9, 20]],
     lines: [[0.1, "a", "你好!"], [3.6, "a", "我说了,你好。"]],
   },
   aasiya: {
-    title: "THAT'S A WRAP", dur: 6, hits: [[2.2, 5], [2.8, 5], [3.4, 5], [4, 5], [4.9, 14]],
+    title: "THAT'S A WRAP", icon: "🧣", dur: 6, hits: [[2.2, 5], [2.8, 5], [3.4, 5], [4, 5], [4.9, 14]],
     lines: [[0.1, "a", "Say one more thing about my scarf."], [2.5, "v", "It's... a very... nice... scarf..."]],
+  },
+  bus: {
+    title: "THE 4 AM BUS", icon: "🚌", dur: 9, hits: [[4.05, 15], [6.55, 20]],
+    lines: [
+      [0.1, "a", "You missed the last bus."],
+      [1.5, "v", "There are no buses at this hour."],
+      [3, "a", "There are now."],
+      [5.3, "v", "Ow... okay... that was one bus..."],
+      [7.3, "a", "They always come in twos."],
+    ],
+  },
+  ban: {
+    title: "PERMANENT BAN", icon: "🔨", dur: 8.6, hits: [[4.55, 9], [5.25, 10], [5.95, 15]],
+    lines: [[0.1, "a", "Chat! Ban or no ban?"], [1.6, "v", "What did I even do?!"], [3, "a", "Chat has spoken, gang."], [6.9, "a", "Aaaand banned. Next!"]],
+  },
+  gift: {
+    title: "HAFSA IN A BOX", icon: "🎁", dur: 9.4, hits: [[5.05, 7], [5.5, 8], [6.1, 19]],
+    lines: [
+      [0.1, "a", "I got you a present!"],
+      [1.7, "v", "For me? What is it?"],
+      [3.2, "a", "It's Hafsa!"],
+      [4.35, "b", "Technically, you're welcome."],
+      [6.35, "b", "As predicted."],
+      [7.75, "a", "Thank you, Hafsa! Sorry!"],
+    ],
+  },
+  rewind: {
+    title: "ONE MORE TIME, POR FAVOR", icon: "⏪", dur: 10.6, hits: [[1.9, 5], [4.2, 6], [6.5, 7], [8.8, 16]],
+    lines: [
+      [0.1, "a", "I have time for this."],
+      [2.3, "a", "Again, por favor."],
+      [3.55, "v", "Wait. Didn't we just..."],
+      [4.6, "a", "Again, por favor."],
+      [5.85, "v", "Not again! Not ag..."],
+      [6.9, "a", "One more time, por favor."],
+      [9.3, "a", "And now you are late."],
+    ],
+  },
+  cook: {
+    title: "HOMEMADE, BRO", icon: "👨‍🍳", dur: 9.4, hits: [[4.9, 4], [5.5, 5], [6.1, 6], [6.9, 19]],
+    lines: [
+      [0.1, "a", "You hungry, bro? I cooked."],
+      [1.9, "v", "Why is it looking at me?"],
+      [3.2, "a", "That means it's fresh."],
+      [4.7, "v", "I can taste... colours..."],
+      [7.7, "a", "All good, bro. Needs salt."],
+    ],
+  },
+  crack: {
+    title: "TOE-TAL DESTRUCTION", icon: "🦶", dur: 8.6, hits: [[1.9, 5], [2.9, 6], [5.2, 8], [6.6, 15]],
+    lines: [
+      [0.1, "a", "Do you mind if I crack my knuckles?", "en-GB"],
+      [2.05, "v", "Eww! Stop!"],
+      [3.3, "a", "One more. The toes.", "en-GB"],
+      [7.2, "a", "Ahh. So much better.", "en-GB"],
+    ],
+  },
+  pins: {
+    title: "NOBODY MOVE", icon: "🧷", dur: 9, hits: [[2.75, 6], [5.5, 5], [5.85, 5], [6.2, 5], [7.1, 14]],
+    lines: [
+      [0.1, "a", "Nobody move. I dropped a pin."],
+      [1.5, "v", "Where? I don't see any..."],
+      [2.8, "v", "AAAH! MY FOOT! MY FOOT!"],
+      [4.1, "a", "Found it. And its friends."],
+      [7.6, "a", "Not one out of place."],
+    ],
   },
 };
 export const superOf = (id: string): Super => SUPERS[id] ?? SUPERS.saddy;
-/** Which specials somebody has. Most people have the one that carries their name. */
-export const specialsOf = (look: string): string[] => (look === "saddy" ? ["saddy", "biryani"] : look === "lilichka" ? ["lilichka", "lulu"] : look === "mujahid" ? ["mujahid", "dread"] : look === "hafsa" ? ["aasiya"] : [look]);
+/** Which specials somebody has: two each, in turn. The first carries their name. */
+const PAIRS: Record<string, string[]> = {
+  saddy: ["saddy", "biryani"], lilichka: ["lilichka", "lulu"], mujahid: ["mujahid", "dread"], jakho: ["jakho", "bus"], pleeboo: ["pleeboo", "ban"], nada: ["nada", "gift"],
+  time: ["time", "rewind"], moses: ["moses", "cook"], assel: ["assel", "crack"], aasiya: ["aasiya", "pins"], hafsa: ["aasiya", "pins"],
+};
+export const specialsOf = (look: string): string[] => PAIRS[look] ?? [look];
 
 /* --- what falls out of the sky ------------------------------------------------------- */
 
