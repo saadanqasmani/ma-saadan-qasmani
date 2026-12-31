@@ -91,6 +91,8 @@ const SLOW: Brain = { think: 0, turn: 0, rest: 0, string: 0, guard: 0, hop: 0, s
 const GRIP = 2.5;
 /** Seconds between one plate of theatre and the next, for everybody who is not you. */
 const ENCORE = 24;
+/** And at least this long, even for those who have promised one. */
+const BREATH = 5;
 
 export class Story {
   readonly level: Level;
@@ -181,7 +183,7 @@ export class Story {
   private spawn(s: Spawn): Actor {
     let a = this.who(s.key ?? s.look);
     if (!a) { a = this.make(s, "foe"); if (this.fightT > 0.5 && s.look !== "soldier") this.emit({ e: "poof", who: a }); }
-    Object.assign(a, { team: "foe", hp: s.hp, ghost: s.hp, max: s.hp, power: s.power ?? 1, flees: s.flees ?? 0, special: Boolean(s.special), owes: s.encore ? specialsOf(s.look).length : 0, due: this.life + 2.2, pose: null, feels: null, to: null, out: 0, down: 0, safe: 0.3 } satisfies Partial<Actor>);
+    Object.assign(a, { team: "foe", hp: s.hp, ghost: s.hp, max: s.hp, power: s.power ?? 1, flees: s.flees ?? 0, special: Boolean(s.special), owes: s.encore === 1 ? 1 : s.encore ? specialsOf(s.look).length : 0, ace: s.ace ?? 0, due: this.life + (s.encore === 1 ? 6 : 2.2), pose: null, feels: null, to: null, out: 0, down: 0, safe: 0.3 } satisfies Partial<Actor>);
     if (s.scale && a.scale !== s.scale) { a.scale = s.scale; a.grow = 0.5; this.emit({ e: "grow", who: a }); }
     a.brain = { ...SLOW, rest: 0.3 + r1() * 0.8, side: a.x > this.me.x ? 1 : -1 };
     // The camera was running the whole time.
@@ -362,8 +364,8 @@ export class Story {
   }
   private call(what: Extract<Step, { call: string }>["call"]) {
     const j = this.who("jakho"), me = this.me;
-    if (what === "jakhoTurns" && j) { j.team = "foe"; j.mad = true; j.power = 1.45; j.hp = j.max = j.ghost = 100; j.xp = 0; }
-    if (what === "jakhoReturns" && j) { j.team = "ally"; j.mad = false; j.power = 1; j.hp = j.ghost = 100; j.act = null; j.down = 0; j.stun = 0; j.base = 0; j.y = 0; j.climb = null; me.base = 0; me.y = 0; me.climb = null; if (abs(j.x - me.x) > 5 || abs(j.x - me.x) < 1.6) j.x = me.x + 2.2; j.face = j.x > me.x ? -1 : 1; me.face = j.face === 1 ? -1 : 1; }
+    if (what === "jakhoTurns" && j) { j.team = "foe"; j.mad = true; j.power = 1.45; j.hp = j.max = j.ghost = 100; j.xp = 0; j.owes = 1; j.due = this.life + 9; }
+    if (what === "jakhoReturns" && j) { j.team = "ally"; j.mad = false; j.owes = 0; j.power = 1; j.hp = j.ghost = 100; j.act = null; j.down = 0; j.stun = 0; j.base = 0; j.y = 0; j.climb = null; me.base = 0; me.y = 0; me.climb = null; if (abs(j.x - me.x) > 5 || abs(j.x - me.x) < 1.6) j.x = me.x + 2.2; j.face = j.x > me.x ? -1 : 1; me.face = j.face === 1 ? -1 : 1; }
     if (what === "jakhoFalls" && j) {
       j.base = 0; j.climb = null; j.y = 0.01; j.vy = 5; j.vx = -3; j.down = 99; j.taken += 1; j.hp = 1;
       for (let i = 0; i < 5; i += 1) this.emit({ e: "shoot", x: j.x + 6, y: 1.5, dir: -1 });
@@ -466,10 +468,10 @@ export class Story {
     // A friend can be hurt, but only the script can lose him.
     v.hp = max(v.team === "ally" ? 30 : v.owes ? 12 : this.booked(v) ? 1 : 0, v.hp - n);
     // Half way through what they have left to show, it is time to show it.
-    if (v.owes && v.hp <= (v.max * v.owes) / 3) v.due = min(v.due, this.life);
+    if (v.owes && v.hp <= max((v.max * v.owes) / 3, v.max * v.flees)) v.due = min(v.due, this.life);
     if (v.team === "me") this.earn(v, n * 0.7);
     if (v.hp <= 0) return v.team === "me" ? this.fall() : this.beaten(v);
-    if (v.flees && v.hp < v.max * v.flees && !v.held) this.flee(v);
+    if (v.flees && !v.owes && v.hp < v.max * v.flees && !v.held) this.flee(v);
   }
   /** Still has a scene to play when they are nearly done for. However hard the blow, nobody goes down before it. */
   private booked(v: Actor) { return this.mids.some((m) => !m.done && "key" in m.when && m.when.key === v.key); }
@@ -761,11 +763,12 @@ export class Story {
     b.think -= dt; b.rest -= dt; b.guard -= dt; b.hop -= dt; b.turn -= dt; b.move -= dt; f.shot += dt;
     if (f.climb) return this.climbing(f, { x: 0, y: -1, block: false }, dt);
     if (f.move) return this.moves(f, dt);
-    const due = f.owes > 0 && this.life >= f.due;
+    const due = f.owes > 0 && this.life >= f.due && this.encore <= ENCORE - BREATH;
     // Cannot be punched out of it for ever.
     if (due && f.stun > 0 && !f.held) { f.stun = 0; f.safe = max(f.safe, 0.6); }
     if (!this.free(f)) { f.block = false; return; }
-    const v = this.pick(f);
+    // This one is for him, whoever else is in the way.
+    const v = due ? this.me : this.pick(f);
     f.target = v;
     f.block = false;
     if (!v) { f.vx = 0; if (f.team === "ally" && this.mode === "play") this.follow(f); return; }

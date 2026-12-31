@@ -29,8 +29,10 @@ export type Spawn = {
   scale?: number;
   /** Has a power up of their own, and uses it. */
   special?: boolean;
-  /** Does not go down before both of their power ups have been out. */
-  encore?: boolean;
+  /** Does not go down, or run, before their power ups have been out: both of them, or only one. */
+  encore?: boolean | 1;
+  /** Which of the two comes first. */
+  ace?: 0 | 1;
 };
 
 export type Step =
@@ -174,7 +176,7 @@ export const LEVELS: Level[] = [
         { say: "nada", text: "I said. There is NOTHING. WRONG.", mood: "fierce" },
         { say: "saddy", text: "Okay, NOW I know something is wrong.", mood: "shocked" },
       ] },
-      { fight: [{ look: "nada", x: 24.5, hp: 85, flees: 0.4 }], lock: [14, 32], name: "Nada" },
+      { fight: [{ look: "nada", x: 24.5, hp: 85, flees: 0.4, encore: 1 }], lock: [14, 32], name: "Nada" },
       { talk: [{ say: "saddy", text: "She was hiding something. And she hits HARD.", mood: "hurt" }] },
       { go: 40 },
       { talk: [
@@ -184,7 +186,7 @@ export const LEVELS: Level[] = [
         { say: "saddy", text: "Yes.", mood: "calm" },
         { say: "aasiya", text: "...Hold my pins.", mood: "fierce" },
       ] },
-      { fight: [{ look: "aasiya", x: 48.4, hp: 90, flees: 0.35 }, { look: "nada", x: 46.5, hp: 60, flees: 0.3, after: 5 }], lock: [36, 53], name: "Aasiya and Nada" },
+      { fight: [{ look: "aasiya", x: 48.4, hp: 90, flees: 0.35, encore: 1 }, { look: "nada", x: 46.5, hp: 60, flees: 0.3, after: 5 }], lock: [36, 53], name: "Aasiya and Nada" },
       { go: 62 },
       { talk: [
         { put: "nada", x: 67.5, face: -1, mood: "fierce" }, { put: "aasiya", x: 69, face: -1, mood: "fierce" }, { put: "hafsa", x: 72.5, face: -1, mood: "smug" }, { cam: { x: 66, d: 8.5 } },
@@ -195,7 +197,7 @@ export const LEVELS: Level[] = [
         { cam: { x: 66, d: 8.5 } },
         { say: "saddy", text: "Three against one? Where is the intercultural competence?!", mood: "shocked" },
       ] },
-      { fight: [{ look: "nada", x: 67.5, hp: 75 }, { look: "aasiya", x: 69, hp: 80, after: 4 }, { look: "hafsa", x: 70.6, hp: 95, after: 9, special: true }], lock: [55, 74], name: "Nada, Aasiya and Hafsa" },
+      { fight: [{ look: "nada", x: 67.5, hp: 75, encore: 1 }, { look: "aasiya", x: 69, hp: 80, after: 4, encore: 1, ace: 1 }, { look: "hafsa", x: 70.6, hp: 95, after: 9, encore: 1 }], lock: [55, 74], name: "Nada, Aasiya and Hafsa" },
       { talk: [
         { say: "nada", text: "You'll never... find her... hehe...", mood: "dizzy" },
         { say: "saddy", text: "So there IS something wrong!", mood: "fierce" },
@@ -233,7 +235,7 @@ export const LEVELS: Level[] = [
         { say: "saddy", text: "Mujahid?! Why are you walking like a gorilla?", mood: "shocked" },
         { say: "mujahid", text: "Standing up straight is for people with hope.", mood: "sad" },
       ] },
-      { fight: [{ look: "mujahid", x: 25, hp: 70 }], lock: [12, 32], name: "A Mujahid" },
+      { fight: [{ look: "mujahid", x: 25, hp: 70, encore: 1 }], lock: [12, 32], name: "A Mujahid" },
       { talk: [
         { cam: { who: "jakho", d: 5 } },
         { say: "jakho", text: "Hey yo. Don't touch my girl.", mood: "fierce" },
@@ -252,7 +254,7 @@ export const LEVELS: Level[] = [
       { go: 62, hint: "More Mujahids ahead! Beat them all to stop Jakho." },
       { fight: [
         { look: "mujahid", key: "m5", x: 70, hp: 65 }, { look: "mujahid", key: "m6", x: 58, hp: 65, after: 1 },
-        { look: "mujahid", key: "m7", x: 82, y: 5, hp: 65, after: 4 }, { look: "mujahid", key: "m8", x: 72, hp: 90, after: 12, special: true },
+        { look: "mujahid", key: "m7", x: 82, y: 5, hp: 65, after: 4 }, { look: "mujahid", key: "m8", x: 72, hp: 90, after: 12, encore: 1, ace: 1 },
       ], lock: [55, 88], name: "All of the Mujahids" },
       { talk: [
         { call: "jakhoReturns" },
@@ -294,7 +296,7 @@ export const LEVELS: Level[] = [
         { say: "saddy", text: "Late for what?!", mood: "shocked" },
         { say: "time", text: "For losing. It was scheduled for five minutes ago, por favor.", mood: "smug" },
       ] },
-      { fight: [{ look: "time", x: 22, hp: 110, flees: 0.45 }], lock: [9, 28], name: "Time" },
+      { fight: [{ look: "time", x: 22, hp: 110, flees: 0.45, encore: 1, ace: 1 }], lock: [9, 28], name: "Time" },
       { talk: [{ say: "saddy", text: "He ran away! Time flies.", mood: "smug" }, { say: "jakho", text: "Bro. Watch the pendulums.", mood: "scared" }] },
       { go: 52 },
       { talk: [
@@ -406,7 +408,7 @@ export const LEVELS: Level[] = [
         { say: "saddy", text: "It's raining on both of us, Moses.", mood: "calm" },
         { say: "moses", text: "Yeah but it hits me first, bro.", mood: "proud" },
       ] },
-      { fight: [{ look: "moses", x: 24, hp: 200, power: 1.05, special: true }], lock: [10, 38], name: "Moses",
+      { fight: [{ look: "moses", x: 24, hp: 200, power: 1.05, special: true, encore: true }], lock: [10, 38], name: "Moses",
         mid: [{ when: { key: "moses", hp: 0.5 }, talk: [
           { pose: "moses", as: "phone" },
           { say: "moses", text: "Hello? Baba? Send whoever is left, bro.", mood: "scared" },
@@ -469,8 +471,8 @@ export const LEVELS: Level[] = [
         { call: "rage" },
       ] },
       { fight: [
-        { look: "nada", x: 34, hp: 70, power: 0.85 }, { look: "aasiya", x: 35.4, hp: 75, power: 0.85 }, { look: "hafsa", x: 36.8, hp: 75, power: 0.85 }, { look: "mujahid", x: 38.3, hp: 70, power: 0.85 },
-        { look: "moses", x: 40, hp: 110, power: 0.9 }, { look: "assel", x: 41.6, hp: 110, power: 0.9 }, { look: "time", x: 44.4, hp: 170, power: 0.85, scale: 1.5 },
+        { look: "nada", x: 34, hp: 70, power: 0.85, encore: 1 }, { look: "aasiya", x: 35.4, hp: 75, power: 0.85, encore: 1 }, { look: "hafsa", x: 36.8, hp: 75, power: 0.85, encore: 1, ace: 1 }, { look: "mujahid", x: 38.3, hp: 70, power: 0.85, encore: 1 },
+        { look: "moses", x: 40, hp: 110, power: 0.9, encore: 1 }, { look: "assel", x: 41.6, hp: 110, power: 0.9, encore: 1, ace: 1 }, { look: "time", x: 44.4, hp: 170, power: 0.85, scale: 1.5 },
       ], lock: [24, 54], name: "EVERYBODY" },
       // Everybody is down, except for the one who was streaming it.
       { quiet: true, talk: [
