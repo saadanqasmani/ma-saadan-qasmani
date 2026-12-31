@@ -33,6 +33,8 @@ export type Look = {
   /** Never seen without it. */
   hold?: "watch";
   thumb?: boolean;
+  /** Never holds his head still: side to side, all day. */
+  bobble?: boolean;
   /** Speech bubbles, in turn. {time} is what it really is. */
   says?: string[];
   /** And what they say to the bekci. */
@@ -50,6 +52,7 @@ export const CAST: Look[] = [
   { id: "mujahid", rests: "sad", name: "Mujahid", line: "Fine. She'll run. It won't help.", tall: 1.66, sad: true, gas: 0x6dff3a },
   { id: "saddy", rests: "calm", name: "Saddy", line: "Built the street. Still has to outrun it.", tall: 1.87 },
   { id: "aasiya", rests: "proud", name: "Aasiya", line: "Not one pin out of place at full speed.", tall: 1.66 },
+  { id: "basim", rests: "calm", name: "Basim", line: "Do you have food?", tall: 1.79, bobble: true, says: ["ഭക്ഷണം ഉണ്ടോ?", "Do you have food?", "അയ്യോ, വിശക്കുന്നു!", "When is Saadan going to make biryani?", "എടാ മോനേ!", "ബിരിയാണി എവിടെ?"], pleads: "ചേട്ടാ, ഭക്ഷണം ഉണ്ടോ?" },
 ];
 
 /** What someone is saying at this moment, if anything. Bubbles come and go. */

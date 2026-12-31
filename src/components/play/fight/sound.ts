@@ -22,6 +22,7 @@ const ENTER: Record<string, { root: number; gap: number; n: number[]; on: "pluck
   mujahid: { root: 82.4, gap: 0.46, n: [0, 6, 5, 1, 0, 6], on: "sawtooth", drum: 0.92 },
   saddy: { root: 262, gap: 0.22, n: [0, 7, 4, 7, 5, 9, 7, 5, 4, 2, 0, 7], on: "pluck", drum: 0.44 },
   aasiya: { root: 294, gap: 0.17, n: [0, 1, 4, 5, 7, 5, 4, 5, 7, 8, 7, 5, 4, 1, 0], on: "pluck", drum: 0.34 },
+  basim: { root: 349, gap: 0.15, n: [0, 0, 7, 0, 5, 4, 1, 0, 0, 7, 8, 7, 5, 4, 5, 1, 0], on: "sawtooth", drum: 0.3 },
 };
 
 type Cue = [number, (s: Sound) => void];
@@ -213,6 +214,10 @@ const inOrder = (...c: (Cue | Cue[])[]): Cue[] => (c.flatMap((x) => (typeof x[0]
 const SCENES: Record<string, Cue[]> = {
   // A drone that will not resolve.
   jakho: inOrder([0.9, (s) => { s.t(55, 58, 3, 0.3, "sawtooth"); s.t(82, 87, 3, 0.16, "sawtooth"); s.t(110, 220, 3, 0.1, "square"); }], every(1.1, 3.6, 0.6, (s, i) => s.t(330 + i * 60, 90, 0.5, 0.18)), ...[1.2, 1.95, 2.6, 3.25, 3.85].map((t, i): Cue => [t, (s) => { s.whoosh(false); s.mouth(150 - i * 6, 120, 0.2, 0.3, ["a", "a"], 0.05); s.ding(1760 + i * 220, 0.4, 0.08, 0.1); }]), [4.2, (s) => s.t(900, 60, 0.3, 0.35, "sawtooth")]),
+  // A cupboard falling down the stairs, one piece at a time.
+  basim: inOrder([1.1, (s) => s.whoosh(false)], every(1.25, 2.1, 0.11, (s, i) => s.ding(900 + ((i * 317) % 700), 0.12, 0.16)), every(1.6, 3.4, 0.5, (s) => s.t(320, 250, 0.35, 0.05, "sawtooth")), ...[3.5, 3.95, 4.4, 4.85, 5.3, 6.5].map((t): Cue => [t, (s) => s.whoosh(true)]), ...[3.7, 4.15, 4.6, 5.05, 5.5].map((t, i): Cue => [t, (s) => { s.n(5200, 0.16, 0.6, 2400); s.ding(1500 + i * 190, 0.25, 0.22); s.ding(2300 + i * 130, 0.18, 0.14, 0.05); s.thud(0.6); }]), [6.75, (s) => { s.ding(196, 2.2, 0.5); s.ding(293, 1.8, 0.3); s.boom(1.1); }], [7.3, (s) => { s.ding(660, 0.2, 0.14); s.ding(620, 0.18, 0.12, 0.13); s.ding(640, 0.12, 0.1, 0.22); }]),
+  // A match, a long breath in, a flick, and a longer breath out.
+  smoke: inOrder([1.2, (s) => s.n(3200, 0.22, 0.4, 6000)], every(1.4, 2, 0.1, (s) => s.n(1800, 0.08, 0.1, 900)), [2.2, (s) => s.n(1400, 1, 0.16, 3200)], every(2.3, 3.1, 0.12, (s) => s.n(5200, 0.03, 0.14, 3000)), [3.7, (s) => { s.clack(); s.whoosh(true); }], [3.95, (s) => { s.n(4200, 0.8, 0.5, 6500); s.mouth(480, 820, 0.8, 0.32, ["a", "e"]); s.thud(0.6); }], [5.3, (s) => { s.n(900, 1.9, 0.5, 500); s.n(2200, 1.9, 0.2, 1200); }], ...[5.8, 6.3, 6.75].map((t): Cue => [t, (s) => { s.mouth(210, 140, 0.16, 0.3, ["o", "u"], 0, 0.4); s.mouth(200, 130, 0.14, 0.28, ["o", "u"], 0.2, 0.4); }]), [6.9, (s) => { s.boom(1); s.thud(1); }]),
   // A tap left running, flies, and one unmistakable noise.
   mujahid: inOrder([1.7, (s) => s.fart(0.4, 1, 88)], [2.3, (s) => s.fart(0.5, 1.1, 112)], [2.9, (s) => s.fart(0.3, 0.9, 150)], [2.05, (s) => s.mouth(230, 170, 0.6, 0.2, ["u", "e"], 0, 0.12)], [3.15, (s) => s.fart(0.5, 0.35, 190)], [3.76, (s) => { s.fart(1.25, 1.7, 66); s.boom(0.8); }], [5.05, (s) => s.fart(0.16, 0.7, 170)]),
   lilichka: inOrder([0.1, (s) => s.run([0, 4, 7, 11, 14, 16, 19], 659, 0.09, 0.6, 0.12, "sine")], ...[1.35, 1.7, 2.05, 2.4].map((t, i): Cue => [t, (s) => { s.n(2400, 0.3, 0.25, 6000); s.ding(1320 + i * 220, 0.6, 0.14); }]), [3.05, (s) => s.t(1900, 300, 0.65, 0.2)], [3.75, (s) => s.run([19, 16, 14, 11, 7, 4, 0], 1046, 0.05, 0.6, 0.1, "sine")]),

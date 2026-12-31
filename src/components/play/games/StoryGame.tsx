@@ -122,7 +122,7 @@ function Finish({ end, level, onAgain, onExit }: { end: "over" | "saved"; level:
     <motion.div className={`story__end ${saved ? "story__end--saved" : ""}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
       {saved && <Confetti fire="story" count={120} />}
       <h2 className="font-display stroke-text">{saved ? "The End" : "GAME OVER"}</h2>
-      <p>{saved ? "Six levels, one army, and a cat who wanted her dinner. Lulu has been fed." : `You made it to level ${level}. Lilichka is still in danger. Probably.`}</p>
+      <p>{saved ? "Six levels, one army, and a cat who wanted her dinner. Lulu has been fed." : level ? `You made it to level ${level}. Lilichka is still in danger. Probably.` : "You never even left the house. It is still dirty."}</p>
       <div className="flex flex-wrap justify-center gap-3">
         <button type="button" className="btn btn--lime" onClick={onAgain}>{saved ? "🐱 Save her again" : "↺ Start again"}</button>
         <button type="button" className="btn btn--cyan" onClick={onExit}>Leave</button>
@@ -299,7 +299,7 @@ function Run({ save, sideways, muted, onMute, onCleared, onOver, onExit }: { sav
       {hud && began && (
         <>
           {talking && <><i className="story__bar" /><i className="story__bar story__bar--low" /></>}
-          {(playing || hud.mode === "clear") && save.level > 0 && !hud.special && <Top hud={hud} />}
+          {(playing || (hud.mode === "clear" && save.level > 0)) && !hud.special && <Top hud={hud} />}
           <div className="story__corner">
             {talking && <button type="button" className="story__skip" onClick={() => { sound.current?.talk.cut(); story.current?.skip(); }}>Skip ⏭</button>}
             <button type="button" className="race__small" aria-label={muted ? "Sound on" : "Sound off"} onClick={() => { sound.current?.wake(); onMute(); }}>{muted ? "🔇" : "🔊"}</button>

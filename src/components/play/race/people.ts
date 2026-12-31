@@ -353,6 +353,13 @@ export function setFace(rig: Rig, mood: Mood, time: number, dt: number, talk = f
   }
 }
 
+/** Yes, no, maybe, and also hello: all of it in the neck. On top of whatever the head is doing. */
+export function bobble(rig: Rig, time: number, k = 1) {
+  if (!rig.look.bobble || !rig.bones) return;
+  const e = (0.35 + 0.65 * Math.max(0, Math.sin(time * 1.15))) * k;
+  rig.bones.head.rotateZ(Math.sin(time * 6.4) * 0.2 * e).rotateY(Math.sin(time * 3.2) * 0.07 * e);
+}
+
 const ease = (a: number, b: number, k: number) => a + (b - a) * k;
 
 /*
@@ -503,6 +510,7 @@ export function setPose(rig: Rig, p: Pose, dt: number) {
     b.chest.rotateX((f.bow ?? 0) * 0.4 * lift).rotateZ(-roll * 0.5 + swing * 0.3);
     b.head.rotateX((f.nod ?? 0) + (rig.look.sad && still ? 0.16 : 0)).rotateZ((f.tilt ?? 0) + swing * 0.5);
   }
+  if (!p.spin && !(p.stumble > 0)) bobble(rig, p.time, p.mode === "run" ? 0.7 : 1);
   rig.drive = {
     dt, air: p.air, limp: p.limp,
     key: `${p.mode}${p.mode === "pick" && PICKS[rig.look.id] ? takeAt(PICKS[rig.look.id].go ?? STAY, p.time)[0] : ""}${p.air > 0.05}${p.stumble > 0}${p.smoking}${p.spin !== 0}${mood}`,
@@ -597,6 +605,8 @@ const STANDS: Record<string, (t: number, tall: number) => Hands> = {
   // One hand holding on to the other arm.
   mujahid: (t, h) => ({ arms: [0.02, 0.3], out: [-0.02, 0.1], elbows: [0.12, 1.15], fold: [0, -1.05], grab: [{ part: "handR", to: [0.11, h * 0.625, 0.17], w: 1 }] }),
   time: () => ({ out: [0.02, 0.02] }),
+  // Both hands in the front pocket. It is empty.
+  basim: (t, h) => ({ arms: [0.2, 0.2], out: [0.12, 0.12], elbows: [0.8, 0.8], fold: [-0.6, -0.6], fist: 0.5, grab: [{ part: "handL", to: [0.1, h * 0.565, 0.17], w: 1 }, { part: "handR", to: [-0.1, h * 0.565, 0.17], w: 1 }] }),
 };
 
 const STAY: Take[] = [{ clip: "", a: 0, b: 0, s: 99 }];
@@ -678,6 +688,17 @@ export const PICKS: Record<string, { s: number; mood: Mood; face?: number; go?: 
         out: [0.02, 0.06], elbows: [0.26, 0.4], nod: -0.05, tilt: 0.09 * rise(2.1, 2.4, t), twist: 0.05, fist: t < 2.05 ? 0.1 : 0.8,
         stance: { ahead: 0.05 },
         grab: [{ part: "handR", to: [-0.19, tall * 0.655 - flick * 0.07 - take * 0.05, 0.36], w: up }],
+      };
+    },
+  },
+  // Shows you the plate. There is nothing on it.
+  basim: {
+    s: 7.4, mood: "sad", face: -0.15, say: [[0.3, 2.1, "ഭക്ഷണം ഉണ്ടോ?"], [2.3, 4.1, "Do you have food?"], [4.3, 7.2, "When is Saadan going to make biryani?"]],
+    hands: (t, tall) => {
+      const up = between(0.1, 0.6, 6.8, 7.3, t), tip = between(2.2, 2.6, 3.8, 4.2, t), shrug = between(4.3, 4.7, 6.4, 6.8, t);
+      return {
+        out: [0.08 + shrug * 0.3, 0.1], elbows: [0.25 + shrug * 1.1, 0.4], arms: [shrug * 0.5, 0], fold: [shrug * 0.4, 0], nod: 0.22 * up * (1 - tip) * (1 - shrug), fist: 0.35, stance: { ahead: 0.05 },
+        grab: [{ part: "handR", to: [-0.12, tall * (0.62 + tip * 0.06), 0.42 + tip * 0.08], w: up }],
       };
     },
   },

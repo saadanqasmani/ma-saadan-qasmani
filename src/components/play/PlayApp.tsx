@@ -510,7 +510,7 @@ function Couch({ mine, busy, onStart }: { mine: string | null; busy: boolean; on
       {open && (
         <div className="mt-4 flex flex-col gap-3">
           <p className="text-center text-sm font-bold">{mine ? <>Player 1 is <b>{castOf(mine).name}</b>. Who is player 2?</> : "Player 1, pick yourself below first. Then choose player 2 here."}</p>
-          <div className="grid grid-cols-5 gap-2" role="radiogroup" aria-label="Player 2">
+          <div className="grid grid-cols-6 gap-2" role="radiogroup" aria-label="Player 2">
             {CAST.map((c) => (
               <button key={c.id} type="button" role="radio" aria-checked={them === c.id} aria-label={c.name} onClick={() => setPal(c.id)} className={`race-card ${them === c.id ? "race-card--mine" : ""}`}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}

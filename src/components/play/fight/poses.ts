@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { ATTACKS, ENTRANCE, type AttackId, type Grab } from "@/lib/play/fight/rules";
 import { castOf, SCALE } from "@/lib/play/race/cast";
 import { MOODS, type Feeling, type Mood } from "@/lib/play/race/moods";
-import { setFace, type Rig } from "../race/people";
+import { bobble, setFace, type Rig } from "../race/people";
 import { arc, bodyOf, forgetBody, type Drive } from "../race/motion";
 import { clipOf, cycleOf, frame, put, sample, sway, type Parts } from "../race/moves";
 import { GRAVITY, type Fighter } from "./engine";
@@ -176,6 +176,16 @@ const STYLES: Record<string, Style> = {
     intro: (t) => arrive(t, 1.2, -5, { ...stride(t * 11, 0.85, 1.5), ...swing(t * 11, 0.9), eL: 1.4, eR: 1.4, bow: 0.25 }, t < 1.8 ? { pitch: 0.25, lL: 0.7, kL: -0.2, lR: -0.1, kR: -0.9, aL: 0.8, aR: -0.8, oL: 0.6, oR: 0.6 } : t < 2.7 ? { aL: 1.9, eL: 2.2, hL: -0.2, aR: 1.9, eR: 2.2, hR: -0.2, nod: 0.08, tilt: sin(t * 8) * 0.08, spin: -0.4 } : BOX),
     win: (t) => ({ aL: 1.9, eL: 2.1, hL: -0.2, aR: -0.35, oR: 0.75, eR: 1.05, hR: -0.6, spin: -0.5, tilt: 0.08 + sin(t * 1.6) * 0.05, nod: -0.08 }),
   },
+  basim: {
+    // Tall, square, gloves at the temples, weight on the back foot.
+    guard: { twist: -0.25, lL: 0.35, kL: -0.4, lR: -0.25, kR: -0.15, aL: 1.45, eL: 1.75, oL: 0.12, hL: -0.1, aR: 1.25, eR: 2.05, oR: 0.12, hR: -0.1, bow: 0.02, nod: 0.08 },
+    idle: (t) => ({ kL: -0.4 - max(0, sin(t * 4.2)) * 0.25, eL: 1.75 + sin(t * 4.2) * 0.1 }),
+    walk: (s) => ({ ...stride(s, 0.5, 0.95), aL: 1.4, eL: 1.75, aR: 1.2, eR: 2, bow: 0.04 }),
+    moves: { p1: jab(true), p2: jab(false), p3: elbow(false), kick: front(1.35), upper: with_(knee, {}, {}), sig: with_(elbow(false), { twist: 0.9, bow: 0.1 }, { spin: 2 * PI, twist: 1, lift: 0.1 }) },
+    // Strolls in, puts his palms together, bows, and is still hungry.
+    intro: (t) => arrive(t, 1.8, -4, { ...stride(t * 5.4, 0.5, 0.9), ...swing(t * 5.4, 0.4) }, t < 2.6 ? { aL: 1.15, aR: 1.15, eL: 1.75, eR: 1.75, hL: -0.7, hR: -0.7, bow: 0.4 * sin(min(1, max(0, t - 1.8) / 0.8) * PI), nod: 0.15, spin: -0.3 } : { aL: 0.75, aR: 0.75, oL: 0.25, oR: 0.25, eL: 1.2, eR: 1.2, hL: 0.3, hR: 0.3, spin: -0.4 }),
+    win: (t) => ({ aL: 0.9, aR: 0.9, oL: 0.35, oR: 0.35, eL: 1.2 + sin(t * 3) * 0.1, eR: 1.2 - sin(t * 3) * 0.1, hL: 0.35, hR: 0.35, spin: -0.5 }),
+  },
 };
 export const styleOf = (id: string): Style => STYLES[id] ?? STYLES[castOf(id).model ?? ""] ?? STYLES.saddy;
 
@@ -200,7 +210,7 @@ export type Show = {
   real?: { clip: string; u?: number; path?: number; flip?: boolean; parts?: Parts; still?: boolean };
 };
 /** How high they pick their feet up. */
-const HIGH: Record<string, number> = { nada: 0.3, pleeboo: 0.15, mujahid: 0.07, moses: 0.24, lilichka: 0.14, assel: 0.24, aasiya: 0.18 };
+const HIGH: Record<string, number> = { nada: 0.3, pleeboo: 0.15, mujahid: 0.07, moses: 0.24, lilichka: 0.14, assel: 0.24, aasiya: 0.18, basim: 0.2 };
 export const highOf = (id: string) => HIGH[id] ?? 0.17;
 
 /*
@@ -481,6 +491,7 @@ export function applyPose(rig: Rig, want: P, snap: number, dt: number, o: { mood
       b.head.rotateX((f.nod ?? 0) * 0.7 * amount).rotateZ((f.tilt ?? 0) * amount);
     }
   }
+  if (abs(p.pitch) < 0.4 && !o.limp && !o.show?.limp) bobble(rig, o.time, o.talk ? 1.35 : 1);
   bodyOf(rig).tick({
     dt, key: o.show?.key ?? `scene${r?.clip ?? ""}`, air: o.y, limp: o.limp ?? o.show?.limp, reach: o.reach, lean: 0.8,
     ...(real ? { down: worn.down, hip: hipAt, still: clipOf(r!.clip)?.k === "hold" } : {}),

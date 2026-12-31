@@ -33,6 +33,8 @@ export class Emotes {
     this.make("phone", new Shape().box(0.085, 0.175, 0.012, 0, 0, 0, 0x14141a, { r: 0.012 }).box(0.074, 0.16, 0.003, 0, 0, 0.0065, 0x9fd4ff, { r: 0, glow: 0.5 }).box(0.03, 0.03, 0.006, 0.02, 0.06, -0.008, 0x2a2a32, { r: 0.006 }));
     this.make("camera", new Shape().cyl(0.021, 0.021, 0.13, 0, -0.01, 0, 0x26262e).box(0.15, 0.1, 0.07, 0, 0.115, 0, 0x17171c, { r: 0.014 }).cyl(0.036, 0.038, 0.06, 0, 0.115, 0.06, 0x26262e, { rx: PI / 2 }).cyl(0.028, 0.028, 0.006, 0, 0.115, 0.092, 0x4ab8ff, { rx: PI / 2, glow: 0.4 }).ball(0.011, 0.05, 0.15, 0.036, 0xff2347, { glow: 3 }));
     this.make("coin", new Shape().cyl(0.042, 0.042, 0.007, 0, 0, 0, 0xffc94a, { glow: 0.12, seg: 28 }).cyl(0.032, 0.032, 0.009, 0, 0, 0, 0xffe08a, { glow: 0.12, seg: 28 }));
+    // Everything that was on it has been eaten, and it has not been washed since.
+    this.make("plate", new Shape().lathe([[0.001, -0.012], [0.075, -0.012], [0.1, -0.006], [0.128, 0.012], [0.124, 0.017], [0.096, 0.001], [0.001, -0.004]], 0, 0, 0, 0xf4eee0, { seg: 32 }).ball(0.05, 0.02, -0.001, 0.01, 0x9a5a1c, { sy: 0.1, sx: 1.2 }).ball(0.026, -0.045, -0.001, -0.03, 0xc77a22, { sy: 0.14 }).cap(0.004, 0.014, -0.02, 0.004, 0.045, 0xfff6dc, { rz: 1.4 }));
   }
   private make(n: string, s: Shape) {
     const m = new THREE.Mesh(s.done(), this.paint);
@@ -66,6 +68,15 @@ export class Emotes {
         this.flash.position.copy(m.position).addScaledVector(this.w.subVectors(face, m.position).normalize(), 0.15);
         this.flash.intensity = f * 14;
       }
+    }
+    if (rig.look.id === "basim") {
+      const m = this.things.plate, tip = step(2.2, 2.6, t) * (1 - step(3.8, 4.2, t));
+      m.visible = t > 0.25 && t < long - 0.4;
+      m.scale.setScalar(SCALE);
+      this.palm(rig, m.position);
+      // Tilted, so you can see for yourself.
+      m.rotation.set(-0.25 - tip * 0.75, turn, 0, "YXZ");
+      m.position.y += 0.045 + tip * 0.05;
     }
     if (rig.look.id === "saddy") {
       const m = this.things.coin;

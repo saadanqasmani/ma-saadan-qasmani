@@ -76,6 +76,11 @@ export const SCHOOLS: Record<string, School> = {
     stance: { clip: "g_side", pace: 0.6, parts: { trunk: 0.35, armL: 0.4, armR: 0.4, legs: 0.45 } }, walk: "sad", step: "jog", win: { clip: "w_easy" },
     blows: { p1: { clip: "claw", flip: true }, p2: { clip: "straight" }, p3: KNEE, kick: { clip: "low" }, kick2: { clip: "front" }, low: LOW, upper: { clip: "dig" }, sig: { clip: "lunge" } },
   },
+  // Muay Thai: eight limbs, hands high, and the front foot never quite still.
+  basim: {
+    stance: { clip: "g_kick", pace: 1, parts: HANDS }, walk: "swag", step: "jog", win: { clip: "happy", pace: 0.9 },
+    blows: { p1: { clip: "jab2" }, p2: { clip: "cross" }, kick: { clip: "teep", flip: true }, kick2: { clip: "round" }, low: LOW, upper: KNEE },
+  },
 };
 // Learned everything she knows from watching her friend.
 SCHOOLS.hafsa = SCHOOLS.aasiya;

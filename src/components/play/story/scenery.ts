@@ -339,8 +339,8 @@ export class Scenery {
   private home() {
     const s = this.at(2), r = rng(8);
     const wall = 0x2f5a62;
-    s.box(26, 6, 0.3, 5, 3, -3, wall, { r: 0 }).box(26, 1, 0.1, 5, 0.5, -2.82, 0x8a5a36, { r: 0 }).box(26, 0.1, 0.16, 5, 1.03, -2.8, 0xb07a48, { r: 0 }).box(26, 0.2, 0.2, 5, 5.4, -2.8, 0xeadfc8, { r: 0 });
-    for (let i = 0; i < 26; i += 1) for (let k = 0; k < 4; k += 1) s.ball(0.045, -7 + i + (k % 2) * 0.5, 1.6 + k * 1, -2.84, 0x5a9a98, { seg: 5, sz: 0.3 });
+    s.box(36, 6, 0.3, 10, 3, -3, wall, { r: 0 }).box(36, 1, 0.1, 10, 0.5, -2.82, 0x8a5a36, { r: 0 }).box(36, 0.1, 0.16, 10, 1.03, -2.8, 0xb07a48, { r: 0 }).box(36, 0.2, 0.2, 10, 5.4, -2.8, 0xeadfc8, { r: 0 });
+    for (let i = 0; i < 36; i += 1) for (let k = 0; k < 4; k += 1) s.ball(0.045, -7 + i + (k % 2) * 0.5, 1.6 + k * 1, -2.84, 0x5a9a98, { seg: 5, sz: 0.3 });
     // A window on the night, with the moon in it.
     s.box(2.7, 2.3, 0.1, 8.6, 3, -2.8, 0xf4ead8, { r: 0.02 }).box(2.4, 2, 0.08, 8.6, 3, -2.76, 0x101a44, { r: 0, glow: 0.7 }).box(0.08, 2, 0.1, 8.6, 3, -2.72, 0xf4ead8, { r: 0 }).box(2.4, 0.08, 0.1, 8.6, 3, -2.72, 0xf4ead8, { r: 0 }).ball(0.3, 9.2, 3.45, -2.72, 0xfff6d8, { sz: 0.1, glow: 2, seg: 18 });
     for (let i = 0; i < 9; i += 1) s.box(0.24, 0.3 + r() * 0.6, 0.02, 7.55 + i * 0.27, 2.2 + r() * 0.15, -2.71, 0x070b22, { r: 0, glow: 0.2 }).box(0.05, 0.06, 0.02, 7.55 + i * 0.27, 2.25, -2.69, 0xffcf70, { r: 0, glow: 2 });
@@ -367,6 +367,28 @@ export class Scenery {
     for (let i = 0; i < 24; i += 1) s.ball(0.045, -4 + i * 0.7, 4.6 + Math.abs(Math.sin(i * 0.75)) * 0.4, -2.7, [0xffcf70, 0xff8aa8, 0x8ad8ff][i % 3], { glow: 2.6, seg: 7 });
     // The story so far, in posters.
     s.box(1.1, 1.5, 0.04, 5.3, 3.4, -2.8, 0xffc12e, { r: 0 }).box(0.94, 1.32, 0.05, 5.3, 3.4, -2.79, 0x7a2f8a, { r: 0 }).cyl(0.3, 0.3, 0.03, 5.3, 3.55, -2.76, 0xffb52e, { rx: Math.PI / 2, glow: 0.6, seg: 20 });
+    // The way out.
+    s.box(1.7, 3.5, 0.12, 14.6, 1.75, -2.8, 0xf4ead8, { r: 0.02 }).box(1.4, 3.3, 0.1, 14.6, 1.67, -2.74, 0x7a3a22, { r: 0.02 }).box(1, 1.1, 0.05, 14.6, 2.4, -2.68, 0x8f4a2c, { r: 0.02 }).box(1, 1.1, 0.05, 14.6, 0.95, -2.68, 0x8f4a2c, { r: 0.02 }).ball(0.07, 15.15, 1.6, -2.62, BRASS, { glow: -0.6, seg: 10 });
+    this.mess();
+  }
+  private dirt: THREE.Mesh | null = null;
+  /** What happens when nobody agrees on whose turn it is. All of it goes at once, when somebody finally does it. */
+  private mess() {
+    const s = new Shape(), r = rng(77), pick = (list: number[]) => list[Math.floor(r() * list.length)];
+    const plate = (x: number, y: number, z: number, tip = 0) => { s.cyl(0.24, 0.13, 0.05, x, y, z, 0xf0e8d8, { seg: 18, rz: tip }).cyl(0.14, 0.14, 0.02, x, y + 0.028, z, pick([0x9a5a1c, 0x7a2a12, 0x5a6a1e, 0xc77a22]), { seg: 12, rz: tip }); };
+    // Towers of plates along the wall, and strays on the floor.
+    for (const [x, z, n] of [[7.4, -1.9, 9], [8.1, -2.2, 14], [10.4, -2.1, 11], [12.5, -1.9, 7], [13, -2.3, 12]]) for (let i = 0; i < n; i += 1) plate(x + Math.sin(i * 0.7 + x) * 0.04, 0.05 + i * 0.075, z + Math.cos(i * 0.9) * 0.03, (r() - 0.5) * 0.12);
+    for (const [x, z] of [[7.9, 1.1], [9.2, 1.45], [12.3, 1.2], [13.6, 1.5], [11, -1.3], [6.9, -1.2], [15.4, 1.1]]) plate(x, 0.05, z, (r() - 0.5) * 0.2);
+    // Pizza, from before.
+    for (const [x, z, a] of [[8.9, -1.5, 0.3], [6.2, -1.9, -0.5], [14.8, -1.6, 0.8]]) { s.box(0.8, 0.08, 0.8, x, 0.05, z, 0xb98a5a, { ry: a, r: 0.01 }).box(0.8, 0.8, 0.05, x - Math.sin(a) * 0.45, 0.42, z - Math.cos(a) * 0.45, 0xc99a68, { ry: a, rx: -0.25, r: 0.01 }).cyl(0.32, 0.32, 0.02, x, 0.1, z, 0xe0a83e, { seg: 18 }); for (let i = 0; i < 5; i += 1) s.cyl(0.05, 0.05, 0.02, x + Math.cos(i * 1.3) * 0.18, 0.115, z + Math.sin(i * 1.3) * 0.18, 0xb3301a, { seg: 8 }); }
+    // Laundry. It is hard to say whose.
+    for (const [x, z, c] of [[9.8, -1.7, 0x3a63c9], [10.1, -1.5, 0xc23b3b], [7, 1.5, 0x1f5a4c], [13.9, -1.4, 0xe0a83e], [14.2, -1.6, 0x7a5aa6], [10.4, 1.5, 0xf4efe6]]) s.ball(0.34, x, 0.09, z, c, { sy: 0.32, sz: 0.8 }).ball(0.22, x + 0.26, 0.08, z + 0.12, c, { sy: 0.36 }).cap(0.08, 0.3, x - 0.25, 0.08, z + 0.15, c, { rz: Math.PI / 2, ry: r() * 3 });
+    // Cans, cups, bags, and what he does when he cannot find a cigarette.
+    for (let i = 0; i < 16; i += 1) { const front = i % 2 === 0, x = 6.6 + r() * 9, z = front ? 1 + r() * 0.8 : -1.2 - r() * 0.9; if (r() < 0.6) s.cyl(0.06, 0.06, 0.2, x, 0.06, z, pick([0xe0281a, 0x2b7a6b, 0xd8dce4, 0x3a63c9]), { rz: Math.PI / 2, ry: r() * 3, seg: 10, glow: -0.4 }); else s.ball(0.09, x, 0.07, z, 0xf4efe6, { seg: 6 }); }
+    for (const [x, z] of [[11.6, -2.2], [6.4, -2.2]]) s.ball(0.42, x, 0.36, z, 0x1c1c22, { sy: 0.95, glow: -0.3 }).cap(0.07, 0.16, x, 0.8, z, 0x1c1c22, { rz: 0.3 });
+    // Spills, and flies' favourite corner.
+    for (const [x, z, c] of [[8.4, 0.9, 0x6a4020], [12.8, 0.7, 0x5a6a1e], [10.9, 1.3, 0x7a2a12]]) s.ball(0.4, x, 0.012, z, c, { sy: 0.02, sz: 0.6 }).ball(0.2, x + 0.4, 0.012, z + 0.1, c, { sy: 0.03 });
+    this.dirt = this.add(s.done(), true);
   }
 
   /** Shapes laid out ahead of somebody sitting at x, turned the way they are turned. */
@@ -614,6 +636,7 @@ export class Scenery {
     (this.level.swings ?? []).forEach((q, i) => { const [bx, by] = g.blade(q); this.swings[i].rotation.z = Math.atan2(bx - q.x, q.long + 1.1 - by); });
     for (const m of this.far) m.position.x = m.userData.x + x * 0.8;
     if (this.screen) this.screen.opacity = g.live ? 0.03 : 0.1 + Math.sin(time * 9) * 0.02 + Math.sin(time * 23) * 0.015;
+    if (this.dirt) this.dirt.visible = !g.tidy;
     const id = this.level.scene, p = this.motes;
     this.struck = false;
     if (id === "roof") {
