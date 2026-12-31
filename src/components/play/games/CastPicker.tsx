@@ -48,8 +48,12 @@ export function CastPicker({ view, moves, onPick }: { view: RoomView; /** Say ho
         setBroken(true);
       }
     }, 60);
+    // Dropped by the phone: the portraits still work, and so does picking.
+    const lost = () => { if (el.isConnected) setBroken(true); };
+    el.addEventListener("webglcontextlost", lost);
     return () => {
       clearTimeout(id);
+      el.removeEventListener("webglcontextlost", lost);
       t?.dispose();
       table.current = null;
     };
@@ -72,7 +76,7 @@ export function CastPicker({ view, moves, onPick }: { view: RoomView; /** Say ho
         <span className="chip" style={{ background: mine ? "var(--lime)" : "var(--yellow)" }}>{mine ? "Picked" : "Pick one"}</span>
       </div>
       {broken ? (
-        <p className="py-6 text-center text-sm font-bold">This browser can&apos;t draw 3D, and the race needs it. Try Chrome or Safari.</p>
+        <p className="py-6 text-center text-sm font-bold">The 3D preview is taking a break. You can still pick somebody below.</p>
       ) : (
         <div className="race-dress">
           <canvas

@@ -327,6 +327,9 @@ export function poseOf(f: Fighter, g: { stage: string; t: number; st: number }, 
     const down: P = full({ lL: 0.55, kL: -0.6, lR: -0.05, kR: -0.5, fL: 0.1, fR: -0.1, aL: 0.9, aR: 0.8, oL: 0.7, oR: 0.7, eL: 0.8, eR: 0.8, bow: 0.22, nod: 0.15 });
     return { pose: go > 0 ? mix(top, up, go) : mix(top, down, smooth(-go * 1.2)), snap: 18, key: "air", feet: "free" };
   }
+  if (f.block && !f.crouch && f.stun <= 0 && abs(f.vx) > 0.35) {
+    return { pose: full(BLOCK, guard), real: { clip: school.step, path: f.x * f.face, parts: { armL: 0, armR: 0, trunk: 0.2, head: 0 } }, snap: 24, key: `cover${Math.sign(f.vx) * f.face}`, feet: "plant" };
+  }
   if (f.block) return { pose: full(f.crouch ? { ...CROUCH, aL: 1.5, aR: 1.5, eL: 2.1, eR: 2.1 } : BLOCK, guard), snap: 30, key: `block${f.crouch}`, feet: "plant" };
   if (f.crouch) return { pose: full(CROUCH, guard), snap: 22, key: "crouch", feet: "plant" };
   if (abs(f.vx) > 0.35) {

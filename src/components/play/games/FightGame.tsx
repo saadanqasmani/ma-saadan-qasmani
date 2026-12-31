@@ -7,6 +7,7 @@ import { CAST, castOf } from "@/lib/play/race/cast";
 import type { Mood } from "@/lib/play/race/moods";
 import { CPU, DROPS, FLASH, HP, kitOf, specialsOf, superOf, WINS, XP } from "@/lib/play/fight/rules";
 import type { FightView } from "@/lib/play/types";
+import { makeRescue, whatHappened } from "../race/power";
 import { clockOffset, realtimeClient, useKeys, type Realtime } from "../hooks";
 import { Arena } from "../fight/arena";
 import { Engine, type FightEvent, type Msg, type Stage } from "../fight/engine";
@@ -65,6 +66,10 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
   const [entrant, setEntrant] = useState<string | null>(null);
   const [combo, setCombo] = useState<{ seat: number; n: number } | null>(null);
   const [error, setError] = useState(false);
+  /** Goes up when the phone dropped the picture and it has to be made again. */
+  const [attempt, setAttempt] = useState(0);
+  const [rescue] = useState(() => makeRescue(() => setAttempt((n) => n + 1), () => setError(true)));
+  useEffect(() => rescue.stop, [rescue]);
   const [muted, setMuted] = useState(() => localStorage.getItem("play:race-muted") === "1");
   const [leaving, setLeaving] = useState(false);
   const sideways = useSideways();
@@ -140,10 +145,10 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
         a = new Arena(canvas.current, labels.current, g, watching.map((p) => ({ look: p.look ?? spare.pop()?.id ?? "", name: p.name })).filter((p) => p.look));
       } catch (e) {
         console.error(e);
-        setError(true);
+        rescue.failed(e);
         return;
       }
-      undo.push(() => a.dispose());
+      undo.push(rescue.watch(canvas.current), () => a.dispose());
       const snd = new Sound(g);
       snd.muted = mute.current;
       undo.push(() => snd.stop());
@@ -259,7 +264,7 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
       setCombo(null);
       setEntrant(null);
     };
-  }, [realtime, roomId, meId, round]);
+  }, [realtime, roomId, meId, round, attempt, rescue]);
 
   const crowd = view.players.filter((p) => !fight.fighters.some((q) => q.id === p.id)).length;
   useEffect(() => { audience.current?.(crowd); }, [crowd]);
@@ -285,10 +290,10 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
 
   const body = (
     <div className={`fight ${sideways ? "fight--turned" : ""} ${keys ? "fight--keys" : ""}`} onContextMenu={(e) => e.preventDefault()} onPointerDown={touched}>
-      <canvas key={round} ref={canvas} className="race__view" />
+      <canvas key={`${round}.${attempt}`} ref={canvas} className="race__view" />
       <div ref={labels} className="race__labels" aria-hidden />
 
-      {error && <div className="race__center"><div className="sticker bg-[color:var(--yellow)] p-5 text-center font-bold">This browser can&apos;t draw the terrace in 3D. Try Chrome or Safari.</div></div>}
+      {error && <div className="race__center"><div className="sticker bg-[color:var(--yellow)] p-5 text-center font-bold">Your phone ran out of graphics memory. Close a few apps and tabs, then: <button type="button" className="btn mt-3 block w-full" onClick={() => location.reload()}>Try again</button><small className="mt-3 block opacity-60">{whatHappened()}</small></div></div>}
 
       {!error && (!hud || (hud.t < 0 && hud.stage === "enter")) && <Versus fight={fight} meId={meId} t={hud?.t ?? null} />}
 

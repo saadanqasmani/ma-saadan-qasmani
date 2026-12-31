@@ -1,3 +1,4 @@
+import { SAMPLES, type Power } from "./power";
 import * as THREE from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
@@ -92,7 +93,7 @@ class AirPass extends Pass {
 
   constructor(private scene: THREE.Scene, private camera: THREE.PerspectiveCamera, readonly sunDir: THREE.Vector3) {
     super();
-    this.shot = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(4, 4) });
+    this.shot = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(4, 4) });
     this.half = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
     const invProj = { value: camera.projectionMatrixInverse };
     const clip = { value: new THREE.Vector2(camera.near, camera.far) };
@@ -104,6 +105,11 @@ class AirPass extends Pass {
       ...flat, fragmentShader: MIX,
       uniforms: { tDepth, invProj, clip, px, tDiffuse: { value: this.shot.texture }, tAir: { value: this.half.texture }, camWorld: { value: camera.matrixWorld }, fogC: { value: new THREE.Color(0x7a4468) }, sunC: { value: new THREE.Color(0xff9a50) }, sunDir: { value: sunDir }, time: { value: 0 }, on: { value: 1 }, fog: { value: 0.05 }, fogTop: { value: 1.1 } },
     });
+  }
+  smooth(n: number) {
+    if (this.shot.samples === n) return;
+    this.shot.samples = n;
+    this.shot.dispose();
   }
   setSize(w: number, h: number) {
     this.shot.setSize(w, h);
@@ -166,7 +172,8 @@ export class Post {
     this.air.air.uniforms.shafts.value = v;
   }
   /** 0 keeps the bloom, the grade and the film curve, and lets the rest go. */
-  size(w: number, h: number, ratio: number, quality: number) {
+  size(w: number, h: number, ratio: number, quality: Power) {
+    this.air.smooth(SAMPLES[quality]);
     this.composer.setPixelRatio(ratio);
     this.composer.setSize(w, h);
     this.bloom.setSize((w * ratio) / 2, (h * ratio) / 2);

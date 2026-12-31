@@ -358,7 +358,7 @@ export class Engine {
     v.hp = Math.max(0, v.hp - real);
     v.act = null;
     v.vx = (at.push * (blocked ? 0.7 : 1) * by.face) / v.kit.weight;
-    v.stun = blocked ? 0.16 : at.stun;
+    v.stun = blocked ? 0.08 : at.stun;
     v.hurtBy = a;
     v.grab = null;
     const grab = a === "sig" && !blocked ? by.kit.sig.grab : undefined;
@@ -610,7 +610,8 @@ export class Engine {
       f.block = pad.block;
       if (f.block && !was) this.emit({ e: "guard", who: f });
       f.crouch = pad.y > 0;
-      f.vx = f.block || f.crouch ? 0 : pad.x * f.kit.speed * (pad.x === f.face ? 1 : 0.8) * (f.hot > 0 ? 1.15 : 1);
+      // Behind a guard they still walk, only slower.
+      f.vx = f.crouch ? 0 : pad.x * f.kit.speed * (pad.x === f.face ? 1 : 0.8) * (f.block ? 0.6 : 1) * (f.hot > 0 ? 1.15 : 1);
     }
   }
   private command(f: Fighter, what: Press, pad: Pad): boolean {

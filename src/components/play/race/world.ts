@@ -1,3 +1,4 @@
+import { powerOf, RATIO, type Power } from "./power";
 import * as THREE from "three";
 import { BEKCI, castOf, SCALE, speech } from "@/lib/play/race/cast";
 import { DISTRICT, DUR, entZ, ITEMS, quarterAt, QUARTERS, rng, TRACK, xOf, type ItemId } from "@/lib/play/race/sim";
@@ -148,7 +149,7 @@ export class World {
   private shake = 0;
   private flash = 0;
   private time = 0;
-  private quality = 2;
+  private quality: Power = powerOf();
   private slowFor = 0;
   private frames = 0;
   private avg = 16;
@@ -182,7 +183,8 @@ export class World {
     this.scene.add(back);
     this.sun = new THREE.DirectionalLight(0xffa563, 3);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.setScalar(this.quality > 1 ? 2048 : 1024);
+    if (this.quality === 0) this.sun.castShadow = false;
     // A low sun through dusty air: edges are soft.
     this.sun.shadow.radius = 3.2;
     const sc = this.sun.shadow.camera;
@@ -394,7 +396,7 @@ export class World {
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
     this.size = { w, h };
-    const cap = [1, 1.35, 2][this.quality];
+    const cap = RATIO[this.quality];
     const ratio = Math.min(window.devicePixelRatio || 1, cap);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
@@ -410,10 +412,11 @@ export class World {
     this.avg += (dt * 1000 - this.avg) * 0.04;
     this.slowFor = this.avg > 23 ? this.slowFor + dt : 0;
     if (this.slowFor > 1.6 && this.quality > 0) {
-      this.quality -= 1;
+      this.quality = (this.quality - 1) as Power;
       this.slowFor = 0;
       this.avg = 16;
-      if (this.quality === 0) this.renderer.shadowMap.autoUpdate = this.sun.castShadow = false;
+      // Turning the light's shadow off outright would rebuild every material on the spot.
+      if (this.quality === 0) { this.renderer.shadowMap.autoUpdate = false; this.sun.shadow.intensity = 0; }
       this.resize();
     }
   }

@@ -9,6 +9,7 @@ import { Mirror, Post, wet } from "../race/post";
 import { FEEL, Pool, SKY } from "../race/world";
 import { GRAVITY, type Engine, type Fighter, type FightEvent } from "./engine";
 import { aimOf, applyPose, headOf, LYING, poseFrom, poseOf } from "./poses";
+import { powerOf, RATIO, warm, type Power } from "../race/power";
 import { Supers, type Act, type Fx } from "./supers";
 
 /*
@@ -91,7 +92,7 @@ export class Arena {
   private flash = 0;
   private cheer = 0;
   private time = 0;
-  private quality = 2;
+  private quality: Power = powerOf();
   private slowFor = 0;
   private frames = 0;
   private avg = 16;
@@ -130,7 +131,8 @@ export class Arena {
     this.sun = new THREE.DirectionalLight(0xff9a55, 3);
     this.sun.position.set(-6, 9, -13);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.setScalar(this.quality > 1 ? 2048 : 1024);
+    if (this.quality === 0) this.sun.castShadow = false;
     this.sun.shadow.radius = 3.6;
     const sc = this.sun.shadow.camera;
     sc.left = -11; sc.right = 11; sc.top = 9; sc.bottom = -9; sc.near = 1; sc.far = 40;
@@ -162,6 +164,7 @@ export class Arena {
     this.supers = new Supers(this.scene, this.paint, [a.look, b.look], fx);
     this.trash.push(this.supers);
     this.ready = Promise.all([...this.rigs.map((q) => q.ready), this.supers.ready]);
+    this.ready.then(() => { if (!this.gone) warm(r, this.scene, this.camera); }, () => undefined);
 
     for (let i = 0; i < 4; i += 1) {
       const el = document.createElement("div");
@@ -361,7 +364,7 @@ export class Arena {
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
     this.size = { w, h };
-    const ratio = min(window.devicePixelRatio || 1, [1, 1.35, 2][this.quality]);
+    const ratio = min(window.devicePixelRatio || 1, RATIO[this.quality]);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
     this.post.size(w, h, ratio, this.quality);
@@ -374,10 +377,11 @@ export class Arena {
     this.avg += (dt * 1000 - this.avg) * 0.04;
     this.slowFor = this.avg > 23 ? this.slowFor + dt : 0;
     if (this.slowFor > 1.6 && this.quality > 0) {
-      this.quality -= 1;
+      this.quality = (this.quality - 1) as Power;
       this.slowFor = 0;
       this.avg = 16;
-      if (this.quality === 0) this.renderer.shadowMap.autoUpdate = this.sun.castShadow = false;
+      // Turning the light's shadow off outright would rebuild every material on the spot.
+      if (this.quality === 0) { this.renderer.shadowMap.autoUpdate = false; this.sun.shadow.intensity = 0; }
       this.resize();
     }
   }
@@ -662,7 +666,9 @@ export class Arena {
     }
   }
 
+  private gone = false;
   dispose() {
+    this.gone = true;
     this.off();
     this.words.forEach((w) => w.el.remove());
     this.trash.forEach((t) => t.dispose());

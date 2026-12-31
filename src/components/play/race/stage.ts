@@ -113,7 +113,9 @@ export class Turntable {
     this.emotes.dispose();
     this.env.dispose();
     this.r.dispose();
-    // The canvas may be handed straight back by React in development, so the
-    // context is left for the browser to collect.
+    // A phone needs this memory back before the game starts. In development React
+    // may hand the same canvas straight back, so only one that has left the page is let go.
+    const { r, canvas } = this;
+    setTimeout(() => { if (!canvas.isConnected) r.forceContextLoss(); }, 0);
   }
 }

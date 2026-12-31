@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { castOf } from "@/lib/play/race/cast";
 import type { Mood } from "@/lib/play/race/moods";
 import { DUR, HEARTS, ITEMS, PLATES_FOR_TREAT, type ItemId } from "@/lib/play/race/sim";
+import { makeRescue, whatHappened } from "../race/power";
 import { clockOffset, realtimeClient, useKeys, type Realtime } from "../hooks";
 import { Engine, type Flight, type Msg, type Note, type Quiz } from "../race/engine";
 import { iconUrl } from "../race/icons";
@@ -79,6 +80,10 @@ export function RaceGame({ view, run, busy, isHost, realtime, onExit }: GameProp
   const sound = useRef<Sound | null>(null);
   const [hud, setHud] = useState<Hud | null>(null);
   const [error, setError] = useState(false);
+  /** Goes up when the phone dropped the picture and it has to be made again. */
+  const [attempt, setAttempt] = useState(0);
+  const [rescue] = useState(() => makeRescue(() => setAttempt((n) => n + 1), () => setError(true)));
+  useEffect(() => rescue.stop, [rescue]);
   const [muted, setMuted] = useState(() => localStorage.getItem("play:race-muted") === "1");
   const [leaving, setLeaving] = useState(false);
 
@@ -135,10 +140,10 @@ export function RaceGame({ view, run, busy, isHost, realtime, onExit }: GameProp
         w = new World(canvas.current, labels.current, g);
       } catch (e) {
         console.error(e);
-        setError(true);
+        rescue.failed(e);
         return;
       }
-      undo.push(() => w.dispose());
+      undo.push(rescue.watch(canvas.current), () => w.dispose());
       const snd = new Sound(g);
       snd.muted = mute.current;
       undo.push(g.on((e) => snd.play(e)), () => snd.stop());
@@ -207,7 +212,7 @@ export function RaceGame({ view, run, busy, isHost, realtime, onExit }: GameProp
       sound.current = null;
       setHud(null);
     };
-  }, [realtime, roomId, meId, round]);
+  }, [realtime, roomId, meId, round, attempt, rescue]);
 
   // The server's word on who is out, who won, and whether it can still hear me.
   const outs = race.outs.map((o) => o.id).join();
@@ -255,12 +260,12 @@ export function RaceGame({ view, run, busy, isHost, realtime, onExit }: GameProp
   const body = (
     <div className="race" onContextMenu={(e) => e.preventDefault()}>
       {/* A canvas that has been let go of cannot be drawn on again, so every race gets its own. */}
-      <canvas key={round} ref={canvas} className="race__view" onPointerDown={down} onPointerMove={drag} onPointerUp={up} onPointerCancel={() => { touch.current = null; }} />
+      <canvas key={`${round}.${attempt}`} ref={canvas} className="race__view" onPointerDown={down} onPointerMove={drag} onPointerUp={up} onPointerCancel={() => { touch.current = null; }} />
       <div ref={labels} className="race__labels" aria-hidden />
 
       {error && (
         <div className="race__center">
-          <div className="sticker bg-[color:var(--yellow)] p-5 text-center font-bold">This browser can&apos;t draw the street in 3D. Try Chrome or Safari.</div>
+          <div className="sticker bg-[color:var(--yellow)] p-5 text-center font-bold">Your phone ran out of graphics memory. Close a few apps and tabs, then: <button type="button" className="btn mt-3 block w-full" onClick={() => location.reload()}>Try again</button><small className="mt-3 block opacity-60">{whatHappened()}</small></div>
         </div>
       )}
       {!hud && !error && (
