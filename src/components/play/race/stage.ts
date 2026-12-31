@@ -1,3 +1,4 @@
+import { early } from "./power";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { Mood } from "@/lib/play/race/moods";
@@ -53,6 +54,7 @@ export class Turntable {
     this.last = performance.now();
     const loop = (now: number) => {
       this.raf = requestAnimationFrame(loop);
+      if (early(now, this.last)) return;
       const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000));
       this.last = now;
       this.since += dt;

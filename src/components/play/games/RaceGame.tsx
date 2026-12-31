@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { castOf } from "@/lib/play/race/cast";
 import type { Mood } from "@/lib/play/race/moods";
 import { DUR, HEARTS, ITEMS, PLATES_FOR_TREAT, type ItemId } from "@/lib/play/race/sim";
-import { makeRescue, whatHappened } from "../race/power";
+import { early, makeRescue, whatHappened } from "../race/power";
 import { clockOffset, realtimeClient, useKeys, type Realtime } from "../hooks";
 import { Engine, type Flight, type Msg, type Note, type Quiz } from "../race/engine";
 import { iconUrl } from "../race/icons";
@@ -161,6 +161,7 @@ export function RaceGame({ view, run, busy, isHost, realtime, onExit }: GameProp
       let told = 0;
       const loop = (now: number) => {
         raf = requestAnimationFrame(loop);
+        if (early(now, last)) return;
         // After a slow load the first frame can be stamped before we began. Time must not run backwards.
         const dt = Math.max(0, Math.min(0.25, (now - last) / 1000));
         last = Math.max(last, now);

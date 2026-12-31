@@ -1,4 +1,4 @@
-import { powerOf, RATIO, type Power } from "./power";
+import { Pace, warm } from "./power";
 import * as THREE from "three";
 import { BEKCI, castOf, SCALE, speech } from "@/lib/play/race/cast";
 import { DISTRICT, DUR, entZ, ITEMS, quarterAt, QUARTERS, rng, TRACK, xOf, type ItemId } from "@/lib/play/race/sim";
@@ -149,10 +149,8 @@ export class World {
   private shake = 0;
   private flash = 0;
   private time = 0;
-  private quality: Power = powerOf();
-  private slowFor = 0;
-  private frames = 0;
-  private avg = 16;
+  private power = new Pace();
+  private get quality() { return this.power.quality; }
   private size = { w: 1, h: 1 };
   private off: () => void;
 
@@ -207,6 +205,7 @@ export class World {
 
     this.off = g.on((e) => this.react(e));
     this.resize();
+    void this.prepare(Promise.all(this.rigs.map((q) => q.ready)));
   }
 
   /* --- building ----------------------------------------------------------------------- */
@@ -396,8 +395,7 @@ export class World {
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
     this.size = { w, h };
-    const cap = RATIO[this.quality];
-    const ratio = Math.min(window.devicePixelRatio || 1, cap);
+    const ratio = this.power.ratio(w, h);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
     this.post.size(w, h, ratio, this.quality);
@@ -405,20 +403,19 @@ export class World {
     this.camera.aspect = w / h;
   }
 
-  /** Drops detail, never the other way, when a phone cannot keep up. */
+  /** Drops detail, never the other way, when a device cannot keep up. */
   private pace(dt: number) {
-    this.frames += 1;
-    if (this.frames < 40 || dt > 0.2) return;
-    this.avg += (dt * 1000 - this.avg) * 0.04;
-    this.slowFor = this.avg > 23 ? this.slowFor + dt : 0;
-    if (this.slowFor > 1.6 && this.quality > 0) {
-      this.quality = (this.quality - 1) as Power;
-      this.slowFor = 0;
-      this.avg = 16;
-      // Turning the light's shadow off outright would rebuild every material on the spot.
-      if (this.quality === 0) { this.renderer.shadowMap.autoUpdate = false; this.sun.shadow.intensity = 0; }
-      this.resize();
-    }
+    if (!this.drawn || !this.power.tick(dt)) return;
+    // Turning the light's shadow off outright would rebuild every material on the spot.
+    if (this.quality === 0) { this.renderer.shadowMap.autoUpdate = false; this.sun.shadow.intensity = 0; }
+    this.resize();
+  }
+  /** Nothing is shown until everything has been built once, or it has taken too long. */
+  private drawn = false;
+  private async prepare(dressed: Promise<unknown>) {
+    const late = new Promise((ok) => setTimeout(ok, 3500));
+    await Promise.race([dressed.then(() => (this.gone ? undefined : warm(this.renderer, this.scene, this.camera)), () => undefined), late]);
+    this.drawn = true;
   }
 
   frame(dt: number) {
@@ -454,6 +451,7 @@ export class World {
     (this.sky.material as THREE.ShaderMaterial).uniforms.time.value = this.time;
     this.mirror.uniforms.uTime.value = this.time;
     this.mirror.uniforms.uWet.value += ([0.46, 0.4, 0.62, 0.5, 0.44][quarterAt(f.d) % 5] - this.mirror.uniforms.uWet.value) * Math.min(1, dt);
+    if (!this.drawn) return;
     this.mirror.draw(this.renderer, this.scene, this.camera, this.sun, [this.road, ...this.rigs.flatMap((q) => (q.vibe ? [q.vibe.group] : [])), this.pools.puff[0].mesh]);
     this.post.render(dt, this.time);
   }
@@ -761,7 +759,9 @@ export class World {
     });
   }
 
+  private gone = false;
   dispose() {
+    this.gone = true;
     this.off();
     this.tags.forEach((t) => { t.el.remove(); t.say.remove(); });
     this.trash.forEach((t) => t.dispose());

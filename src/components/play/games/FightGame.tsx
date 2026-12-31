@@ -7,7 +7,7 @@ import { CAST, castOf } from "@/lib/play/race/cast";
 import type { Mood } from "@/lib/play/race/moods";
 import { CPU, DROPS, FLASH, HP, kitOf, specialsOf, superOf, WINS, XP } from "@/lib/play/fight/rules";
 import type { FightView } from "@/lib/play/types";
-import { makeRescue, whatHappened } from "../race/power";
+import { early, makeRescue, slowDriver, whatHappened } from "../race/power";
 import { clockOffset, realtimeClient, useKeys, type Realtime } from "../hooks";
 import { Arena } from "../fight/arena";
 import { Engine, type FightEvent, type Msg, type Stage } from "../fight/engine";
@@ -150,7 +150,8 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
       }
       undo.push(rescue.watch(canvas.current), () => a.dispose());
       const snd = new Sound(g);
-      snd.muted = mute.current;
+      snd.talk.show = a;
+      snd.mute(mute.current);
       undo.push(() => snd.stop());
       engine.current = g;
       sound.current = snd;
@@ -177,6 +178,7 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
         if (e.e === "perfect") later(1500, () => say("PERFECT!", "gold", 1700));
         if (e.e === "pick") say(DROPS[e.kind].name.toUpperCase(), "cyan", 1000, DROPS[e.kind].does);
         if (e.e === "full" && e.who === g.me) say("XP FULL!", "gold", 1300, "Use your power up");
+        if (e.e === "foil") say("BLOCKED!", "cyan", 1300, `${castOf(e.by.look).name}'s power is wasted`);
         if (e.e === "super") {
           const id = (ids += 1);
           setShout(null);
@@ -205,6 +207,7 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
       let told = 0;
       const loop = (now: number) => {
         raf = requestAnimationFrame(loop);
+        if (early(now, last)) return;
         const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
         last = Math.max(last, now);
         const n = Math.max(1, Math.ceil(dt / 0.02));
@@ -239,7 +242,6 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
         if (k === "j") g.press("punch");
         if (k === "k") g.press("kick");
         if (k === " ") g.press("power");
-        if (k === "q") g.swap();
       };
       const drop = () => { held.clear(); pad(); };
       window.addEventListener("keydown", onKey);
@@ -331,7 +333,7 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
           {canPlay && !hud.special && (
             <>
               {keys ? <div className="fight__keys" aria-hidden><span><kbd>A</kbd><kbd>D</kbd> walk</span><span><kbd>W</kbd> jump</span><span><kbd>S</kbd> duck</span></div> : <Stick sideways={sideways} onPad={(x, y) => { const g = engine.current; if (g) { g.pad.x = x; g.pad.y = y; } }} onJump={() => engine.current?.press("jump")} />}
-              <Buttons look={hud.f.find((x) => x.mine)?.look ?? ""} ace={hud.ace} onSwap={() => { touched(); engine.current?.swap(); }} powered={hud.powered} xp={hud.f.find((x) => x.mine)?.xp ?? 0} onPress={press} onBlock={(on) => { touched(); if (engine.current) engine.current.pad.block = on; }} />
+              <Buttons ace={hud.ace} powered={hud.powered} xp={hud.f.find((x) => x.mine)?.xp ?? 0} onPress={press} onBlock={(on) => { touched(); if (engine.current) engine.current.pad.block = on; }} />
             </>
           )}
           {!hud.playing && !done && <div className="fight__watch"><b>Watching.</b> {here?.watching ? <button type="button" disabled={busy} onClick={() => void run("seat", { watch: false })}>🥊 Fight the winner</button> : fight.queue.indexOf(meId) > 0 ? `You're number ${fight.queue.indexOf(meId) + 1} in line.` : "You fight the winner!"}</div>}
@@ -379,9 +381,10 @@ function Versus({ fight, meId, t }: { fight: FightView; meId: string; t: number 
             <span>{keys ? "⌨️ A D or arrows walk · W jumps · S ducks · J punch · K kick · L block · Space power" : "🕹️ walk · up jumps · down ducks"}</span>
             <span>👊 ×3 combo · 👇+👊 uppercut · 👇+🦶 sweep</span>
             <span>👉+🦶 <b>{kitOf(mine.look).sig.name}</b></span>
-            <span>⚡ fill your XP to unleash <b>{specialsOf(mine.look).map((id) => superOf(id).title).join(" or ")}</b></span>
+            <span>⚡ fill your XP to unleash <b>{specialsOf(mine.look).map((id) => superOf(id).title).join(" or ")}</b> · a block stops it</span>
           </>
         ) : <span>Best of three. Winner stays on.</span>}
+        {t !== null && slowDriver() && <span>🐢 This browser is not using your graphics chip. In its settings, search for &quot;graphics acceleration&quot; and turn it on.</span>}
         {t === null && <span className="opacity-70">Setting up the terrace…</span>}
       </div>
     </motion.div>
@@ -506,18 +509,15 @@ function Stick({ sideways, onPad, onJump }: { sideways: boolean; onPad: (x: -1 |
   );
 }
 
-function Buttons({ look, ace, onSwap, powered, xp, onPress, onBlock }: { look: string; ace: string; onSwap: () => void; powered: boolean; xp: number; onPress: (w: "punch" | "kick" | "power") => void; onBlock: (on: boolean) => void }) {
+function Buttons({ ace, powered, xp, onPress, onBlock }: { ace: string; powered: boolean; xp: number; onPress: (w: "punch" | "kick" | "power") => void; onBlock: (on: boolean) => void }) {
   const cb = useRef(onBlock);
   useEffect(() => { cb.current = onBlock; });
   const holding = useRef(false);
   useEffect(() => () => { if (holding.current) cb.current(false); }, []);
-  // For those with two: the one that is not on the button.
-  const other = specialsOf(look).find((id) => id !== ace);
   const hold = (on: boolean) => { holding.current = on; onBlock(on); };
   return (
     <div className="fight__buttons">
       <button type="button" className={`fight__btn fight__btn--power ${powered ? "fight__btn--lit" : ""}`} aria-label="Power" disabled={!powered} onPointerDown={() => powered && onPress("power")} style={{ "--xp": `${xp * 3.6}deg` } as React.CSSProperties}><i /><span>{superOf(ace).icon ?? "⚡"}<small>POWER</small></span><kbd>Space</kbd></button>
-      {other && <button type="button" className="fight__swap" aria-label={`Change your power to ${superOf(other).title}`} onPointerDown={onSwap}><span>🔄</span>{superOf(other).icon}<kbd>Q</kbd></button>}
       <button type="button" className="fight__btn fight__btn--block" aria-label="Block" onPointerDown={() => hold(true)} onPointerUp={() => hold(false)} onPointerCancel={() => hold(false)} onPointerLeave={() => holding.current && hold(false)}><span>🛡️<small>BLOCK</small></span><kbd>L</kbd></button>
       <button type="button" className="fight__btn fight__btn--kick" aria-label="Kick" onPointerDown={() => onPress("kick")}><span>🦶<small>KICK</small></span><kbd>K</kbd></button>
       <button type="button" className="fight__btn fight__btn--punch" aria-label="Punch" onPointerDown={() => onPress("punch")}><span>👊<small>PUNCH</small></span><kbd>J</kbd></button>
