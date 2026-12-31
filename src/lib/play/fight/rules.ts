@@ -318,6 +318,16 @@ export const SUPERS: Record<string, Super> = {
       [7.2, "a", "Ahh. So much better.", "en-GB"],
     ],
   },
+  beau: {
+    title: "NOT MY GIRLFRIEND", icon: "😡", dur: 10.2, hits: [[4.75, 5], [5.15, 5], [6.95, 4], [7.2, 4], [7.45, 4], [8.2, 13]],
+    lines: [
+      [0.1, "a", "TIME! Come here, baby!"],
+      [1.35, "v", "Time? What time?"],
+      [2.7, "b", "HOW DARE YOU HIT MY GIRLFRIEND?!"],
+      [5.55, "b", "THINK YOU'RE TOUGH?!"],
+      [8.75, "a", "That's my boyfriend."],
+    ],
+  },
   pins: {
     title: "NOBODY MOVE", icon: "🧷", dur: 9, hits: [[2.75, 6], [5.5, 5], [5.85, 5], [6.2, 5], [7.1, 14]],
     lines: [
@@ -354,7 +364,7 @@ export const superOf = (id: string): Super => SUPERS[id] ?? SUPERS.saddy;
 /** Which specials somebody has: two each, in turn. The first carries their name. */
 const PAIRS: Record<string, string[]> = {
   saddy: ["saddy", "biryani"], lilichka: ["lilichka", "lulu"], mujahid: ["mujahid", "dread"], jakho: ["jakho", "bus"], pleeboo: ["pleeboo", "ban"], nada: ["nada", "gift"],
-  time: ["time", "rewind"], moses: ["moses", "cook"], assel: ["assel", "crack"], aasiya: ["aasiya", "pins"], basim: ["basim", "smoke"], hafsa: ["aasiya", "pins"],
+  time: ["time", "rewind"], moses: ["moses", "cook"], assel: ["assel", "crack"], aasiya: ["aasiya", "beau"], basim: ["basim", "smoke"], hafsa: ["aasiya", "pins"],
 };
 export const specialsOf = (look: string): string[] => PAIRS[look] ?? [look];
 

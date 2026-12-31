@@ -37,7 +37,7 @@ const CLOSE: Record<string, [number, number, "by" | "to", number, number?][]> = 
   dread: [[1.45, 3.1, "by", 0.78], [6.6, 8.1, "to", 0.74], [9.4, 11.4, "to", 0.42]],
   lulu: [[2.95, 4.75, "to", 0.76], [6.05, 7.8, "by", 0.52, 4.3]],
   bus: [[5.15, 5.75, "to", 0.72]], ban: [[1.05, 2.9, "by", 0.86, 4.2]], gift: [[2.1, 3.1, "to", 0.62, 4.2]], rewind: [[3.55, 4, "to", 0.76]],
-  cook: [[1.05, 2, "by", 0.8, 4], [4.4, 6.2, "to", 0.76]], crack: [[1.05, 2.5, "by", 0.78, 3.6], [3.6, 5, "by", 0.4, 4.2]], pins: [[2.9, 4, "to", 0.5, 4.2]], basim: [[1.05, 2.45, "by", 0.7, 4], [2.45, 3.3, "to", 0.78]], smoke: [[1.05, 3.55, "by", 0.84, 3], [4.1, 5.1, "to", 0.86, 2.8]],
+  cook: [[1.05, 2, "by", 0.8, 4], [4.4, 6.2, "to", 0.76]], crack: [[1.05, 2.5, "by", 0.78, 3.6], [3.6, 5, "by", 0.4, 4.2]], pins: [[2.9, 4, "to", 0.5, 4.2]], beau: [[3, 4.4, "to", 0.8, 4.2], [5.55, 6.7, "to", 0.8, 4.2]], basim: [[1.05, 2.45, "by", 0.7, 4], [2.45, 3.3, "to", 0.78]], smoke: [[1.05, 3.55, "by", 0.84, 3], [4.1, 5.1, "to", 0.86, 2.8]],
   biryani: [[1.05, 2.5, "by", 0.64], [4.25, 5.65, "to", 0.68]],
 };
 
@@ -676,7 +676,7 @@ export class Arena {
     } else if (s && s.t < FLASH) {
       x = s.by.x; ly = tallOf(s.by) * 0.86; y = ly - 0.12; d = 2.7 - s.t * 0.5; side = s.by.face * 0.7; k = 16;
     } else if (s) {
-      d = s.id === "moses" ? 8 : s.id === "bus" ? 7.6 : s.id === "rewind" || s.id === "gift" || s.id === "crack" ? 6.6 : s.id === "assel" ? 8.4 : s.id === "jakho" || s.id === "saddy" || s.id === "lulu" ? 6 : 5.4;
+      d = s.id === "moses" ? 8 : s.id === "bus" ? 7.6 : s.id === "rewind" || s.id === "gift" || s.id === "crack" || s.id === "beau" ? 6.6 : s.id === "assel" ? 8.4 : s.id === "jakho" || s.id === "saddy" || s.id === "lulu" ? 6 : 5.4;
       x = s.at - (s.id === "moses" ? s.by.face * 0.9 : 0);
       ly = s.id === "assel" ? 1.95 : s.id === "time" || s.id === "rewind" || s.id === "bus" ? 1.75 : 1.5; y = 1.7 + (s.id === "jakho" ? 0.2 : 0);
       side = sin(s.t * 0.5) * 0.8;

@@ -94,6 +94,8 @@ export class Supers {
   private flames: THREE.Sprite[] = [];
   private lulu: Cat | null = null;
   private friend: Rig | null = null;
+  /** Aasiya's other half, for when somebody has laid a hand on her. */
+  private beau: Rig | null = null;
   /** For when he cooks for the whole room: a plate, what is on it, and a fire, each. */
   private plates: { plate: THREE.Object3D; rice: THREE.Object3D; fire: THREE.Sprite[] }[] = [];
   private slashes: THREE.Mesh[] = [];
@@ -344,6 +346,13 @@ export class Supers {
       this.junk.push(this.friend);
       this.group.add(this.friend.root);
     }
+    if (has("beau")) {
+      this.beau = buildRig(castOf("time"), { fine: true });
+      this.beau.root.visible = false;
+      this.junk.push(this.beau);
+      this.group.add(this.beau.root);
+      for (const [i, text] of ["SMACK!", "POW!", "OLÉ!!"].entries()) shout(`beau${i}`, text, [1.2, 1.3, 2.3][i], ["#fff3c0", "#ffd23f", "#ff5a2a"][i]);
+    }
     if (has("rewind")) {
       const face = new Shape().cyl(1.15, 1.15, 0.12, 0, 0, 0, 0xfff6e0, { rx: PI / 2, seg: 48 }).ring(1.17, 0.09, 0, 0, 0, 0xffc94a, { seg: 48, glow: -0.5 });
       for (let i = 0; i < 12; i += 1) { const a = (i / 12) * PI * 2; face.box(i % 3 ? 0.05 : 0.1, i % 3 ? 0.14 : 0.24, 0.03, sin(a) * 0.93, cos(a) * 0.93, 0.07, 0x1d1420, { rz: -a, r: 0 }); }
@@ -429,6 +438,7 @@ export class Supers {
     if (this.lulu) this.lulu.root.visible = false;
     if (this.pair) this.pair.twin.root.visible = this.pair.both.root.visible = false;
     if (this.friend) this.friend.root.visible = false;
+    if (this.beau) this.beau.root.visible = false;
     if (this.scarf) this.scarf.visible = false;
     this.late = null;
   }
@@ -441,7 +451,7 @@ export class Supers {
   /** Where the words go when it is not the fighter himself who says them. */
   head(double: boolean, out: THREE.Vector3): THREE.Vector3 | null {
     const p = this.pair;
-    const r = p?.both.root.visible ? p.both : double && p?.twin.root.visible ? p.twin : double && this.friend?.root.visible ? this.friend : null;
+    const r = p?.both.root.visible ? p.both : double && p?.twin.root.visible ? p.twin : double && this.friend?.root.visible ? this.friend : double && this.beau?.root.visible ? this.beau : null;
     return r ? this.mouth(r, out) : null;
   }
 
@@ -1407,6 +1417,46 @@ export class Supers {
             : { pose: jolt ? { ...HURT, lift: 0.12 } : t < 1.6 ? { tilt: 0.12 } : t < 3.6 ? { aL: 2, aR: 2, eL: 2.2, eR: 2.2, oL: 0.5, oR: 0.5, hL: -0.1, hR: -0.1, bow: 0.15, nod: 0.15 } : t < 5.2 ? { bow: 0.25, nod: 0.35, aL: 0.8, aR: 0.8, eL: 1.3, eR: 1.3, hL: 0.4, hR: 0.4, tilt: 0.1 } : SCARED, y: t > 5.2 ? abs(sin(t * 40)) * 0.05 : 0, mood: t < 1.6 ? "calm" : t < 3.6 ? "disgusted" : t < 5.2 ? "scared" : "shocked", snap: 22 },
         };
       }
+      case "beau": {
+        // She does not have to lift a finger. She only has to say his name.
+        const blows = [4.75, 5.15, 6.95, 7.2, 7.45, 8.2], end = 8.2, tall = you.look.tall * SCALE;
+        const here = step(1.95, 2.75, t), aside = step(1.9, 2.5, t);
+        const he = this.beau;
+        const px = lerp(bx - d * 6.5, vx - d * 1.02, here) - d * 0.35 * step(8.9, 9.3, t);
+        const jab = blows.findIndex((h) => t > h - 0.1 && t < h + 0.14);
+        if (he) {
+          he.root.visible = t > 1.9;
+          const ph = t * 17, wag = sin(t * 15);
+          const q: Q = t < 2.7 ? { bow: 0.35, lL: sin(ph) * 1.05, lR: -sin(ph) * 1.05, kL: -0.4 - max(0, cos(ph)) * 1.2, kR: -0.4 - max(0, -cos(ph)) * 1.2, aL: -sin(ph) * 1.1, aR: sin(ph) * 1.1, eL: 1.5, eR: 1.5, lift: abs(cos(ph)) * 0.1 }
+            // Right up in their face, both arms going.
+            : t < 4.4 ? { bow: 0.28 + wag * 0.04, nod: 0.05, aL: 1 + wag * 0.3, aR: 1 - wag * 0.3, oL: 0.55, oR: 0.55, eL: 1.1 - wag * 0.4, eR: 1.1 + wag * 0.4, lL: 0.35, kL: -0.3, lR: -0.3 }
+              : t < 4.65 ? { aR: 1.1, oR: 1.35, eR: 0.35, twist: -0.7 }
+                : t < 5.03 ? { aR: 1.55, oR: -0.45, eR: 0.2, twist: 0.65, bow: 0.12, lL: 0.35, lR: -0.35 }
+                  : t < 5.45 ? { aR: 1.35, oR: 0.95, eR: 0.15, twist: -0.6, bow: 0.05, lL: 0.35, lR: -0.35 }
+                    // One finger.
+                    : t < 6.8 ? { aR: 1.4 + wag * 0.1, eR: 0.35 - wag * 0.2, oR: 0.05, aL: 0.25, eL: 1.5, oL: 0.75, hL: -1, bow: 0.24, twist: 0.25, lL: 0.4, kL: -0.35, lR: -0.3 }
+                      : t < 7.65 ? JAB(jab % 2 === 0)
+                        : t < 8.08 ? { aR: -0.5, eR: 1.6, twist: -0.8, bow: 0.5, lL: 0.7, kL: -1.05, lR: -0.1, kR: -0.9 }
+                          : t < 8.7 ? { aR: 2.8, eR: 0.3, twist: 0.8, bow: -0.22, lift: 0.28 * sin(min(1, (t - 8.08) / 0.5) * PI), lL: 0.4, kL: -0.4, lR: -0.4 }
+                            : { ...FOLD, bow: -0.08, nod: -0.08, spin: 0.4, split: 0.12 };
+          applyPose(he, poseFrom(q), t < 2.7 ? 40 : 28, dt, { mood: t < 8.8 ? "fierce" : "proud", time, talk: (t > 2.7 && t < 4.6) || (t > 5.5 && t < 6.7), face: d as 1 | -1, x: px, y: 0, z: 0.08 });
+          if (t > 2 && t < 2.8 && Math.random() < dt * 50) fx.puff(px - d * 0.4, 0.12, 0.1, 0xe8dcc8, 0.3, 0.5, [-d * 1.5, 0.6, 0], 1.2);
+        }
+        if (this.first("skid", t > 2.7)) { fx.shake(0.7); fx.ring(px, 0.1, 0.1, 0xffffff, 4); for (let i = 0; i < 8; i += 1) fx.puff(px + d * 0.3, 0.12, 0.2, 0xe8dcc8, 0.35, 0.6, [d * (1 + Math.random() * 2), 0.5 + Math.random(), 0.3], 1.3); }
+        // Loud enough to feel.
+        const loud = (t > 2.8 && t < 4.4) || (t > 5.6 && t < 6.7);
+        if (loud && Math.random() < dt * 5) { fx.shake(0.32); fx.ring(px + d * 0.35, SCALE * 1.62, 0.3, 0xff5a2a, 1); }
+        blows.forEach((h, i) => { if (this.first(`b${i}`, t > h)) { fx.shake(i === 5 ? 1.3 : 0.45); fx.ring(vx - d * 0.2, tall * 0.85, 0.3, 0xffe14a, i === 5 ? 8 : 3); fx.star(vx, tall * 0.88, 0.3, d * 2, 2, i === 5 ? 1.4 : 0.9); fx.spark(vx - d * 0.2, tall * 0.85, 0.3, 0xffd23f, i === 5 ? 46 : 14, 7); } });
+        for (const [i, h, long] of [[0, 4.75, 0.6], [1, 6.95, 0.75], [2, end, 1.1]] as const) {
+          const k = (t - h) / long;
+          if (k > 0 && k < 1) this.show(`beau${i}`, vx - d * (i === 1 ? 0.7 : 0.1), tall + 0.35 + k * 0.3, 0.5, 0, 0, 0, min(1, k * 8) * (1 - step(0.75, 1, k)) + 0.01); else this.things[`beau${i}`].visible = false;
+        }
+        const struck = blows.slice(0, 5).findIndex((h) => hit(h, 0.2));
+        return {
+          by: { pose: t < 1.9 ? { aL: 1.9, aR: 1.9, eL: 2, eR: 2, oL: 0.45, oR: 0.45, hL: -0.25, hR: -0.25, bow: -0.12, nod: -0.15, look: 0.6, spin: 0.3 } : t < 2.8 ? { aR: 1.5, eR: 0.05, bow: 0.05, aL: 0.25, eL: 1.5, oL: 0.75, hL: -1 } : t < end ? { ...FOLD, nod: -0.08, spin: 0.35, tilt: 0.12 } : t < 8.75 ? { aL: 2.5, aR: 2.5, oL: 0.4, oR: 0.4, lift: abs(sin(t * 8)) * 0.18, spin: 0.35 } : { aL: 1.15, aR: 1.15, eL: 2, eR: 2, hL: -0.7, hR: -0.7, tilt: 0.2, spin: 0.5 }, x: -d * 0.55 * aside, z: -0.55 * aside, mood: t < 1.3 ? "shocked" : t < 2.8 ? "fierce" : t < end ? "smug" : "happy", snap: 18 },
+          to: t > end ? { ...fall(end), y: max(0, sin(min(1, (t - end) / 0.8) * PI)) * 1.6, x: d * min(1.3, (t - end) * 2.2) } : { pose: struck >= 0 ? { ...HURT, twist: struck % 2 ? 0.8 : -0.8, look: struck % 2 ? 0.5 : -0.5 } : t < 1.3 ? {} : t < 2.3 ? { aL: 1.15, eL: 1.7, nod: 0.25, tilt: 0.15 } : t < 4.75 ? { ...SCARED, bow: -0.3 } : t < 6.95 ? { ...SCARED, bow: -0.25, tilt: sin(t * 9) * 0.1 } : { bow: 0.1, roll: sin(t * 9) * 0.16, aL: 0.4, aR: 0.5 }, x: struck >= 0 ? d * 0.1 : 0, mood: t < 2.3 ? "calm" : t < 4.75 ? "scared" : t < 5.45 ? "shocked" : t < 6.95 ? "scared" : "dizzy", snap: 26 },
+        };
+      }
       case "pins": {
         // One of them was on the floor. The rest are about to be in you.
         const volleys = [5.5, 5.85, 6.2], end = 7.1, tall = you.look.tall * SCALE, mine = me.look.tall * SCALE;
@@ -1637,7 +1687,7 @@ export class Supers {
 
   /** Anybody who has to be sent for. */
   get ready() {
-    return Promise.all([...this.boys, ...(this.pair ? [this.pair.twin, this.pair.both] : []), ...(this.friend ? [this.friend] : [])].map((r) => r.ready));
+    return Promise.all([...this.boys, ...(this.pair ? [this.pair.twin, this.pair.both] : []), ...(this.friend ? [this.friend] : []), ...(this.beau ? [this.beau] : [])].map((r) => r.ready));
   }
 
   dispose() {

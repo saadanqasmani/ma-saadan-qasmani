@@ -135,9 +135,9 @@ export class Sound extends Synth {
     if (e.e === "super") this.talk.clear();
     if (e.e === "say") {
       if (e.quiet) return;
-      // Whoever came out of the box has a voice of her own.
-      const guest = e.double && this.g.special?.id === "gift";
-      const { voice, throat } = guest ? kitOf("hafsa") : e.who.kit;
+      // Whoever came out of the box has a voice of her own, and so does whoever came running.
+      const guest = e.double && GUESTS[this.g.special?.id ?? ""];
+      const { voice, throat } = guest ? kitOf(guest) : e.who.kit;
       this.talk.add({ text: e.text, who: e.who, double: e.double, voice: { ...voice, ...(e.lang ? { lang: e.lang } : {}), ...(e.double && !guest ? { pitch: voice.pitch * 1.25 } : {}) }, hz: throat, room: e.room ?? 9, long: e.long, wait: e.small ? 0 : 7 });
       return;
     }
@@ -207,6 +207,9 @@ export class Sound extends Synth {
   }
 }
 
+/** Who the extra person in a special is, for those who are not just another of the same. */
+const GUESTS: Record<string, string> = { gift: "hafsa", beau: "time" };
+
 const every = (from: number, to: number, gap: number, fn: (s: Sound, i: number) => void): Cue[] => Array.from({ length: Math.max(0, Math.floor((to - from) / gap)) }, (_, i) => [from + i * gap, (s: Sound) => fn(s, i)]);
 const inOrder = (...c: (Cue | Cue[])[]): Cue[] => (c.flatMap((x) => (typeof x[0] === "number" ? [x as Cue] : (x as Cue[])))).sort((a, b) => a[0] - b[0]);
 
@@ -250,6 +253,8 @@ const SCENES: Record<string, Cue[]> = {
   cook: inOrder(every(0.6, 6.8, 0.17, (s, i) => s.t(110 + ((i * 37) % 90), 260 + ((i * 53) % 160), 0.09, 0.16)), [0.4, (s) => { s.thud(0.9); s.ding(160, 0.9, 0.25); }], [1.6, (s) => s.mouth(130, 190, 0.6, 0.22, ["u", "o"], 0, 0.4)], [2.7, (s) => s.n(500, 0.25, 0.3, 1300)], [4.4, (s) => { s.n(900, 0.09, 0.35, 300); s.t(320, 120, 0.18, 0.3); }], ...[4.9, 5.5, 6.1].map((t, i): Cue => [t, (s) => { s.fart(0.3 + i * 0.1, 0.7, 70 + i * 14); s.mouth(210 + i * 50, 130, 0.4, 0.22, ["o", "u"], 0, 0.3); }]), [6.2, (s) => { s.t(180, 1500, 0.7, 0.22, "triangle"); s.n(400, 0.7, 0.3, 3000); }], [6.9, (s) => { s.boom(1.6); s.fart(0.8, 1.4, 60); s.n(3000, 0.5, 0.6, 200); }], [7.9, (s) => s.thud(1.2)]),
   // Do not listen with headphones.
   crack: inOrder(...[1.9, 1.98, 2.05, 2.11].map((t): Cue => [t, (s) => { s.n(2600, 0.03, 0.8, 1400); s.t(1500, 300, 0.03, 0.4, "square"); }]), ...[2.9, 2.96, 3.02].map((t): Cue => [t, (s) => { s.n(1700, 0.05, 0.9, 700); s.t(900, 160, 0.05, 0.5, "square"); }]), every(3.8, 5.15, 0.2, (s, i) => s.t(90 + i * 14, 100 + i * 16, 0.2, 0.12 + i * 0.02, "sawtooth")), [5.2, (s) => { for (let q = 0; q < 7; q += 1) { s.n(1500 - q * 150, 0.06, 0.8, 300, "bandpass", q * 0.045); s.t(700 - q * 70, 90, 0.06, 0.45, "square", q * 0.045); } s.boom(1.7); s.n(240, 1.2, 0.8, 60, "lowpass"); }], [5.55, (s) => s.mouth(520, 180, 0.9, 0.3, ["a", "u"])], [6.6, (s) => { s.boom(1.1); s.t(200, 1600, 0.5, 0.2); s.n(500, 0.6, 0.6, 2600); }], [7.55, (s) => s.thud(1.3)]),
+  // Running feet, shouting, and what comes after shouting.
+  beau: inOrder([0.1, (s) => { s.mouth(420, 620, 0.35, 0.3, ["a", "a"]); s.mouth(620, 480, 0.4, 0.3, ["i", "e"], 0.36); }], every(1.95, 2.7, 0.09, (s, i) => s.t(120, 55, 0.06, 0.18 + i * 0.03)), [2.7, (s) => { s.n(1800, 0.35, 0.5, 500); s.boom(0.6); }], ...[2.8, 5.6].map((t): Cue => [t, (s) => { s.mouth(170, 260, 0.7, 0.3, ["a", "a"], 0, 0.06); s.t(90, 140, 0.8, 0.25, "sawtooth"); }]), ...[4.62, 5.03, 6.85, 7.1, 7.35, 8.05].map((t): Cue => [t, (s) => s.whoosh(true)]), ...[4.75, 5.15].map((t): Cue => [t, (s) => { s.n(3200, 0.09, 0.8, 1400); s.t(900, 300, 0.06, 0.3, "square"); }]), [8.2, (s) => { s.boom(1.4); s.run([0, 4, 7, 12, 16], 392, 0.07, 0.4, 0.16, "sawtooth"); }]),
   // You could hear one drop.
   pins: inOrder([0.95, (s) => { s.ding(2637, 0.6, 0.2); s.ding(3136, 0.4, 0.12, 0.14); s.ding(2794, 0.3, 0.08, 0.24); }], [2.75, (s) => { s.t(2400, 600, 0.12, 0.3); s.mouth(420, 720, 0.7, 0.32, ["a", "e"]); }], every(3.1, 4.8, 0.4, (s) => s.thud(0.45)), every(4.1, 4.9, 0.05, (s, i) => s.ding(1760 + i * 90, 0.3, 0.07)), ...[5.5, 5.85, 6.2].map((t): Cue => [t, (s) => { for (let q = 0; q < 8; q += 1) { s.n(5200, 0.03, 0.35, 2600, "bandpass", q * 0.014); s.t(2600 + q * 90, 900, 0.03, 0.12, "sine", q * 0.014); } }]), [6.4, (s) => s.t(400, 1500, 0.4, 0.16, "sawtooth")], [7.1, (s) => { s.boom(1.1); s.ding(880, 1.6, 0.35); s.clack(); }], [7.65, (s) => s.ding(2637, 0.7, 0.12)]),
 };
