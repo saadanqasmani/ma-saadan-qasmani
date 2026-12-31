@@ -736,7 +736,7 @@
 .race-card:disabled img { filter: grayscale(0.8) brightness(0.7); }
 
 .race { position: fixed; inset: 0; z-index: 30; background: #2a1040; color: var(--paper); overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
-.race__view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.race__view { background: #2a1040; position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 .race__labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .race-tag { position: absolute; left: 0; top: 0; display: flex; gap: 6px; align-items: baseline; padding: 3px 9px; border-radius: 999px; background: rgba(18, 5, 31, 0.78); border: 2px solid rgba(255, 255, 255, 0.5); font-weight: 900; font-size: 14px; white-space: nowrap; will-change: transform; }
 .race-tag__d { font-size: 11px; color: var(--yellow); }
@@ -882,9 +882,6 @@
 .fight__btn--power { right: 78px; bottom: 100px; background: #3a2560; color: rgba(255, 255, 255, 0.65); }
 .fight__btn--power i { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(#2de2e6 var(--xp), transparent 0); -webkit-mask: radial-gradient(closest-side, transparent 80%, #000 82%); mask: radial-gradient(closest-side, transparent 80%, #000 82%); }
 .fight__btn--lit { color: var(--ink); background: radial-gradient(circle, #fff3b0, #ffd23f 45%, #ff3d9a); box-shadow: 0 5px 0 var(--ink), 0 0 26px #ffd23f; animation: race-ready 0.55s ease-in-out infinite; }
-.fight__swap { position: absolute; right: 156px; bottom: 122px; height: 40px; padding: 0 10px; display: flex; align-items: center; gap: 4px; border-radius: 99px; border: 3px solid var(--ink); background: var(--paper); box-shadow: 0 3px 0 var(--ink); font-size: 18px; pointer-events: auto; touch-action: none; }
-.fight__swap span { font-size: 13px; }
-.fight__swap:active { transform: translateY(3px); box-shadow: none; }
 .fight__stream { position: absolute; left: calc(14px + var(--sl)); bottom: calc(14px + var(--sb)); width: 240px; pointer-events: none; font-size: 13px; }
 .fight__stream ul { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; }
 .fight__stream li { width: fit-content; max-width: 100%; padding: 4px 10px; border-radius: 12px; background: rgba(18, 5, 31, 0.72); font-weight: 700; }
@@ -933,9 +930,7 @@
   .play-room > .play-pick { grid-column: 2; grid-row: 2 / span 4; }
 }
 kbd { font: 900 10px/1 inherit; font-family: inherit; }
-.fight__btn kbd, .fight__swap kbd, .race__item kbd { display: none; }
-.fight--keys .fight__btn kbd, .fight--keys .fight__swap kbd, .race__item kbd { position: absolute; top: -9px; left: 50%; transform: translateX(-50%); display: block; padding: 3px 7px; border-radius: 6px; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); font-size: 11px; font-weight: 900; }
-.race__item { position: relative; }
+.fight__btn kbd, .fight--keys .fight__btn kbd, .fight--keys .race__item { position: relative; }
 .fight__keys { position: absolute; left: calc(20px + var(--sl)); bottom: calc(20px + var(--sb)); display: flex; gap: 14px; padding: 9px 14px; border-radius: 14px; background: rgba(18, 5, 31, 0.6); font-size: 13px; font-weight: 800; pointer-events: none; }
 .fight__keys kbd { display: inline-block; margin-right: 3px; padding: 4px 7px; border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 12px; }
 

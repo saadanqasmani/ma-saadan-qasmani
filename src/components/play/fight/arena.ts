@@ -9,6 +9,7 @@ import { Mirror, Post, wet } from "../race/post";
 import { FEEL, Pool, SKY } from "../race/world";
 import { GRAVITY, type Engine, type Fighter, type FightEvent } from "./engine";
 import { aimOf, applyPose, headOf, LYING, poseFrom, poseOf } from "./poses";
+import { Pace, warm } from "../race/power";
 import { Supers, type Act, type Fx } from "./supers";
 
 /*
@@ -91,10 +92,8 @@ export class Arena {
   private flash = 0;
   private cheer = 0;
   private time = 0;
-  private quality = 2;
-  private slowFor = 0;
-  private frames = 0;
-  private avg = 16;
+  private power = new Pace();
+  private get quality() { return this.power.quality; }
   private size = { w: 1, h: 1 };
   private shift = [0, 0];
   private off: () => void;
@@ -130,7 +129,8 @@ export class Arena {
     this.sun = new THREE.DirectionalLight(0xff9a55, 3);
     this.sun.position.set(-6, 9, -13);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.setScalar(this.quality > 1 ? 2048 : 1024);
+    if (this.quality === 0) this.sun.castShadow = false;
     this.sun.shadow.radius = 3.6;
     const sc = this.sun.shadow.camera;
     sc.left = -11; sc.right = 11; sc.top = 9; sc.bottom = -9; sc.near = 1; sc.far = 40;
@@ -176,6 +176,7 @@ export class Arena {
     this.post.mood.fog.value = 0.004;
     this.off = g.on((e) => this.react(e));
     this.resize();
+    void this.prepare(this.ready);
   }
 
   /* --- the place ----------------------------------------------------------------------------- */
@@ -329,6 +330,13 @@ export class Arena {
         this.cheer = 1.4;
         break;
       }
+      case "foil": {
+        const x = e.who.x + e.who.face * 0.45;
+        this.burst(46, x, 1.35, 0.25, [0x7fe8ff, 0xffffff, 0x4ab8ff], 9);
+        this.ring(x, 1.3, 0.2, 0x7fe8ff, 3.6);
+        this.shake = max(this.shake, 0.5);
+        break;
+      }
       case "land": case "dash": for (let i = 0; i < 5; i += 1) this.puff(e.who.x + (Math.random() - 0.5) * 0.8, 0.1, 0.3, 0xd9b9a8, 0.4, 0.5, [(Math.random() - 0.5) * 3, 0.5, 0]); break;
       case "thud": this.shake = 1; this.ring(e.who.x, 0.1, 0, 0xffe3a0, 6); this.cheer = 2; bodyOf(this.rigs[e.who.seat]).hit("chest", new THREE.Vector3(0, 0.6, 0.2), 9); break;
       case "swing": if (e.a === "sig" && e.who.look === "mujahid") for (let i = 0; i < 22; i += 1) this.puff(e.who.x + (Math.random() - 0.5), 0.3 + Math.random() * 1.8, 0.3, [0x4a4f45, 0x5d6356, 0x3a3f36][i % 3], 0.8, 0.8, [(Math.random() - 0.5) * 3, 0.6, 0], 1.4); break;
@@ -340,19 +348,22 @@ export class Arena {
       case "ko": this.shake = 1; this.flash = 0.6; this.cheer = 5; break;
       case "win": this.cheer = 5; for (let i = 0; i < 40; i += 1) this.stars.push({ x: e.who.x + (Math.random() - 0.5) * 5, y: 5 + Math.random() * 2, z: (Math.random() - 0.5) * 2, vx: 0, vy: 0, vz: 0, s: 0.08 + Math.random() * 0.07, life: 3, age: 0, c: new THREE.Color([0xffd23f, 0xff3d9a, 0x2de2e6, 0xa6ff4d][i % 4]), grow: 0, spin: 3 + Math.random() * 4, fall: 1.6 }); break;
       case "enter": this.cheer = 2; break;
-      case "say": this.say(e.who, e.text, e.long, e.double); break;
-      case "round": this.words.forEach((w) => { w.until = 0; }); break;
     }
   }
-  private say(who: Fighter, text: string, long: number, double = false) {
+  /** Up until it is taken down again. */
+  say(who: Fighter, text: string, double = false) {
     const w = this.words.find((q) => q.who === who && Boolean(q.double) === double && q.until > this.time) ?? this.words.find((q) => q.until <= this.time) ?? this.words[0];
     w.who = who;
     w.double = double;
     w.el.dir = "auto";
-    w.until = this.time + long;
+    w.until = Infinity;
     w.el.textContent = text;
     // The lecture does not fit on one line.
     w.el.classList.toggle("fight-say--long", text.length > 34);
+  }
+
+  hush(who: Fighter) {
+    for (const w of this.words) if (w.who === who) w.until = this.time + 0.2;
   }
 
   /* --- every frame -------------------------------------------------------------------------------- */
@@ -361,25 +372,26 @@ export class Arena {
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
     this.size = { w, h };
-    const ratio = min(window.devicePixelRatio || 1, [1, 1.35, 2][this.quality]);
+    const ratio = this.power.ratio(w, h);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
     this.post.size(w, h, ratio, this.quality);
     this.mirror.size(w, h, ratio, this.quality);
     this.camera.aspect = w / h;
   }
+  /** Drops detail, never the other way, when a device cannot keep up. */
   private pace(dt: number) {
-    this.frames += 1;
-    if (this.frames < 40 || dt > 0.2) return;
-    this.avg += (dt * 1000 - this.avg) * 0.04;
-    this.slowFor = this.avg > 23 ? this.slowFor + dt : 0;
-    if (this.slowFor > 1.6 && this.quality > 0) {
-      this.quality -= 1;
-      this.slowFor = 0;
-      this.avg = 16;
-      if (this.quality === 0) this.renderer.shadowMap.autoUpdate = this.sun.castShadow = false;
-      this.resize();
-    }
+    if (!this.drawn || !this.power.tick(dt)) return;
+    // Turning the light's shadow off outright would rebuild every material on the spot.
+    if (this.quality === 0) { this.renderer.shadowMap.autoUpdate = false; this.sun.shadow.intensity = 0; }
+    this.resize();
+  }
+  /** Nothing is shown until everything has been built once, or it has taken too long. */
+  private drawn = false;
+  private async prepare(dressed: Promise<unknown>) {
+    const late = new Promise((ok) => setTimeout(ok, 3500));
+    await Promise.race([dressed.then(() => (this.gone ? undefined : warm(this.renderer, this.scene, this.camera)), () => undefined), late]);
+    this.drawn = true;
   }
 
   frame(real: number) {
@@ -405,6 +417,7 @@ export class Arena {
     (this.sky.material as THREE.ShaderMaterial).uniforms.time.value = this.time;
     this.mirror.uniforms.uTime.value = this.time;
     this.ferry.position.x = -70 + ((this.time * 1.6) % 160);
+    if (!this.drawn) return;
     this.mirror.draw(this.renderer, this.scene, this.camera, this.sun, [this.floor, this.water, this.pools.puff.mesh, ...this.rigs.flatMap((q) => (q.vibe ? [q.vibe.group] : []))]);
     this.post.render(real, this.time);
   }
@@ -662,7 +675,9 @@ export class Arena {
     }
   }
 
+  private gone = false;
   dispose() {
+    this.gone = true;
     this.off();
     this.words.forEach((w) => w.el.remove());
     this.trash.forEach((t) => t.dispose());
