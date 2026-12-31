@@ -5,8 +5,8 @@ export type GameId = "race" | "fight" | "who" | "cards" | "never" | "truth" | "m
 export const MAX_PLAYERS = 30;
 
 export const GAMES: { id: GameId; title: string; tag: string; min: number; max?: number }[] = [
-  { id: "race", title: "Biryani Run", tag: "Race through Istanbul. Throw a beer at a friend. Last one standing wins.", min: 2, max: 10 },
   { id: "fight", title: "Clash of Clowns", tag: "One on one. Open a room, invite somebody, or watch a fight.", min: 1, max: 20 },
+  { id: "race", title: "Biryani Run", tag: "Race through Istanbul. Throw a beer at a friend. Last one standing wins.", min: 2, max: 10 },
   { id: "run", title: "Don't Get Cooked", tag: "A giant biryani pot is chasing you. Own lane, own problems. Last one uncooked wins.", min: 1, max: 5 },
   { id: "who", title: "Who Am I?", tag: "Everyone knows who you are. Except you.", min: 2 },
   { id: "cards", title: "Cards Against Saadan's Biryani", tag: "Fill the blank. Be filthy. Win the judge.", min: 3 },

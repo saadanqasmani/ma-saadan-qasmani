@@ -40,7 +40,7 @@ export type Look = {
 };
 
 export const CAST: Look[] = [
-  { id: "lilichka", rests: "smug", name: "Lilichka", line: "Drop dead gorgeous. You'll do the dropping.", tall: 1.74, glamour: 0xffd86a },
+  { id: "lilichka", rests: "smug", name: "Lilichka", line: "I think I forgot to feed my cat.", tall: 1.74, glamour: 0xffd86a },
   { id: "jakho", rests: "smug", name: "Jakho", line: "Aura farming. Do not interrupt.", tall: 1.93, aura: 0x9a3dff },
   { id: "pleeboo", rests: "happy", name: "Pleeboo", line: "Live right now. Chat is losing it.", tall: 1.9 },
   { id: "nada", rests: "happy", name: "Nada", line: "Smiling the whole time she overtakes you.", tall: 1.6 },
