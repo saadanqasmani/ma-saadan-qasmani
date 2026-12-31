@@ -96,7 +96,7 @@ export type Kit = {
 export const KITS: Record<string, Kit> = {
   lilichka: {
     speed: 4.3, jump: 11.6, power: 1, reach: 1, weight: 0.95, style: "Karate", sig: { name: "Catwalk Kick", reach: 2.15 }, fin: { name: "Up, Up and Away", keys: ["lk", "rk", "lk", "rk"] }, voice: { pitch: 1.35, rate: 0.95 }, throat: 330,
-    enters: "Try not to stare.", wins: "And I didn't even smudge.", taunts: ["Cute.", "Mind the coat!", "Oops!"],
+    enters: "I'm your other mother.", wins: "And I didn't even smudge.", taunts: ["Cute.", "Mind the coat!", "Oops!"],
   },
   jakho: {
     speed: 3.7, jump: 11.2, power: 1.08, reach: 1.06, weight: 1.05, style: "Brazilian Jiu-Jitsu", sig: { name: "Hips Don't Lie", reach: 1.7, step: 2.6, dmg: 12, grab: "hip" }, fin: { name: "Airplane Mode", keys: ["lp", "lk", "rk", "lp"] }, voice: { pitch: 0.55, rate: 0.8 }, throat: 118,
