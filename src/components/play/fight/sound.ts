@@ -176,6 +176,9 @@ export class Sound extends Synth {
         if (at.fells) { this.boom(0.5); this.crowd(0.7); }
         return this.grunt(e.who, at.heavy ? "ow" : "hurt");
       }
+      case "knock": this.thud(e.last ? 1.35 : 0.85); if (e.last) this.crowd(1); return this.grunt(e.who, e.last ? "ow" : "hurt");
+      case "smoke": return this.n(700, 0.4, 0.5, 180);
+      case "finisher": this.whoosh(true); return this.crowd(1.1, 1.6);
       case "beat":
         if (e.soft) { this.run([3, 0, -5], 294, 0.16, 0.7, 0.14, "sine"); return this.grunt(e.who, "hurt"); }
         this.thud(e.last ? 1.4 : 0.95);
@@ -187,7 +190,6 @@ export class Sound extends Synth {
       case "thud": this.boom(1.1); this.thud(1.5); return this.crowd(1.2, 1.6);
       case "down": this.boom(0.55); return this.n(300, 0.25, 0.6, 100, "lowpass");
       case "rise": return this.grunt(e.who, "hurt");
-      case "guard": return this.n(1800, 0.06, 0.16, 1100);
       case "dash": return this.n(500, 0.2, 0.3, 2400);
       case "full": this.run([0, 5, 7, 12, 17], 392, 0.06, 0.35, 0.16, "sawtooth"); return this.ding(1568, 1, 0.14, 0.32);
       case "drop": this.t(1500, 500, 0.6, 0.1, "sine"); return this.ding(1200, 0.4, 0.08, 0.62);

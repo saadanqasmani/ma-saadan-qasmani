@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { GAMES, MAX_PLAYERS, maxPlayers, type FightRoom, type GameId, type RoomView } from "./types";
+import { isCast } from "./race/cast";
 import { hashToken, newPlayerToken, nudge, randomInt } from "./util";
 import * as who from "./games/who";
 import * as cards from "./games/cards";
@@ -389,7 +390,9 @@ async function roomOp(op: string, body: Body): Promise<Result> {
     requireHost(ctx);
     const min = GAMES.find((g) => g.id === ctx.room.game)?.min ?? 2;
     if (ctx.players.length < min) fail(`need-${min}`);
-    await startGame(ctx);
+    // Two people at one keyboard: who the second of them is.
+    const pal = String(body.pal ?? "");
+    await startGame(ctx, false, isCast(pal) ? pal : undefined);
   } else if (op === "look" && hasCast(ctx.room.game)) {
     await race.pick(ctx, String(body.look ?? ""));
   } else if (op === "seat" && ctx.room.game === "fight") {
@@ -437,7 +440,7 @@ async function roomOp(op: string, body: Body): Promise<Result> {
   return { view: await view(ctx) };
 }
 
-async function startGame(ctx: Ctx, again = false) {
+async function startGame(ctx: Ctx, again = false, pal?: string) {
   // A fresh game starts its rounds from 1 again, so last game's taps go.
   check(await ctx.db.from("play_guesses").delete().eq("room_id", ctx.room.id));
   check(await ctx.db.from("play_plays").delete().eq("room_id", ctx.room.id));
@@ -457,7 +460,7 @@ async function startGame(ctx: Ctx, again = false) {
     case "race":
       return race.start(ctx);
     case "fight":
-      return fight.start(ctx);
+      return fight.start(ctx, pal);
   }
 }
 

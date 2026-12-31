@@ -1,6 +1,7 @@
 import {
-  ATTACKS, BODY, CPU, DROP_STAYS, dropsFor, EDGE, ENTRANCE, HP, kitOf, OVER, READY, ROUND_SECONDS, specialsOf, superOf, WINS, XP,
+  ATTACKS, BODY, CPU, P2, DROP_STAYS, dropsFor, EDGE, ENTRANCE, HP, kitOf, OVER, READY, ROUND_SECONDS, specialsOf, superOf, WINS, XP,
   type AttackId, type Drop, type DropId, type Kit, GRAB, THUD, type Grab } from "@/lib/play/fight/rules";
+import { finOf, meAt, roomOf, themAt, type Spot } from "./finishers";
 import { castOf } from "@/lib/play/race/cast";
 import type { Mood } from "@/lib/play/race/moods";
 
@@ -69,8 +70,8 @@ export type Fighter = Corner & {
   heard: number;
   walk: number;
   /** In somebody's hands, or with somebody in theirs: how far into it. */
-  held: { t: number; k: Grab } | null;
-  grab: { t: number; k: Grab } | null;
+  held: Hold | null;
+  grab: Hold | null;
   /** Seconds since they last did anything at all. */
   still: number;
   /** Which way the last blow turned them: 1 to their left, -1 to their right. */
@@ -79,16 +80,21 @@ export type Fighter = Corner & {
   net?: { x: number; y: number; vx: number; vy: number; at: number } | null;
 };
 
+/** `at`: where the one doing it stood when it began. */
+export type Hold = { t: number; k: Grab; look: string; at: number };
+
 export type Special = { by: Fighter; to: Fighter; t: number; dur: number; at: number; next: number; said: number; id: string };
 
 export type FightEvent =
   | { e: "swing"; who: Fighter; a: AttackId }
   | { e: "hit"; who: Fighter; by: Fighter; a: AttackId; dmg: number; blocked: boolean; saved?: boolean }
-  | { e: "jump" | "land" | "step" | "down" | "rise" | "guard" | "full" | "enter" | "win" | "ko" | "dash" | "thud"; who: Fighter }
+  | { e: "jump" | "land" | "step" | "down" | "rise" | "full" | "enter" | "win" | "ko" | "dash" | "thud"; who: Fighter }
   | { e: "pick"; who: Fighter; kind: DropId }
   | { e: "drop"; drop: Drop }
   | { e: "super"; who: Fighter; id: string }
   | { e: "beat"; who: Fighter; i: number; last: boolean; soft?: boolean }
+  | { e: "finisher" | "smoke"; who: Fighter }
+  | { e: "knock"; who: Fighter; by: Fighter; spot: Spot; last: boolean }
   | { e: "foil"; who: Fighter; by: Fighter }
   | { e: "say"; who: Fighter; text: string; long: number; double?: boolean; lang?: string; /** Seconds until the next line of the script. */ room?: number; /** Only if nobody is speaking. */ small?: boolean }
   | { e: "round"; n: number; last: boolean }
@@ -96,7 +102,8 @@ export type FightEvent =
   | { e: "tick"; n: number };
 
 export type Pad = { x: -1 | 0 | 1; y: -1 | 0 | 1; block: boolean };
-type Press = "punch" | "kick" | "power" | "jump";
+/** Left punch, right punch, left kick, right kick. */
+export type Press = "lp" | "rp" | "lk" | "rk" | "power" | "jump";
 
 type Options = {
   corners: Corner[]; meId: string; seed: number; startAt: number; round: number; saveKey: string;
@@ -136,15 +143,22 @@ export class Engine {
   hold = 0;
   slow = 1;
   pad: Pad = { x: 0, y: 0, block: false };
-  private presses: { what: Press; at: number }[] = [];
+  /** The other half of the keyboard. */
+  pad2: Pad = { x: 0, y: 0, block: false };
+  readonly pal: Fighter | null;
+  private presses: { what: Press; at: number; seat: number }[] = [];
+  /** Which hand each of them hit with last. */
+  private hand: [Press, Press] = ["jump", "jump"];
+  /** How far into their combo each of them is, since when, and how much of it landed. */
+  readonly run = [{ n: 0, at: 0, hits: 0 }, { n: 0, at: 0, hits: 0 }];
   private listeners = new Set<(e: FightEvent) => void>();
   private entered = 0;
   private lastTick = 11;
   private lastSave = 0;
   private quiet = 0;
   private feels = new Map<number, { mood: Mood; until: number }>();
-  private life = 0;
-  private brain = { think: 0, plan: "" as "" | "in" | "out" | "wait", guard: 0 };
+  life = 0;
+  private brain = { think: 0, plan: "" as "" | "in" | "out" | "wait", guard: 0, string: 0 };
   private mail = [{ duel: 0, watch: 0, key: "", dirty: false }, { duel: 0, watch: 0, key: "", dirty: false }];
   private toldLost = false;
 
@@ -153,13 +167,14 @@ export class Engine {
 
   constructor(private o: Options) {
     const make = (c: Corner, seat: 0 | 1): Fighter => ({
-      ...c, seat, kit: kitOf(c.look), mine: c.id === o.meId || (c.id === CPU && o.corners.some((q) => q.id === o.meId)), cpu: c.id === CPU,
+      ...c, seat, kit: kitOf(c.look), mine: c.id === o.meId || ((c.id === CPU || c.id === P2) && o.corners.some((q) => q.id === o.meId)), cpu: c.id === CPU,
       x: seat ? START : -START, y: 0, vx: 0, vy: 0, prep: 0, toward: 0, face: seat ? -1 : 1, hp: HP, ghost: HP, xp: 0, act: null, actT: 0, acts: 0, landed: false, combo: 0, comboT: 0,
       block: false, crouch: false, stun: 0, hurtBy: null, down: 0, safe: 0, hot: 0, charm: false, ace: 0, losses: 0, taken: 0, heard: 0, walk: 0, held: null, grab: null, still: 0, side: 1,
     });
     this.f = [make(o.corners[0], 0), make(o.corners[1], 1)];
     this.me = this.f.find((x) => x.id === o.meId) ?? null;
-    if (this.me) try { this.me.ace = Number(localStorage.getItem(`play:ace:${this.me.look}`)) || 0; } catch { /* the first one, then */ }
+    this.pal = this.me ? (this.f.find((x) => x.id === P2) ?? null) : null;
+    for (const f of [this.me, this.pal]) if (f) try { f.ace = Number(localStorage.getItem(`play:ace:${f.look}`)) || 0; } catch { /* the first one, then */ }
     this.resume();
   }
 
@@ -216,8 +231,8 @@ export class Engine {
 
   /* --- what the thumbs say --------------------------------------------------------------- */
 
-  press(what: Press) {
-    this.presses.push({ what, at: this.life });
+  press(what: Press, who = this.me) {
+    if (who) this.presses.push({ what, at: this.life, seat: who.seat });
   }
   /** The special that is up next. */
   aceOf(f: Fighter) {
@@ -251,7 +266,7 @@ export class Engine {
       if (key !== m.key) { m.key = key; m.dirty = true; }
       const busy = Math.abs(f.vx) > 0.2 || f.y > 0 || f.act;
       // Nobody on the other end of a fight with the computer, except whoever is watching.
-      const duel = this.f.every((x) => !x.cpu);
+      const duel = this.f.some((x) => !x.mine);
       if (duel && this.life - m.duel > (m.dirty ? 0.085 : busy ? 0.13 : 0.45)) { this.o.send(this.stateOf(f), "duel"); m.duel = this.life; m.dirty = false; }
       // The free allowance is 100 a second for everyone together, and a message counts once for each who hears it.
       const every = Math.max(0.12, ((this.watchers + 1) * 2) / 42);
@@ -331,6 +346,7 @@ export class Engine {
     f.landed = true;
     const dmg = Math.round((a === "sig" ? (f.kit.sig.dmg ?? at.dmg) : at.dmg) * f.kit.power * (f.hot > 0 ? 1.4 : 1) * 10) / 10;
     this.earn(f, dmg * 1.6 * (v.block ? 0.4 : 1));
+    if (!v.block) this.run[f.seat].hits += 1;
     if (v.mine) this.take(v, f, a, dmg);
     else { this.owed[v.seat] = this.life; this.show(v, f, a, dmg); }
     this.tell({ k: "h", i: f.seat, a, d: dmg, r: this.round });
@@ -361,8 +377,12 @@ export class Engine {
     v.stun = blocked ? 0.08 : at.stun;
     v.hurtBy = a;
     v.grab = null;
-    const grab = a === "sig" && !blocked ? by.kit.sig.grab : undefined;
-    if (grab) { by.grab = { t: 0, k: grab }; by.act = null; by.vx = 0; v.held = { t: 0, k: grab }; v.down = GRAB * THUD + 1.35; v.vx = v.vy = v.y = 0; v.stun = 0; }
+    const grab = blocked ? undefined : a === "fin" ? "fin" : a === "sig" ? by.kit.sig.grab : undefined;
+    if (grab) {
+      by.grab = { t: 0, k: grab, look: by.look, at: by.x }; v.held = { ...by.grab }; by.act = null; by.vx = by.vy = by.y = 0;
+      v.face = by.face === 1 ? -1 : 1;
+      v.down = (grab === "fin" ? finOf(by.look).land : GRAB * THUD) + 1.35; v.vx = v.vy = v.y = 0; v.stun = 0;
+    }
     v.still = 0;
     if (!grab && !blocked && (at.fells || (v.y > 0.3 && heavy))) { v.down = 1.45; v.vy = a === "upper" ? 8.4 : a === "low" ? 2.6 : 4.6; v.y = Math.max(v.y, 0.01); }
     // Walls push back.
@@ -370,6 +390,7 @@ export class Engine {
     this.hold = blocked ? 0.04 : heavy ? 0.12 : 0.065;
     this.emit({ e: "hit", who: v, by, a, dmg: real, blocked });
     if (v.down > 0 && !grab) this.emit({ e: "down", who: v });
+    if (grab === "fin") this.emit({ e: "finisher", who: by });
   }
   private take(v: Fighter, by: Fighter, a: AttackId, dmg: number) {
     if (v.safe > 0 || v.down > 0) return;
@@ -397,7 +418,7 @@ export class Engine {
     else this.begin(f, x, id);
     // Next time the other one, even if that is in another fight.
     f.ace = (f.ace + 1) % specialsOf(f.look).length;
-    if (f === this.me) try { localStorage.setItem(`play:ace:${f.look}`, String(f.ace)); } catch { /* then every fight starts with the first */ }
+    if (f.mine && !f.cpu) try { localStorage.setItem(`play:ace:${f.look}`, String(f.ace)); } catch { /* then every fight starts with the first */ }
     this.tell({ k: "u", i: f.seat, r: this.round, x, b: blocked, m: id });
     return true;
   }
@@ -467,6 +488,8 @@ export class Engine {
     for (const f of this.f) Object.assign(f, {
       x: f.seat ? START : -START, y: 0, vx: 0, vy: 0, prep: 0, face: f.seat ? -1 : 1, hp: HP, ghost: HP, act: null, block: false, crouch: false, stun: 0, down: 0, safe: 0, hot: 0, charm: false, combo: 0, taken: 0, net: null, held: null, grab: null, still: 0, side: 1,
     });
+    for (const r of this.run) r.n = r.hits = 0;
+    this.brain.string = 0;
     this.special = null;
     this.clock = ROUND_SECONDS;
     this.gone.clear();
@@ -574,6 +597,7 @@ export class Engine {
     }
     this.late = 0;
     if (this.me) this.drive(this.me, this.pad);
+    if (this.pal) this.drive(this.pal, this.pad2);
     for (const f of this.f) if (f.cpu && f.mine) this.drive(f, this.think(f, dt));
     for (const f of this.f) {
       if (!f.mine) continue;
@@ -606,24 +630,28 @@ export class Engine {
   /** Turns thumbs (or the computer's idea of them) into a fighter. */
   private drive(f: Fighter, pad: Pad) {
     const v = this.other(f);
-    if (f === this.me) {
-      this.presses = this.presses.filter((p) => this.life - p.at < 0.2);
-      const p = this.presses[0];
+    if (!f.cpu) {
+      this.presses = this.presses.filter((p) => this.life - p.at < 0.26);
+      const p = this.presses.find((q) => q.seat === f.seat);
       if (p) {
-        const chain = f.act && ["p1", "p2"].includes(f.act) && f.actT > ATTACKS[f.act].to && p.what === "punch";
-        if (this.free(f) || chain) { if (this.command(f, p.what, pad)) this.presses.shift(); }
+        // One hand after the other, or a foot after a hand, without waiting for the first to come back.
+        const chain = (f.act === "p1" || f.act === "p2") && f.actT > ATTACKS[f.act].to && p.what !== "power" && p.what !== "jump" && p.what !== this.hand[f.seat] || this.flows(f, p.what);
+        if (this.free(f) || chain) { if (this.command(f, p.what, pad)) this.presses.splice(this.presses.indexOf(p), 1); }
       }
     }
     if (!this.free(f)) { f.block = f.block && f.stun > 0; return; }
     if (f.y <= 0) {
       f.face = v.x >= f.x ? 1 : -1;
-      const was = f.block;
-      f.block = pad.block;
-      if (f.block && !was) this.emit({ e: "guard", who: f });
+      // Going backwards is keeping your guard up, standing or ducking.
+      f.block = f.cpu ? pad.block : pad.x === -f.face;
       f.crouch = pad.y > 0;
-      // Behind a guard they still walk, only slower.
-      f.vx = f.crouch ? 0 : pad.x * f.kit.speed * (pad.x === f.face ? 1 : 0.8) * (f.block ? 0.6 : 1) * (f.hot > 0 ? 1.15 : 1);
+      f.vx = f.crouch ? 0 : pad.x * f.kit.speed * (pad.x === f.face ? 1 : 0.72) * (f.hot > 0 ? 1.15 : 1);
     }
+  }
+  /** The next blow of a combo that is landing: no need to wait for the last one to come back. */
+  private flows(f: Fighter, what: Press) {
+    const r = this.run[f.seat];
+    return r.n > 0 && r.hits > 0 && Boolean(f.act && f.y <= 0 && f.landed && f.actT > ATTACKS[f.act].to) && this.life - r.at < 1 && f.kit.fin.keys[r.n] === what;
   }
   private command(f: Fighter, what: Press, pad: Pad): boolean {
     if (what === "power") return this.power(f);
@@ -636,14 +664,28 @@ export class Engine {
     f.block = false;
     if (f.y > 0) { this.swing(f, "air"); return true; }
     f.face = this.other(f).x >= f.x ? 1 : -1;
-    if (what === "punch") {
+    const keys = f.kit.fin.keys, r = this.run[f.seat];
+    if (pad.y > 0 || this.life - r.at > 1) r.n = 0;
+    if (r.n === 0 || keys[r.n] !== what) { r.n = 0; r.hits = 0; }
+    r.n = keys[r.n] === what && pad.y <= 0 ? r.n + 1 : 0;
+    r.at = this.life;
+    if (r.n === 4) {
+      const earned = r.hits >= 2;
+      r.n = r.hits = 0;
+      if (earned) { this.hand[f.seat] = "jump"; f.combo = 0; this.swing(f, "fin"); return true; }
+    }
+    const last = this.hand[f.seat];
+    this.hand[f.seat] = what;
+    if (what === "lp" || what === "rp") {
       if (pad.y > 0) { this.swing(f, "upper"); f.crouch = false; return true; }
-      f.combo = f.comboT > 0 ? (f.combo % 3) + 1 : 1;
+      // Left, right, left (or the other way round) ends in something bigger.
+      f.combo = f.comboT > 0 && last !== what && (last === "lp" || last === "rp") ? f.combo + 1 : 1;
       f.comboT = 0.75;
-      this.swing(f, (["p1", "p2", "p3"] as const)[f.combo - 1]);
+      this.swing(f, f.combo > 2 ? "p3" : what === "lp" ? "p1" : "p2");
+      if (f.combo > 2) { f.combo = 0; this.hand[f.seat] = "jump"; }
       return true;
     }
-    this.swing(f, pad.y > 0 ? "low" : pad.x === f.face ? "sig" : "kick");
+    this.swing(f, pad.y > 0 ? "low" : what === "lk" ? "kick" : pad.x === f.face && r.n < 2 ? "sig" : "kick2");
     f.crouch = false;
     return true;
   }
@@ -657,6 +699,13 @@ export class Engine {
     // It learns as the rounds go by.
     const keen = 0.45 + this.round * 0.12 + v.losses * -0.05;
     if (v.act && v.actT < 0.06 && gap < 2.3 && Math.random() < keen * 0.5) b.guard = 0.35 + Math.random() * 0.3;
+    if (b.string > 0) {
+      // Halfway through a combo of its own.
+      const what = f.kit.fin.keys[4 - b.string];
+      if (gap > 2.4 || f.stun > 0 || f.down > 0 || (b.string < 4 && this.life - this.run[f.seat].at > 0.9)) b.string = 0;
+      else if (this.free(f) || this.flows(f, what)) { this.command(f, what, { x: 0, y: 0, block: false }); b.string -= 1; b.think = 0.3; }
+      return { x: 0, y: 0, block: false };
+    }
     if (this.free(f) && b.guard <= 0) {
       // It would rather not waste it on a guard, but it does not always look.
       if (f.xp >= XP && gap < 4 && Math.random() < dt * (v.block ? 0.25 : 1.5)) this.power(f);
@@ -664,20 +713,53 @@ export class Engine {
         b.think = 0.22 + Math.random() * (0.75 - keen * 0.5);
         const r = Math.random();
         const loot = this.live().find((d) => Math.abs(d.x - f.x) < Math.abs(d.x - v.x) + 1);
-        if (gap < 1.75 && r < 0.72) {
+        if (gap < 1.75 && Math.random() < 0.05 + this.round * 0.03) b.string = 4;
+        else if (gap < 1.75 && r < 0.72) {
           const pad: Pad = { x: 0, y: r < 0.1 ? 1 : 0, block: false };
-          this.command(f, r < 0.08 || r > 0.45 ? "kick" : "punch", r > 0.62 ? { ...pad, x: f.face } : pad);
+          const left = Math.random() < 0.5;
+          if (r < 0.08 || r > 0.45) this.command(f, r <= 0.62 && left ? "lk" : "rk", r > 0.62 ? { ...pad, x: f.face } : pad);
+          else this.command(f, this.hand[f.seat] === "lp" || (this.hand[f.seat] !== "rp" && !left) ? "rp" : "lp", pad);
           if (r > 0.1 && r <= 0.45 && Math.random() < 0.7) b.think = 0.16;
           b.plan = "";
         } else if (gap < 2.5 && r < 0.16) this.command(f, "jump", { x: f.face, y: 0, block: false });
         else b.plan = loot ? ((loot.x - f.x) * f.face > 0 ? "in" : "out") : gap > 1.7 ? (r < 0.85 ? "in" : "wait") : r < 0.86 ? "out" : "wait";
       }
-      if (f.y > 0.9 && !f.act && f.vy < 2 && gap < 1.8) this.command(f, "kick", { x: 0, y: 0, block: false });
+      if (f.y > 0.9 && !f.act && f.vy < 2 && gap < 1.8) this.command(f, "rk", { x: 0, y: 0, block: false });
     }
+    if (b.guard > 0) return { x: f.face === 1 ? -1 : 1, y: 0, block: true };
     return { x: b.plan === "in" && gap > 1.3 ? f.face : b.plan === "out" ? (f.face === 1 ? -1 : 1) : 0, y: 0, block: b.guard > 0 };
   }
 
+  /** One finisher, second by second. */
+  private finish(f: Fighter, h: Hold, dt: number) {
+    const fin = finOf(h.look), by = f.grab ? f : this.other(f);
+    const was = h.t;
+    h.t += dt;
+    // With a wall in the way, they make room as they go.
+    const [back, front] = roomOf(fin);
+    const a = by.face === 1 ? -EDGE - back : -EDGE + front, b = by.face === 1 ? EDGE - front : EDGE + back;
+    const goal = a > b ? (a + b) / 2 : Math.max(a, Math.min(b, h.at));
+    const at = h.at + (goal - h.at) * Math.min(1, h.t / 0.6);
+    f.vx = f.vy = 0; f.stun = 0; f.act = null; f.block = f.crouch = false; f.prep = 0;
+    if (f.grab) {
+      const [x, y] = meAt(fin, h.t);
+      f.x = at + f.face * x; f.y = y;
+      const v = this.other(f);
+      fin.beats.forEach(([t, , spot], i) => { if (was < t && h.t >= t) { this.hold = Math.max(this.hold, i === fin.beats.length - 1 ? 0.09 : 0.03); this.emit({ e: "knock", who: v, by: f, spot, last: i === fin.beats.length - 1 }); } });
+      for (const t of fin.smoke ?? []) if (was < t && h.t >= t) this.emit({ e: "smoke", who: f });
+      if (h.t >= fin.dur) { f.grab = null; f.y = 0; }
+      return;
+    }
+    f.down -= dt;
+    const p = themAt(fin, h.t);
+    const to = at + by.face * p.x, k = Math.min(1, h.t / 0.12);
+    f.x += (to - f.x) * k; f.y = p.y * k;
+    if (h.t >= fin.land) { f.held = null; f.y = 0; this.hold = 0.1; this.emit({ e: "down", who: f }); this.emit({ e: "thud", who: f }); }
+  }
+
   private move(f: Fighter, dt: number) {
+    if (f.held?.k === "fin") return this.finish(f, f.held, dt);
+    if (f.grab?.k === "fin") return this.finish(f, f.grab, dt);
     if (f.grab) { f.grab.t += dt / GRAB; f.vx = 0; if (f.grab.t >= 1 || f.down > 0) f.grab = null; }
     if (f.held) {
       // Goes where the hands take them.
