@@ -1,34 +1,35 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PlayerRow } from "./server";
-import type { RunLines } from "./types";
-import { shuffle } from "./util";
+import type { Lines } from "./types";
+import { randomInt, shuffle } from "./util";
 
 /*
  * What Biryani Run knows about the people playing it.
  *
  * None of it is in this repository, which is public. It is one row in
- * play_content, and without that row the race simply starts with no trivia.
+ * play_content, and without that row the bekci asks general knowledge only.
  */
 
-type Person = { name: string; nick?: string; lines?: RunLines };
+type Person = { name: string; nick?: string; lines?: Lines };
 type Question = {
   q: string;
-  /** Written in any order; the right one is named by `answer`. */
   options: string[];
+  /** One of the options. */
   answer: string;
-  /** Said once the answer is out. */
+  /** Said once it has been answered. */
   note?: string;
-  /** Who it is about, by name. They sit it out and get the point. */
+  /** Who it is about, by name. They are never asked it. */
   about?: string[];
-  /** "vote": what the group said, so everybody has to guess. */
+  /** "vote": what the group said about itself, so anyone can be asked. */
   kind?: "vote";
 };
 type Friends = { people: Person[]; questions: Question[] };
 
-export type Asked = { q: string; options: string[]; answer: number; note: string | null; about: string[] };
+export type Ask = { q: string; right: string; wrong: string; note?: string; about?: string[] };
 
-export const QUIZ_LENGTH = 4;
+/** More than anyone is ever caught in one race. */
+const POOL = 24;
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -39,22 +40,21 @@ export async function loadFriends(db: SupabaseClient): Promise<Friends | null> {
   return value as Friends;
 }
 
-export function personFor(friends: Friends, player: PlayerRow): Person | undefined {
-  return friends.people.find((p) => same(p.name, player.name) || (p.nick && same(p.nick, player.name)));
+/** They may have typed their name or their nickname. */
+export function personFor(friends: Friends, name: string): Person | undefined {
+  return friends.people.find((p) => same(p.name, name) || (p.nick && same(p.nick, name)));
 }
 
-/** Half about people in the room when there are any, half what the group voted. */
-export function pickQuestions(friends: Friends, players: PlayerRow[]): Asked[] {
-  const here = new Map(players.map((p) => [personFor(friends, p)?.name.toLowerCase(), p.id]));
-  const idsIn = (q: Question) => (q.about ?? []).flatMap((n) => here.get(n.toLowerCase()) ?? []);
-  const good = friends.questions.filter((q) => q.options.includes(q.answer));
-  const votes = shuffle(good.filter((q) => q.kind === "vote"));
-  const facts = shuffle(good.filter((q) => q.kind !== "vote"));
-  facts.sort((a, b) => Number(idsIn(b).length > 0) - Number(idsIn(a).length > 0));
-  const half = Math.ceil(QUIZ_LENGTH / 2);
-  const mix = [...facts.slice(0, half), ...votes.slice(0, half), ...facts.slice(half), ...votes.slice(half)].slice(0, QUIZ_LENGTH);
-  return shuffle(mix).map((q) => {
-    const options = shuffle(q.options);
-    return { q: q.q, options, answer: options.indexOf(q.answer), note: q.note ?? null, about: q.kind === "vote" ? [] : idsIn(q) };
-  });
+/** Two options each, like everything he asks. `about` becomes player ids. */
+export function pickAsks(friends: Friends, players: PlayerRow[]): Ask[] {
+  const idsOf = (name: string) => players.filter((p) => personFor(friends, p.name)?.name === name).map((p) => p.id);
+  return shuffle(friends.questions.filter((q) => q.options.includes(q.answer) && q.options.length > 1))
+    .slice(0, POOL)
+    .map((q) => {
+      const wrong = q.options.filter((o) => o !== q.answer);
+      return {
+        q: q.q, right: q.answer, wrong: wrong[randomInt(wrong.length)], note: q.note,
+        about: q.kind === "vote" ? [] : (q.about ?? []).flatMap(idsOf),
+      };
+    });
 }

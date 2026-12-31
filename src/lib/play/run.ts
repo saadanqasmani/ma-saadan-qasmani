@@ -1,5 +1,5 @@
 /*
- * Biryani Run: the rules every phone and the server agree on.
+ * Don't Get Cooked: the rules every phone and the server agree on.
  *
  * Five lanes down one Istanbul street, one runner in each, three tracks per
  * lane to dodge between. Everything that has to look the same on every phone

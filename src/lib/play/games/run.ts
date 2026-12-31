@@ -1,13 +1,13 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { RunLines, RunQuiz, RunView } from "../types";
-import { loadFriends, personFor, pickQuestions, type Asked } from "../friends";
+import type { Lines, RunQuiz, RunView } from "../types";
+import { loadFriends, personFor } from "../friends";
 import { ASK_MS, LANE_ORDER, SLOT_MS, potAt } from "../run";
 import { bySeat, check, fail, requireHost, saveRoom, savePlayer, type Ctx, type PlayerRow, type RoomRow } from "../server";
-import { randomInt } from "../util";
+import { randomInt, shuffle } from "../util";
 
 /*
- * Biryani Run.
+ * Don't Get Cooked.
  *
  * The race itself happens on the phones: each one runs its own runner and
  * tells the others over a broadcast channel. The server only holds what must
@@ -35,11 +35,31 @@ const EMPTY_MS = 45000;
 /** Metres past a runner the pot may be before the server calls it. */
 const POT_GRACE = 60;
 
-type State = { seed: number; startAt: number; lanes: Record<string, number>; winner: string | null; quiz: Asked[]; quizFrom: number; tags: Record<string, string>; lines: Record<string, RunLines> };
+type State = { seed: number; startAt: number; lanes: Record<string, number>; winner: string | null; quiz: Asked[]; quizFrom: number; tags: Record<string, string>; lines: Record<string, Lines> };
 
 function state(ctx: Ctx): State {
   const s = ctx.room.state as Partial<State>;
   return { seed: s.seed ?? 1, startAt: s.startAt ?? 0, lanes: s.lanes ?? {}, winner: s.winner ?? null, quiz: s.quiz ?? [], quizFrom: s.quizFrom ?? 0, tags: s.tags ?? {}, lines: s.lines ?? {} };
+}
+
+type Asked = { q: string; options: string[]; answer: number; note: string | null; about: string[] };
+const QUIZ_LENGTH = 4;
+
+/** Half about people in the room when there are any, half what the group voted. */
+function pickQuestions(friends: NonNullable<Awaited<ReturnType<typeof loadFriends>>>, players: PlayerRow[]): Asked[] {
+  const here = new Map(players.map((p) => [personFor(friends, p.name)?.name.toLowerCase(), p.id]));
+  const good = friends.questions
+    .filter((q) => q.options.includes(q.answer))
+    .map((q) => ({ ...q, ids: q.kind === "vote" ? [] : (q.about ?? []).flatMap((n) => here.get(n.toLowerCase()) ?? []) }));
+  const votes = shuffle(good.filter((q) => q.kind === "vote"));
+  const facts = shuffle(good.filter((q) => q.kind !== "vote"));
+  facts.sort((a, b) => Number(b.ids.length > 0) - Number(a.ids.length > 0));
+  const half = Math.ceil(QUIZ_LENGTH / 2);
+  const mix = [...facts.slice(0, half), ...votes.slice(0, half), ...facts.slice(half), ...votes.slice(half)].slice(0, QUIZ_LENGTH);
+  return shuffle(mix).map((q) => {
+    const options = shuffle(q.options);
+    return { q: q.q, options, answer: options.indexOf(q.answer), note: q.note ?? null, about: q.ids };
+  });
 }
 
 /** A fresh start opens with trivia; "race again" goes straight to the gun. */
@@ -49,9 +69,10 @@ export async function start(ctx: Ctx, trivia: boolean) {
   const tags: State["tags"] = {};
   const lines: State["lines"] = {};
   for (const p of ctx.players) {
-    const person = friends && personFor(friends, p);
+    const person = friends && personFor(friends, p.name);
     if (person?.nick) tags[p.id] = person.nick;
-    if (person?.lines) lines[p.id] = person.lines;
+    // Nobody gets arrested here. There is a pot.
+    if (person?.lines) lines[p.id] = { ...person.lines, out: person.lines.out?.replace("arrested", "cooked") };
   }
   // A moment for the street to load before the first question.
   const quizFrom = Date.now() + 3000;

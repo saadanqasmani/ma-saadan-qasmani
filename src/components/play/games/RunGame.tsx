@@ -13,7 +13,7 @@ import { Avatar, Confetti, colorOf } from "../ui";
 import { WinnerActions, playerMap, type GameProps } from "./common";
 
 /*
- * Biryani Run on one phone: the canvas, the buttons over it, and the wires.
+ * Don't Get Cooked on one phone: the canvas, the buttons over it, and the wires.
  *
  * Runners talk to each other over a broadcast channel. The server hears from
  * each phone every few seconds, and is told once when it is cooked.

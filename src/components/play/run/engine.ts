@@ -3,7 +3,7 @@ import {
   ITEMS, ITEM_KINDS, LANES, OBSTACLES, TRACK_W, buildLane, isThrowable, laneX, obstacleZ, paceAt, potAt, trackX,
   type ItemKind, type LaneMap, type Obstacle, type ObstacleKind,
 } from "@/lib/play/run";
-import type { RunLines } from "@/lib/play/types";
+import type { Lines } from "@/lib/play/types";
 import { GROUP_COLOR, iconUrl } from "./icons";
 import { U, bend, canvasTexture, disposeTree, softDot, worldMaterial } from "./gfx";
 import { Pot, bowlGeometry, obstacleGeometry, throwGeometry } from "./models";
@@ -20,7 +20,7 @@ import { World } from "./world";
  * what their phone last said, carried forward at the speed they were going.
  */
 
-export type Racer = { id: string; name: string; color: string; lane: number; lines?: RunLines };
+export type Racer = { id: string; name: string; color: string; lane: number; lines?: Lines };
 
 export type Msg =
   | { e: "s"; l: number; d: number; v: number; k: number; y: number; f: number }

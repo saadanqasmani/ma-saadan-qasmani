@@ -1,9 +1,13 @@
 /** Shapes shared by the game server and the phones. */
 
-export type GameId = "who" | "cards" | "never" | "truth" | "mafia" | "run";
+export type GameId = "race" | "fight" | "who" | "cards" | "never" | "truth" | "mafia" | "run";
+
+export const MAX_PLAYERS = 30;
 
 export const GAMES: { id: GameId; title: string; tag: string; min: number; max?: number }[] = [
-  { id: "run", title: "Biryani Run", tag: "Race through Istanbul. Last one uncooked wins.", min: 1, max: 5 },
+  { id: "race", title: "Biryani Run", tag: "Race through Istanbul. Throw a beer at a friend. Last one standing wins.", min: 2, max: 10 },
+  { id: "fight", title: "Clash of Clowns", tag: "One on one. Open a room, invite somebody, or watch a fight.", min: 1, max: 20 },
+  { id: "run", title: "Don't Get Cooked", tag: "A giant biryani pot is chasing you. Own lane, own problems. Last one uncooked wins.", min: 1, max: 5 },
   { id: "who", title: "Who Am I?", tag: "Everyone knows who you are. Except you.", min: 2 },
   { id: "cards", title: "Cards Against Saadan's Biryani", tag: "Fill the blank. Be filthy. Win the judge.", min: 3 },
   { id: "never", title: "Never Has Saadan Ever", tag: "One line, secret answers. Guess who has. Story time.", min: 3 },
@@ -11,7 +15,7 @@ export const GAMES: { id: GameId; title: string; tag: string; min: number; max?:
   { id: "mafia", title: "Mafia", tag: "Someone here is lying. Find them before dawn.", min: 5 },
 ];
 
-export const MAX_PLAYERS = 30;
+export const maxPlayers = (game: GameId) => GAMES.find((g) => g.id === game)?.max ?? MAX_PLAYERS;
 
 export type PublicPlayer = {
   id: string;
@@ -19,6 +23,34 @@ export type PublicPlayer = {
   color: number;
   score: number;
   isHost: boolean;
+  /** Biryani Run and Clash of Clowns: the character they have picked. */
+  look?: string;
+  /** Clash of Clowns: here for the show, not in the line to fight. */
+  watching?: boolean;
+};
+
+/** One fight room, as seen from outside. */
+export type FightRoom = {
+  code: string;
+  phase: string;
+  host: string;
+  /** Whoever is in the ring, or sitting down to be. */
+  fighters: { name: string; look: string | null }[];
+  watching: string[];
+};
+
+export type FightView = {
+  phase: "fight" | "done";
+  round: number;
+  seed: number;
+  startAt: number;
+  /** Left corner, right corner. The second may be the computer. */
+  fighters: { id: string; name: string; color: number; look: string }[];
+  queue: string[];
+  lost: string | null;
+  streak: number;
+  /** Somebody says they cannot hear me. */
+  asked: boolean;
 };
 
 export type WhoView = {
@@ -109,9 +141,6 @@ export type MafiaView = {
   mafiaCount: number;
 };
 
-/** Said about a runner in the race. All optional. */
-export type RunLines = { first?: string; out?: string; win?: string };
-
 export type RunQuiz = {
   /** When the first question opens, by the server's clock. */
   from: number;
@@ -145,11 +174,33 @@ export type RunView = {
   quiz: RunQuiz | null;
   /** Nicknames over the runners, by player. */
   tags: Record<string, string>;
-  lines: Record<string, RunLines>;
+  lines: Record<string, Lines>;
   /** How far I had got when this phone last reported in. */
   metres: number;
   out: { id: string; place: number; metres: number }[];
   winnerId: string | null;
+};
+
+/** Said about somebody in the two races. All optional. */
+export type Lines = { first?: string; out?: string; win?: string };
+
+export type RaceView = {
+  phase: "race" | "done";
+  round: number;
+  /** Builds the street, the same on every phone. */
+  seed: number;
+  /** The starting gun, on the server's clock. */
+  startAt: number;
+  /** Who starts where, left to right. */
+  lanes: { id: string; name: string; color: number; look: string; lines?: Lines }[];
+  /** What the bekci may ask me about my friends. Never about myself. */
+  asks: { q: string; right: string; wrong: string; note?: string }[];
+  /** Who has fallen, first to fall first. */
+  outs: { id: string; dist: number }[];
+  /** Someone thinks my phone has gone quiet, and I should say I'm here. */
+  asked: boolean;
+  /** Once it is over: the winner first. */
+  order: { id: string; dist: number }[];
 };
 
 export type RoomView = {
@@ -162,4 +213,6 @@ export type RoomView = {
   truth?: TruthView;
   mafia?: MafiaView;
   run?: RunView;
+  race?: RaceView;
+  fight?: FightView;
 };
