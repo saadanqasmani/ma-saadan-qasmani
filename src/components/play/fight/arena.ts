@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { ATTACKS, DROP_STAYS, ENTRANCE, FLASH, superOf, type AttackId, type DropId } from "@/lib/play/fight/rules";
+import { ATTACKS, DROP_STAYS, kicks, ENTRANCE, FLASH, superOf, type AttackId, type DropId } from "@/lib/play/fight/rules";
 import { castOf, SCALE } from "@/lib/play/race/cast";
 import type { Mood } from "@/lib/play/race/moods";
 import { bend, cobbles, garlandShape, houseShape, makePaint, Shape, skylineShape } from "../race/models";
@@ -303,7 +303,7 @@ export class Arena {
     const aim = aimOf(by);
     const mark = this.marks[by.seat];
     const true_ = aim && Math.abs(mark.x - v.x) < 0.9;
-    const y = true_ ? mark.y : v.y + tall * (at.low ? 0.15 : a === "kick" || a === "sig" ? 0.62 : v.crouch ? 0.6 : 0.86);
+    const y = true_ ? mark.y : v.y + tall * (at.low ? 0.15 : kicks(a) || a === "sig" ? 0.62 : v.crouch ? 0.6 : 0.86);
     const x = true_ ? mark.x + by.face * 0.08 : v.x - by.face * 0.25;
     const dir = this.limbV[by.seat].clone().multiply(new THREE.Vector3(by.face, 1, 1));
     dir.x = max(dir.x, 2, Math.abs(dir.z) * 1.2);
@@ -445,14 +445,16 @@ export class Arena {
             body[`shin${near}`].getWorldPosition(mark);
             if (f.act === "low") mark.lerp(body[`foot${near}`].getWorldPosition(y), 0.72);
             mark.x -= face * 0.13;
-          } else if (f.act === "kick" || limb.startsWith("shin") || (f.act === "sig" && limb.startsWith("fore"))) {
+          } else if (kicks(f.act) || limb.startsWith("shin") || (f.act === "sig" && limb.startsWith("fore"))) {
             body.hips.getWorldPosition(mark); body.chest.getWorldPosition(y);
             mark.lerp(y, 0.6); mark.x -= face * 0.25;
           } else {
             body.head.getWorldPosition(mark);
             mark.y += f.act === "upper" ? 0 : 0.08; mark.x -= face * 0.2;
           }
-          if (limb.startsWith("shin") || limb.startsWith("fore")) mark.x += face * 0.12;
+          // A knee has only the thigh behind it: aimed at the front of them, or the rest arrives as well.
+          if (limb.startsWith("shin")) mark.x -= face * 0.1;
+          if (limb.startsWith("fore")) mark.x += face * 0.12;
         }
         const foot = limb.startsWith("foot") || limb.startsWith("shin"), side = limb.slice(-1) as "L" | "R";
         const root = own[`${foot ? "leg" : "arm"}${side}`].getWorldPosition(this.at2);

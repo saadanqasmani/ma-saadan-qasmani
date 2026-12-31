@@ -26,7 +26,7 @@ let stands = 1;
 let coming: Promise<void> | null = null;
 
 export function loadMoves(): Promise<void> {
-  coming ??= fetch("/play/race/moves.bin")
+  coming ??= fetch("/play/race/moves.bin?2")
     .then((r) => { if (!r.ok) throw new Error("moves"); return r.arrayBuffer(); })
     .then((b) => {
       const n = new DataView(b).getUint32(0, true);

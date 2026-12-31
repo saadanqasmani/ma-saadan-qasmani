@@ -1,5 +1,5 @@
 import {
-  ATTACKS, BODY, CPU, DROP_STAYS, dropsFor, EDGE, ENTRANCE, HP, kitOf, OVER, READY, ROUND_SECONDS, specialsOf, superOf, WINS, XP,
+  ATTACKS, BODY, CPU, P2, DROP_STAYS, dropsFor, EDGE, ENTRANCE, HP, kitOf, OVER, READY, ROUND_SECONDS, specialsOf, superOf, WINS, XP,
   type AttackId, type Drop, type DropId, type Kit, GRAB, THUD, type Grab } from "@/lib/play/fight/rules";
 import { castOf } from "@/lib/play/race/cast";
 import type { Mood } from "@/lib/play/race/moods";
@@ -84,7 +84,7 @@ export type Special = { by: Fighter; to: Fighter; t: number; dur: number; at: nu
 export type FightEvent =
   | { e: "swing"; who: Fighter; a: AttackId }
   | { e: "hit"; who: Fighter; by: Fighter; a: AttackId; dmg: number; blocked: boolean; saved?: boolean }
-  | { e: "jump" | "land" | "step" | "down" | "rise" | "guard" | "full" | "enter" | "win" | "ko" | "dash" | "thud"; who: Fighter }
+  | { e: "jump" | "land" | "step" | "down" | "rise" | "full" | "enter" | "win" | "ko" | "dash" | "thud"; who: Fighter }
   | { e: "pick"; who: Fighter; kind: DropId }
   | { e: "drop"; drop: Drop }
   | { e: "super"; who: Fighter; id: string }
@@ -96,7 +96,8 @@ export type FightEvent =
   | { e: "tick"; n: number };
 
 export type Pad = { x: -1 | 0 | 1; y: -1 | 0 | 1; block: boolean };
-type Press = "punch" | "kick" | "power" | "jump";
+/** Left punch, right punch, left kick, right kick. */
+export type Press = "lp" | "rp" | "lk" | "rk" | "power" | "jump";
 
 type Options = {
   corners: Corner[]; meId: string; seed: number; startAt: number; round: number; saveKey: string;
@@ -136,7 +137,12 @@ export class Engine {
   hold = 0;
   slow = 1;
   pad: Pad = { x: 0, y: 0, block: false };
-  private presses: { what: Press; at: number }[] = [];
+  /** The other half of the keyboard. */
+  pad2: Pad = { x: 0, y: 0, block: false };
+  readonly pal: Fighter | null;
+  private presses: { what: Press; at: number; seat: number }[] = [];
+  /** Which hand each of them hit with last. */
+  private hand: [Press, Press] = ["jump", "jump"];
   private listeners = new Set<(e: FightEvent) => void>();
   private entered = 0;
   private lastTick = 11;
@@ -153,13 +159,14 @@ export class Engine {
 
   constructor(private o: Options) {
     const make = (c: Corner, seat: 0 | 1): Fighter => ({
-      ...c, seat, kit: kitOf(c.look), mine: c.id === o.meId || (c.id === CPU && o.corners.some((q) => q.id === o.meId)), cpu: c.id === CPU,
+      ...c, seat, kit: kitOf(c.look), mine: c.id === o.meId || ((c.id === CPU || c.id === P2) && o.corners.some((q) => q.id === o.meId)), cpu: c.id === CPU,
       x: seat ? START : -START, y: 0, vx: 0, vy: 0, prep: 0, toward: 0, face: seat ? -1 : 1, hp: HP, ghost: HP, xp: 0, act: null, actT: 0, acts: 0, landed: false, combo: 0, comboT: 0,
       block: false, crouch: false, stun: 0, hurtBy: null, down: 0, safe: 0, hot: 0, charm: false, ace: 0, losses: 0, taken: 0, heard: 0, walk: 0, held: null, grab: null, still: 0, side: 1,
     });
     this.f = [make(o.corners[0], 0), make(o.corners[1], 1)];
     this.me = this.f.find((x) => x.id === o.meId) ?? null;
-    if (this.me) try { this.me.ace = Number(localStorage.getItem(`play:ace:${this.me.look}`)) || 0; } catch { /* the first one, then */ }
+    this.pal = this.me ? (this.f.find((x) => x.id === P2) ?? null) : null;
+    for (const f of [this.me, this.pal]) if (f) try { f.ace = Number(localStorage.getItem(`play:ace:${f.look}`)) || 0; } catch { /* the first one, then */ }
     this.resume();
   }
 
@@ -216,8 +223,8 @@ export class Engine {
 
   /* --- what the thumbs say --------------------------------------------------------------- */
 
-  press(what: Press) {
-    this.presses.push({ what, at: this.life });
+  press(what: Press, who = this.me) {
+    if (who) this.presses.push({ what, at: this.life, seat: who.seat });
   }
   /** The special that is up next. */
   aceOf(f: Fighter) {
@@ -251,7 +258,7 @@ export class Engine {
       if (key !== m.key) { m.key = key; m.dirty = true; }
       const busy = Math.abs(f.vx) > 0.2 || f.y > 0 || f.act;
       // Nobody on the other end of a fight with the computer, except whoever is watching.
-      const duel = this.f.every((x) => !x.cpu);
+      const duel = this.f.some((x) => !x.mine);
       if (duel && this.life - m.duel > (m.dirty ? 0.085 : busy ? 0.13 : 0.45)) { this.o.send(this.stateOf(f), "duel"); m.duel = this.life; m.dirty = false; }
       // The free allowance is 100 a second for everyone together, and a message counts once for each who hears it.
       const every = Math.max(0.12, ((this.watchers + 1) * 2) / 42);
@@ -397,7 +404,7 @@ export class Engine {
     else this.begin(f, x, id);
     // Next time the other one, even if that is in another fight.
     f.ace = (f.ace + 1) % specialsOf(f.look).length;
-    if (f === this.me) try { localStorage.setItem(`play:ace:${f.look}`, String(f.ace)); } catch { /* then every fight starts with the first */ }
+    if (f.mine && !f.cpu) try { localStorage.setItem(`play:ace:${f.look}`, String(f.ace)); } catch { /* then every fight starts with the first */ }
     this.tell({ k: "u", i: f.seat, r: this.round, x, b: blocked, m: id });
     return true;
   }
@@ -574,6 +581,7 @@ export class Engine {
     }
     this.late = 0;
     if (this.me) this.drive(this.me, this.pad);
+    if (this.pal) this.drive(this.pal, this.pad2);
     for (const f of this.f) if (f.cpu && f.mine) this.drive(f, this.think(f, dt));
     for (const f of this.f) {
       if (!f.mine) continue;
@@ -606,23 +614,22 @@ export class Engine {
   /** Turns thumbs (or the computer's idea of them) into a fighter. */
   private drive(f: Fighter, pad: Pad) {
     const v = this.other(f);
-    if (f === this.me) {
+    if (!f.cpu) {
       this.presses = this.presses.filter((p) => this.life - p.at < 0.2);
-      const p = this.presses[0];
+      const p = this.presses.find((q) => q.seat === f.seat);
       if (p) {
-        const chain = f.act && ["p1", "p2"].includes(f.act) && f.actT > ATTACKS[f.act].to && p.what === "punch";
-        if (this.free(f) || chain) { if (this.command(f, p.what, pad)) this.presses.shift(); }
+        // One hand after the other, or a foot after a hand, without waiting for the first to come back.
+        const chain = (f.act === "p1" || f.act === "p2") && f.actT > ATTACKS[f.act].to && p.what !== "power" && p.what !== "jump" && p.what !== this.hand[f.seat];
+        if (this.free(f) || chain) { if (this.command(f, p.what, pad)) this.presses.splice(this.presses.indexOf(p), 1); }
       }
     }
     if (!this.free(f)) { f.block = f.block && f.stun > 0; return; }
     if (f.y <= 0) {
       f.face = v.x >= f.x ? 1 : -1;
-      const was = f.block;
-      f.block = pad.block;
-      if (f.block && !was) this.emit({ e: "guard", who: f });
+      // Going backwards is keeping your guard up, standing or ducking.
+      f.block = f.cpu ? pad.block : pad.x === -f.face;
       f.crouch = pad.y > 0;
-      // Behind a guard they still walk, only slower.
-      f.vx = f.crouch ? 0 : pad.x * f.kit.speed * (pad.x === f.face ? 1 : 0.8) * (f.block ? 0.6 : 1) * (f.hot > 0 ? 1.15 : 1);
+      f.vx = f.crouch ? 0 : pad.x * f.kit.speed * (pad.x === f.face ? 1 : 0.72) * (f.hot > 0 ? 1.15 : 1);
     }
   }
   private command(f: Fighter, what: Press, pad: Pad): boolean {
@@ -636,14 +643,18 @@ export class Engine {
     f.block = false;
     if (f.y > 0) { this.swing(f, "air"); return true; }
     f.face = this.other(f).x >= f.x ? 1 : -1;
-    if (what === "punch") {
+    const last = this.hand[f.seat];
+    this.hand[f.seat] = what;
+    if (what === "lp" || what === "rp") {
       if (pad.y > 0) { this.swing(f, "upper"); f.crouch = false; return true; }
-      f.combo = f.comboT > 0 ? (f.combo % 3) + 1 : 1;
+      // Left, right, left (or the other way round) ends in something bigger.
+      f.combo = f.comboT > 0 && last !== what && (last === "lp" || last === "rp") ? f.combo + 1 : 1;
       f.comboT = 0.75;
-      this.swing(f, (["p1", "p2", "p3"] as const)[f.combo - 1]);
+      this.swing(f, f.combo > 2 ? "p3" : what === "lp" ? "p1" : "p2");
+      if (f.combo > 2) { f.combo = 0; this.hand[f.seat] = "jump"; }
       return true;
     }
-    this.swing(f, pad.y > 0 ? "low" : pad.x === f.face ? "sig" : "kick");
+    this.swing(f, pad.y > 0 ? "low" : what === "lk" ? "kick" : pad.x === f.face ? "sig" : "kick2");
     f.crouch = false;
     return true;
   }
@@ -666,14 +677,17 @@ export class Engine {
         const loot = this.live().find((d) => Math.abs(d.x - f.x) < Math.abs(d.x - v.x) + 1);
         if (gap < 1.75 && r < 0.72) {
           const pad: Pad = { x: 0, y: r < 0.1 ? 1 : 0, block: false };
-          this.command(f, r < 0.08 || r > 0.45 ? "kick" : "punch", r > 0.62 ? { ...pad, x: f.face } : pad);
+          const left = Math.random() < 0.5;
+          if (r < 0.08 || r > 0.45) this.command(f, r <= 0.62 && left ? "lk" : "rk", r > 0.62 ? { ...pad, x: f.face } : pad);
+          else this.command(f, this.hand[f.seat] === "lp" || (this.hand[f.seat] !== "rp" && !left) ? "rp" : "lp", pad);
           if (r > 0.1 && r <= 0.45 && Math.random() < 0.7) b.think = 0.16;
           b.plan = "";
         } else if (gap < 2.5 && r < 0.16) this.command(f, "jump", { x: f.face, y: 0, block: false });
         else b.plan = loot ? ((loot.x - f.x) * f.face > 0 ? "in" : "out") : gap > 1.7 ? (r < 0.85 ? "in" : "wait") : r < 0.86 ? "out" : "wait";
       }
-      if (f.y > 0.9 && !f.act && f.vy < 2 && gap < 1.8) this.command(f, "kick", { x: 0, y: 0, block: false });
+      if (f.y > 0.9 && !f.act && f.vy < 2 && gap < 1.8) this.command(f, "rk", { x: 0, y: 0, block: false });
     }
+    if (b.guard > 0) return { x: f.face === 1 ? -1 : 1, y: 0, block: true };
     return { x: b.plan === "in" && gap > 1.3 ? f.face : b.plan === "out" ? (f.face === 1 ? -1 : 1) : 0, y: 0, block: b.guard > 0 };
   }
 

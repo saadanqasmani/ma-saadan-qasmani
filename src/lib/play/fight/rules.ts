@@ -20,8 +20,10 @@ export const ENTRANCE = 3.4;
 export const READY = 2.2;
 export const OVER = 4.4;
 export const CPU = "cpu";
+/** Somebody on the other half of the same keyboard. */
+export const P2 = "p2";
 
-export type AttackId = "p1" | "p2" | "p3" | "kick" | "low" | "upper" | "air" | "sig";
+export type AttackId = "p1" | "p2" | "p3" | "kick" | "kick2" | "low" | "upper" | "air" | "sig";
 export type Attack = {
   dur: number;
   /** When it connects. */
@@ -41,16 +43,20 @@ export type Attack = {
   heavy?: boolean;
 };
 
+/** `p1` and `kick` are the left hand and foot: quick. `p2` and `kick2` are the right: slower, and they hurt. */
 export const ATTACKS: Record<AttackId, Attack> = {
   p1: { dur: 0.35, from: 0.1, to: 0.18, reach: 1.5, dmg: 4, push: 1.4, stun: 0.26, high: true, step: 0.7 },
-  p2: { dur: 0.38, from: 0.11, to: 0.2, reach: 1.55, dmg: 4, push: 1.6, stun: 0.28, high: true, step: 0.9 },
+  p2: { dur: 0.42, from: 0.13, to: 0.22, reach: 1.6, dmg: 5.5, push: 2, stun: 0.3, high: true, step: 0.9 },
   p3: { dur: 0.58, from: 0.2, to: 0.31, reach: 1.65, dmg: 7, push: 4.5, stun: 0.42, step: 1.6, heavy: true },
-  kick: { dur: 0.6, from: 0.21, to: 0.33, reach: 1.85, dmg: 7, push: 3.4, stun: 0.36, step: 0.8, heavy: true },
+  kick: { dur: 0.52, from: 0.18, to: 0.29, reach: 1.8, dmg: 6, push: 2.6, stun: 0.32, step: 0.8 },
+  kick2: { dur: 0.66, from: 0.24, to: 0.36, reach: 1.9, dmg: 8.5, push: 4.2, stun: 0.4, step: 1, heavy: true },
   low: { dur: 0.56, from: 0.2, to: 0.33, reach: 1.8, dmg: 6, push: 2, stun: 0.3, fells: true, low: true, step: 0.4 },
   upper: { dur: 0.62, from: 0.13, to: 0.27, reach: 1.4, dmg: 9, push: 3, stun: 0.4, fells: true, step: 0.8, heavy: true },
   air: { dur: 0.6, from: 0.06, to: 0.5, reach: 1.6, dmg: 7, push: 3, stun: 0.36, step: 0, heavy: true },
   sig: { dur: 0.86, from: 0.3, to: 0.52, reach: 2, dmg: 10, push: 5, stun: 0.5, fells: true, step: 2.4, heavy: true },
 };
+
+export const kicks = (a: AttackId | null) => a === "kick" || a === "kick2";
 
 /* --- the fighters ------------------------------------------------------------------ */
 

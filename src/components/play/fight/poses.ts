@@ -178,7 +178,7 @@ const STYLES: Record<string, Style> = {
 };
 export const styleOf = (id: string): Style => STYLES[id] ?? STYLES.saddy;
 
-const DEFAULTS: Record<AttackId, Move> = { p1: jab(true), p2: jab(false), p3: hook(false), kick: front(1.4), low: LOW, upper: UPPER(false), air: FLY, sig: front(1.6) };
+const DEFAULTS: Record<AttackId, Move> = { p1: jab(true), p2: jab(false), p3: hook(false), kick: front(1.4), kick2: front(1.6), low: LOW, upper: UPPER(false), air: FLY, sig: front(1.6) };
 
 /* --- which one now ------------------------------------------------------------------------------- */
 
@@ -219,7 +219,8 @@ function chain(t: number, keys: [number, P][], from: number): P {
 
 /** What a blow lands with: a fist, a foot, or the point of an elbow ("fore") or a knee ("shin"). */
 export type Limb = "handL" | "handR" | "footL" | "footR" | "foreL" | "foreR" | "shinL" | "shinR";
-const LANDS: Record<string, Limb[]> = { jab: ["handL"], cross: ["handR"], jab2: ["handL"], cross2: ["handR"], hay: ["handR"], lunge: ["handR"], front: ["footR"], snap: ["footR"], round: ["footR"], high: ["footR"], side: ["footR"], mid: ["footR"], low: ["footL"], axe: ["handL", "handR"], swat: ["handR"], claw: ["handR"], knife: ["handL"] };
+const LANDS: Record<string, Limb[]> = { jab: ["handL"], cross: ["handR"], jab2: ["handL"], cross2: ["handR"], hay: ["handR"], lunge: ["handR"], front: ["footR"], snap: ["footR"], round: ["footR"], high: ["footR"], side: ["footR"], mid: ["footR"], low: ["footL"], axe: ["handL", "handR"], swat: ["handR"], claw: ["handR"], knife: ["handL"],
+  upcut: ["handR"], dig: ["handR"], lhook: ["handL"], straight: ["handR"], gyaku: ["handL"], chainL: ["handL"], chainR: ["handR"], chop: ["handR"], slam: ["handL", "handR"], knee: ["shinR"], push: ["footR"], teep: ["footR"], face: ["footR"] };
 const other = (l: Limb) => (l.endsWith("L") ? l.replace(/L$/, "R") : l.replace(/R$/, "L")) as Limb;
 const LIMBS = new Map<string, Limb[]>();
 /** One of a string of blows: how long each takes, so that one of them lands exactly when it counts. */
@@ -300,7 +301,7 @@ export function poseOf(f: Fighter, g: { stage: string; t: number; st: number }, 
     const from = n > 1 ? long * 0.4 : at.from, to = n > 1 ? long * 0.6 : at.to;
     // Winds up, snaps out, hangs there while it counts, comes back.
     const u = t < from ? 0.04 + (hit - 0.04) * (t / from) ** 0.85 : t < to ? hit + ((t - from) / (to - from)) * 0.07 : min(1, hit + 0.07 + ((t - to) / max(0.05, long - to)) * (0.93 - hit));
-    const low = f.act === "kick" && f.look === "nada" ? 0.5 : f.act === "sig" && f.kit.sig.grab ? (f.kit.sig.grab === "legs" ? 0.9 : 0.45) : 0;
+    const low = f.act === "sig" && f.kit.sig.grab ? (f.kit.sig.grab === "legs" ? 0.9 : 0.45) : 0;
     return { pose: guard, real: { clip, flip: Boolean(flip), u, parts: blow.parts, still: true }, snap: 60, key: `act${f.acts}.${i}`, feet: "plant", dip: low };
   }
   if (f.act) {
