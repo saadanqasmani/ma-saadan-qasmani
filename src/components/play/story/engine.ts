@@ -1,7 +1,7 @@
 import { ATTACKS, GRAB, kitOf, specialsOf, superOf, THUD, XP, type AttackId, type DropId } from "@/lib/play/fight/rules";
 import { castOf } from "@/lib/play/race/cast";
 import type { Mood } from "@/lib/play/race/moods";
-import { LEVELS, MOST_LIVES, PLATES, type Beat, type Item, type Level, type Plat, type PoseId, type Spawn, type Step } from "@/lib/play/story/levels";
+import { LEVELS, LIVES, PLATES, type Beat, type Item, type Level, type Plat, type PoseId, type Spawn, type Step } from "@/lib/play/story/levels";
 import { carried, GRAVITY, type Fighter, type FightEvent, type Hold, type Pad, type Press } from "../fight/engine";
 import { finOf, meAt, themAt } from "../fight/finishers";
 
@@ -479,6 +479,13 @@ export class Story {
     this.emit({ e: "flee", who: v });
     this.emit({ e: "say", who: v, text: { nada: "Bye! This never happened!", aasiya: "This isn't over. My scarf is.", time: "I have another appointment, por favor!" }[v.look] ?? "Bye!", long: 1.6 });
   }
+  /** Enough biryani is a life. With all of them still there, it is kept warm until one is missing. */
+  private feast() {
+    if (this.plates < PLATES || this.lives >= LIVES) return;
+    this.plates = 0;
+    this.lives += 1;
+    this.emit({ e: "life", left: this.lives, got: true });
+  }
   /** Out of life. One fewer to go round. */
   private fall() {
     const me = this.me;
@@ -499,6 +506,7 @@ export class Story {
     for (const f of this.foes()) if (abs(f.x - me.x) < 4 && !this.giant(f)) { f.vx = sign(f.x - me.x || 1) * 9; f.stun = 0.6; f.act = null; }
     this.emit({ e: "rise", who: me });
     this.emit({ e: "poof", who: me });
+    this.feast();
   }
   /** He was streaming. He was minding his own business. */
   private disturb(p: Actor, by: Actor) {
@@ -947,9 +955,9 @@ export class Story {
     if (k !== "biryani") return;
     me.hp = min(me.max, me.hp + 12);
     this.earn(me, 30);
-    this.plates += 1;
+    this.plates = min(PLATES, this.plates + 1);
     this.emit({ e: "plate", n: this.plates });
-    if (this.plates >= PLATES) { this.plates = 0; if (this.lives < MOST_LIVES) { this.lives += 1; this.emit({ e: "life", left: this.lives, got: true }); } }
+    this.feast();
   }
 
   /* --- moving --------------------------------------------------------------------------------------------------------------------- */

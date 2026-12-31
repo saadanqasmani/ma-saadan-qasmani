@@ -27,7 +27,10 @@ const FRESH: Save = { level: 0, lives: LIVES, plates: 0 };
 function remembered(): Save | null {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? "null") as Save | null;
-    return s && s.level > 0 && s.level < LEVELS.length && s.lives > 0 ? { level: s.level, lives: Math.floor(s.lives), plates: Math.floor(s.plates) || 0 } : null;
+    if (!s || !(s.level > 0 && s.level < LEVELS.length && s.lives > 0)) return null;
+    // Saved when a life cost more plates, or when there could be more than five: made to fit.
+    const lives = Math.min(LIVES, Math.floor(s.lives)), plates = Math.floor(s.plates) || 0;
+    return plates >= PLATES && lives < LIVES ? { level: s.level, lives: lives + 1, plates: plates - PLATES } : { level: s.level, lives, plates: Math.min(PLATES, plates) };
   } catch { return null; }
 }
 function remember(s: Save | null) {
@@ -73,7 +76,8 @@ export function StoryGame({ onExit }: { onExit: () => void }) {
   const cleared = (lives: number, plates: number) => {
     if (!now) return;
     if (now.level === COUNT) { remember(null); setEnd("saved"); return; }
-    begin({ level: now.level + 1, lives, plates });
+    // Every level finished is a life back, up to all of them.
+    begin({ level: now.level + 1, lives: Math.min(LIVES, lives + 1), plates });
   };
 
   return createPortal(
@@ -105,7 +109,7 @@ function Cover({ old, onStart, onExit }: { old: Save | null; onStart: (s: Save) 
           {(keys
             ? ["⌨️ A D walk, W jumps, S ducks, J K punch, N M kick", "🧗 Hold W at a ladder or a ledge to climb. S + W drops down", "🛡️ Hold Q or Shift to block, bullets too"]
             : ["🕹️ Walk, flick up to jump, pull down to duck", "🧗 Hold up at a ladder or a ledge to climb", "🛡️ Hold the shield to block, bullets too"]
-          ).concat(`🍛 ${PLATES} plates of biryani are one more life`, "🎥 Pleeboo is streaming. Do not hit Pleeboo").map((t) => <li key={t}>{t}</li>)}
+          ).concat(`🍛 ${PLATES} plates of biryani, or a finished level, are one life back. ${LIVES} at most`, "🎥 Pleeboo is streaming. Do not hit Pleeboo").map((t) => <li key={t}>{t}</li>)}
         </ul>
       </div>
     </div>
@@ -187,13 +191,13 @@ function Run({ save, sideways, muted, onMute, onCleared, onOver, onExit }: { sav
         snd.hear(e);
         if (e.e === "line") setShout(null);
         if (e.e === "wave" && e.name) say(e.name.toUpperCase(), "red", 1700);
-        if (e.e === "pick") say(DROPS[e.kind].name.toUpperCase(), "cyan", 1000, e.kind === "biryani" ? `${PLATES} plates for one more life` : DROPS[e.kind].does);
+        if (e.e === "pick") say(DROPS[e.kind].name.toUpperCase(), "cyan", 1000, e.kind === "biryani" ? (g.lives >= LIVES && g.plates >= PLATES - 1 ? "Saved for when you lose a life" : `${PLATES} plates for one more life`) : DROPS[e.kind].does);
         if (e.e === "life") say(e.got ? "EXTRA LIFE!" : e.left > 0 ? "OUCH" : "", e.got ? "gold" : "red", 1600, e.got ? "That is a lot of biryani" : e.left > 0 ? `${e.left} ${e.left === 1 ? "life" : "lives"} left` : undefined);
         if (e.e === "full" && e.who === g.me && g.mode === "play") say("XP FULL!", "gold", 1300, "Use your power up");
         if (e.e === "foil") say("BLOCKED!", "cyan", 1200);
         if (e.e === "live") say("PLEEBOO IS LIVE", "fin", 1800, "You just had to hit him");
         if (e.e === "finisher" && e.who === g.me) say(kitOf(e.who.look).fin.name.toUpperCase(), "fin", 1400);
-        if (e.e === "clear" && save.level && save.level < COUNT) say("LEVEL CLEAR!", "gold", 2400);
+        if (e.e === "clear" && save.level && save.level < COUNT) say("LEVEL CLEAR!", "gold", 2400, g.lives < LIVES ? "❤️ One life back" : "All your lives are still here");
         if (e.e === "clear") later(save.level === 0 ? 300 : save.level === COUNT ? 1500 : 2400, () => done.current.onCleared(g.lives, g.plates));
         if (e.e === "over") later(1700, () => done.current.onOver());
         if (e.e === "super" && !(g.special?.show)) {
