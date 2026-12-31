@@ -14,8 +14,6 @@ export type Look = {
   id: string;
   /** Whose model it is, for the ones who borrow somebody else's. */
   model?: string;
-  /** And what they do to it: skin, and what each piece of clothing is made of. See dye() in people.ts. */
-  dye?: { skin: number; /** Times brighter than the model. */ pale: number; /** Not a hair showing. */ covered: boolean; wear: Record<number, number>; glasses?: boolean };
   name: string;
   line: string;
   /** Top of the head, hair and all, in metres. */
@@ -43,7 +41,7 @@ export type Look = {
 
 export const CAST: Look[] = [
   { id: "lilichka", rests: "smug", name: "Lilichka", line: "I think I forgot to feed my cat.", tall: 1.74, glamour: 0xffd86a },
-  { id: "jakho", rests: "smug", name: "Jakho", line: "Aura farming. Do not interrupt.", tall: 1.93, aura: 0x9a3dff },
+  { id: "jakho", rests: "smug", name: "Jakho", line: "Mewing. Do not interrupt.", tall: 1.93, aura: 0x9a3dff },
   { id: "pleeboo", rests: "happy", name: "Pleeboo", line: "Live right now. Chat is losing it.", tall: 1.9 },
   { id: "nada", rests: "happy", name: "Nada", line: "Smiling the whole time she overtakes you.", tall: 1.6 },
   { id: "time", rests: "calm", name: "Time", line: "He will tell you exactly how late you are.", tall: 1.84, hold: "watch", says: ["It's {time}, por favor!", "Move, por favor!", "Look at the time, por favor!", "Vamos, por favor!", "{time} already, por favor!", "One biryani, por favor!"], pleads: "Let me go, por favor!" },
@@ -67,7 +65,7 @@ export function speech(l: Look, seconds: number, caught = false): string | null 
 
 /** In the story and nowhere else: not on any menu. */
 export const EXTRAS: Look[] = [
-  { id: "hafsa", model: "aasiya", rests: "smug", name: "Hafsa", line: "Backs Nada. Has notes.", tall: 1.66, dye: { skin: 0xb4d6ff, pale: 2.7, wear: { 0: 0xe8b21c, 1: 0x4a74a8, 2: 0xf2c022, 3: 0x3f6698, 4: 0x86a9cf, 5: 0x86a9cf, 6: 0xf7d65a, 8: 0x1f4fc4 }, covered: true, glasses: true } },
+  { id: "hafsa", rests: "smug", name: "Hafsa", line: "Backs Nada. Has notes.", tall: 1.68 },
   { id: "soldier", model: "asker", rests: "fierce", name: "Soldier", line: "Yes, Moses. Right away, Moses.", tall: 1.88 },
 ];
 

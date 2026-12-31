@@ -19,8 +19,8 @@ export function CastPicker({ view, moves, onPick }: { view: RoomView; /** Say ho
   const [here, setHere] = useState<{ id: string; ok: boolean } | null>(null);
 
   const me = view.players.find((p) => p.id === view.meId);
-  const others = (id: string) => view.players.filter((p) => p.look === id && p.id !== view.meId);
-  const full = (id: string) => others(id).length >= SAME_LOOK;
+  const others = (id: string) => view.players.filter((p) => p.look === id && p.id !== view.meId && !p.watching);
+  const full = (id: string) => !me?.watching && others(id).length >= SAME_LOOK;
   const mine = hope && !full(hope) ? hope : (me?.look ?? null);
   const shown = mine ?? CAST.find((c) => !others(c.id).length)?.id ?? CAST[0].id;
   const look = castOf(shown);

@@ -3,7 +3,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { castOf } from "@/lib/play/race/cast";
-import type { FightRoom, PublicPlayer } from "@/lib/play/types";
+import type { FightRoom, PublicPlayer, RoomView } from "@/lib/play/types";
 import { openFight, useRooms, type Invitation, type Online } from "./hooks";
 import { Avatar } from "./ui";
 
@@ -26,10 +26,10 @@ export function FightRooms({ name, onBack, onEnter, onError }: { name: string; o
   const [busy, setBusy] = useState(false);
   const live = (fights ?? []).filter((f) => f.phase !== "lobby");
   const open = (fights ?? []).filter((f) => f.phase === "lobby");
-  const create = async () => {
+  const create = async (tag = false) => {
     setBusy(true);
     try {
-      onEnter(await openFight(name), false);
+      onEnter(await openFight(name, tag), false);
     } catch (e) {
       onError(e);
       setBusy(false);
@@ -45,6 +45,9 @@ export function FightRooms({ name, onBack, onEnter, onError }: { name: string; o
 
       <button type="button" disabled={busy} className="btn btn--lime btn--big btn--block btn--pulse" onClick={() => void create()}>
         {busy ? "Opening…" : "➕ Create a room"}
+      </button>
+      <button type="button" disabled={busy} className="btn btn--cyan btn--block -mt-2" onClick={() => void create(true)}>
+        👥 Create a 2 vs 2 room
       </button>
 
       <section className="flex flex-col gap-3">
@@ -66,19 +69,21 @@ export function FightRooms({ name, onBack, onEnter, onError }: { name: string; o
 function Card({ f, me, onEnter }: { f: FightRoom; me: string; onEnter: (code: string, watch: boolean) => void }) {
   const on = f.phase !== "lobby";
   const mine = [...f.fighters.map((p) => p.name), ...f.watching].some((n) => n.toLowerCase() === me.toLowerCase());
-  const free = !on && f.fighters.length < 2;
-  const [a, b] = f.fighters;
+  const free = !on && f.fighters.length < (f.tag ? 4 : 2);
+  const [left, right] = f.tag ? [0, 1].map((t) => f.fighters.filter((p) => p.team === t)) : [f.fighters.slice(0, 1), f.fighters.slice(1, 2)];
+  const names = (s: typeof left) => s.map((p) => p.name).join(" & ");
   return (
     <motion.article layout initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="sticker relative flex flex-col gap-3 p-4" style={{ background: on ? "var(--coral)" : "var(--cyan)" }} data-room={f.code}>
+      {f.tag && <span aria-hidden className="circus -mx-4 -mt-4 h-3 rounded-t-[inherit]" />}
       {f.phase === "fight" && <span className="chip absolute -top-3 right-3" style={{ background: "var(--yellow)" }}>● live</span>}
       <div className="flex items-center gap-2">
-        <Portrait look={a?.look ?? null} />
+        {(left.length ? left : [null]).map((p, i) => <Portrait key={i} look={p?.look ?? null} />)}
         <span className="flex min-w-0 flex-1 flex-col items-center text-center">
-          <span className="font-display max-w-full truncate text-base">{a?.name ?? "Nobody"}</span>
-          <span className="text-xs font-black opacity-70">VS</span>
-          <span className="font-display max-w-full truncate text-base">{b?.name ?? "???"}</span>
+          <span className="font-display max-w-full truncate text-base">{names(left) || (f.tag ? "???" : "Nobody")}</span>
+          <span className="text-xs font-black opacity-70">{f.tag ? "2 VS 2" : "VS"}</span>
+          <span className="font-display max-w-full truncate text-base">{names(right) || "???"}</span>
         </span>
-        <Portrait look={b?.look ?? null} />
+        {(right.length ? right : [null]).map((p, i) => <Portrait key={i} look={p?.look ?? null} />)}
       </div>
       <div className="flex items-center justify-between gap-2">
         <span className="min-w-0 truncate text-xs font-bold opacity-80">
@@ -94,6 +99,46 @@ function Card({ f, me, onEnter }: { f: FightRoom; me: string; onEnter: (code: st
         </span>
       </div>
     </motion.article>
+  );
+}
+
+/** One on one or two against two, and with two a side, who is with whom. */
+export function Sides({ view, isHost, busy, onTag, onTeam }: { view: RoomView; isHost: boolean; busy: boolean; onTag: (on: boolean) => void; onTeam: (team: 0 | 1) => void }) {
+  const tag = Boolean(view.room.tag);
+  const mine = view.players.find((p) => p.id === view.meId)?.team;
+  return (
+    <section className="panel flex flex-col gap-3 p-4">
+      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="How many a side">
+        {[false, true].map((on) => (
+          <button key={String(on)} type="button" role="radio" aria-checked={tag === on} disabled={busy || !isHost} className={`btn ${tag === on ? "btn--lime" : "btn--ghost"}`} onClick={() => { if (tag !== on) onTag(on); }}>{on ? "👥 2 vs 2" : "🥊 1 vs 1"}</button>
+        ))}
+      </div>
+      {tag && (
+        <>
+          <div className="grid grid-cols-2 gap-3">
+            {([0, 1] as const).map((t) => {
+              const here = view.players.filter((p) => p.team === t);
+              return (
+                <div key={t} className="flex flex-col gap-2 rounded-2xl p-3" style={{ background: t ? "rgba(255, 90, 74, 0.28)" : "rgba(45, 226, 230, 0.24)" }} data-team={t}>
+                  <span className="font-display text-center text-sm">Team {t + 1}</span>
+                  {[0, 1].map((n) => {
+                    const p = here[n];
+                    return (
+                      <div key={n} className="flex min-w-0 items-center gap-2 text-sm font-bold">
+                        {p ? <Avatar name={p.name} color={p.color} size={28} /> : <span className="grid h-7 w-7 flex-none place-items-center" aria-hidden>🤖</span>}
+                        <span className={`min-w-0 truncate ${p ? "" : "opacity-60"}`}>{p ? `${p.name}${p.id === view.meId ? " (you)" : ""}` : "the computer"}</span>
+                      </div>
+                    );
+                  })}
+                  {mine !== t && here.length < 2 && <button type="button" disabled={busy} className="btn btn--ghost" onClick={() => onTeam(t)}>Join</button>}
+                </div>
+              );
+            })}
+          </div>
+          <p className="text-center text-sm font-bold opacity-80">One fights, the other rests and gets life back. Swap whenever you like. Lose both and it&apos;s over.</p>
+        </>
+      )}
+    </section>
   );
 }
 

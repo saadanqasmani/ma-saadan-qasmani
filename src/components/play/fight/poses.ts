@@ -6,7 +6,7 @@ import { MOODS, type Feeling, type Mood } from "@/lib/play/race/moods";
 import { bobble, setFace, type Rig } from "../race/people";
 import { arc, bodyOf, forgetBody, type Drive } from "../race/motion";
 import { clipOf, cycleOf, frame, put, sample, sway, type Parts } from "../race/moves";
-import { GRAVITY, type Fighter } from "./engine";
+import { GRAVITY, WALL, type Fighter } from "./engine";
 import { OPEN, schoolOf } from "./styles";
 
 /*
@@ -108,7 +108,8 @@ const STYLES: Record<string, Style> = {
     walk: (s, b) => ({ lL: b ? -0.1 : 0.2, lR: -0.25, kL: -0.25, kR: -0.35, fL: -0.4, fR: -0.5, bow: b ? -0.1 : 0.18, lift: 0.14 + sin(s) * 0.02, aL: -0.35, aR: -0.35, eL: 0.2, eR: 0.2, nod: 0.05 }),
     moves: { p1: palm(true), p2: palm(false), p3: BOTH, kick: front(1.25), upper: UPPER(false), sig: with_(BOTH, { lift: 0.25, nod: 0.2 }, { lift: 0.1, bow: 0.1 }) },
     intro: (t) => ({ lift: max(0, 4.2 * (1 - smooth(t / 2.1))) + 0.05, fL: -0.6 * (1 - smooth(t / 2.1)), fR: -0.6 * (1 - smooth(t / 2.1)), aL: 0.95, aR: 0.95, eL: 1.75, eR: 1.75, oL: 0.05, oR: 0.05, hL: -1.15, hR: -1.15, nod: t < 2.2 ? 0.3 : 0.05, spin: -0.3 }),
-    win: (t) => ({ aL: 0.95, aR: 0.95, eL: 1.75, eR: 1.75, hL: -1.15, hR: -1.15, nod: -0.12 + sin(t) * 0.05, lift: 0.25 + sin(t * 1.5) * 0.08, fL: -0.5, fR: -0.5, spin: -0.5 }),
+    // Mewing: tongue up, lips shut, chin out, and a finger along the jaw so nobody misses it.
+    win: (t) => ({ aL: 0.3, eL: 1.5, oL: -0.1, aR: 1.0, oR: -0.1, eR: 2.3 + sin(t * 1.6) * 0.07, hR: -0.2, tilt: 0.1, look: sin(t * 0.9) * 0.35, nod: -0.14 + sin(t) * 0.04, lift: 0.25 + sin(t * 1.5) * 0.08, fL: -0.5, fR: -0.5, spin: -0.5 }),
   },
   pleeboo: {
     guard: { twist: -0.25, lL: 0.35, kL: -0.5, lR: -0.35, kR: -0.4, split: 0.2, aL: 0.85, eL: 1.5, aR: 0.6, eR: 1.7, oL: 0.35, oR: 0.4, bow: 0.15 },
@@ -395,6 +396,20 @@ function finPose(f: Fighter, guard: P): Show {
   const p = along(h.t, [[0, guard], ...fin.to.map(([at, q]) => [at, full(q)] as [number, P])]);
   // Turned with whoever has them. The other way about, since they face the other way.
   return { pose: { ...p, pitch, spin: -spin }, snap: 60, key: "finned", feet: "free", limp: 0.2, z };
+}
+const ramp = (x: number) => Math.max(0, Math.min(1, x));
+/** Up to the glass and back: how far along the way (0 to 1), how far round, and what the rest of them is doing. */
+export function wallShow(f: Fighter, t: number, far: number): { show: Show; z: number; turn: number } {
+  const go = ramp((t - WALL.turn) / (WALL.there - WALL.turn)), ret = ramp((t - WALL.back - 0.4) / (WALL.end - WALL.back - 0.8));
+  const walked = (go + ret) * far, z = (go - ret) * far;
+  const moving = (go > 0 && go < 1) || (ret > 0 && ret < 1);
+  // Face the glass, then the way back, then whoever is still waiting.
+  const round = smooth(t / WALL.turn) * -1.15 + smooth((t - WALL.back) / 0.45) * 3.14 + smooth((t - WALL.end + 0.4) / 0.4) * -1.99;
+  if (moving) { const q = stride(walked * 2.6, 0.5, 0.8); return { z, turn: round * f.face, show: { pose: full({ ...q, ...swing(walked * 2.6, 0.4), nod: 0.04 }), snap: 14, key: "in-wall", feet: "gait", phase: q.ph, real: { clip: "easy", path: walked, parts: { armL: 0.6, armR: 0.6 } } } }; }
+  const lean = smooth((t - WALL.there) / 0.5) * (1 - smooth((t - WALL.back + 0.3) / 0.3));
+  // A slow shake of the head at "really", and that is all they get.
+  const no = sin((t - WALL.talk) * 4.2) * 0.13 * smooth((t - WALL.talk) / 0.3) * (1 - smooth((t - WALL.talk - 1.6) / 0.4));
+  return { z, turn: round * f.face, show: { pose: full({ bow: 0.16 * lean, nod: -0.1 * lean, look: no, tilt: 0.09 * lean * smooth((t - 5.2) / 0.5), aL: 0.1, aR: 0.1, eL: 0.25, eR: 0.25 }), snap: 9, key: "in-stare", feet: "plant" } };
 }
 export const poseFrom = (q: Q): P => full(q);
 

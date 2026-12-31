@@ -117,6 +117,11 @@ export class Sound extends Synth {
       this.voice(f, f * (i === beats - 1 && text.endsWith("?") ? 1.35 : 0.96), 0.11, 0.13, [vowels[(text.charCodeAt(i * 2 % text.length) + i) % 5], vowels[(text.charCodeAt(i % text.length) + i * 3) % 5]], this.now + (i * 0.125) / rate);
     }
   }
+  /** Somebody at the railing: a voice, if nobody in the ring is using theirs. The words are up already. */
+  aside(look: string, text: string) {
+    const { voice, throat } = kitOf(look);
+    this.talk.add({ text: text.replace(/\p{Extended_Pictographic}/gu, ""), voice, hz: throat, room: 4, long: 1.6, wait: 0, aside: true });
+  }
   private call(text: string) {
     this.talk.add({ text, voice: { pitch: 0.6, rate: 1 }, hz: 105, room: 9, long: 0.6, wait: 1.6 });
   }
@@ -155,11 +160,13 @@ export class Sound extends Synth {
         for (let q = 0; q * m.drum < 2.6; q += 1) { this.tone(130, 45, 0.22, 0.5, "sine", t + 0.1 + q * m.drum); this.hiss(2400, 0.05, 0.2, t + 0.1 + (q + 0.5) * m.drum); }
         return this.crowd(0.7, 1.8);
       }
-      case "round": this.ding(620, 1.4, 0.3); return this.call(e.last ? "Final round!" : `Round ${e.n}`);
+      case "round": this.ding(620, 1.4, 0.3); return this.call(this.g.tag ? "Tag team!" : e.last ? "Final round!" : `Round ${e.n}`);
       case "fight": this.ding(780, 1.6, 0.34); this.ding(780, 1.4, 0.3, 0.16); this.crowd(0.9); return this.call("Fight!");
       case "tick": return this.t(e.n <= 3 ? 990 : 740, e.n <= 3 ? 990 : 740, 0.08, 0.2, "square");
       case "timeup": this.ding(520, 2, 0.34); this.crowd(0.8); return this.call("Time!");
       case "perfect": return this.run([0, 4, 7, 11, 12, 16, 19], 523, 0.07, 0.4, 0.14);
+      case "tag": this.whoosh(true); this.crowd(0.9, 1.2); this.run([0, 7, 12], 523, 0.05, 0.25, 0.14, "triangle"); return e.from.beaten ? undefined : this.call("Tag!");
+      case "call": return this.ding(1320, 0.5, 0.2);
       case "ko": this.boom(1.3); this.thud(1.3); this.grunt(e.who, "ko"); this.crowd(1.8, 2.6); return this.call("K, O!");
       case "win": this.notes([0, 4, 5, 7, 8, 7, 12], 294, 0.13, 0.4, 0.17, "sawtooth"); this.notes([0, 0, 0, 0], 73.5, 0.26, 0.3, 0.3, "triangle"); return this.crowd(1.4, 2.4);
       case "swing": {
@@ -198,6 +205,7 @@ export class Sound extends Synth {
       case "full": this.run([0, 5, 7, 12, 17], 392, 0.06, 0.35, 0.16, "sawtooth"); return this.ding(1568, 1, 0.14, 0.32);
       case "drop": this.t(1500, 500, 0.6, 0.1, "sine"); return this.ding(1200, 0.4, 0.08, 0.62);
       case "pick": return this.picked(e.kind);
+      case "wall": this.clack(); this.t(700, 60, 0.45, 0.24, "sawtooth"); return this.boom(0.4);
       case "foil": this.clack(); this.boom(0.6); this.t(900, 90, 0.7, 0.22, "sawtooth"); this.ding(1568, 0.9, 0.2, 0.05); this.crowd(0.9, 1.4); return this.grunt(e.by, "ow");
       case "super":
         this.t(60, 700, 0.75, 0.3, "sawtooth"); this.n(300, 0.8, 0.45, 5000); this.boom(0.7); this.ding(1175, 1.6, 0.2, 0.12);

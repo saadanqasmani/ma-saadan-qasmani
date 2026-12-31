@@ -11,6 +11,17 @@ export const HP = 100;
 export const XP = 100;
 export const WINS = 2;
 export const ROUND_SECONDS = 75;
+/*
+ * Two against two: one of each pair fights, the other sits it out and gets their breath back.
+ * One long round, and a side is beaten when both of them are on the floor.
+ */
+export const TAG_SECONDS = 180;
+/** Seconds between one swap and the next. */
+export const TAG_WAIT = 4;
+/** Life back per second on the bench. */
+export const TAG_REST = 1.2;
+/** Where the bench is, either side. */
+export const BENCH = 4.7;
 /** Half the width of the terrace. */
 export const EDGE = 6.6;
 /** Nobody stands closer than this. */
@@ -20,6 +31,8 @@ export const ENTRANCE = 3.4;
 export const READY = 2.2;
 export const OVER = 4.4;
 export const CPU = "cpu";
+/** The computer, or one of the computers when it fills more than one place. */
+export const isBot = (id: string) => /^cpu\d?$/.test(id);
 /** Somebody on the other half of the same keyboard. */
 export const P2 = "p2";
 
@@ -100,7 +113,7 @@ export const KITS: Record<string, Kit> = {
   },
   jakho: {
     speed: 3.7, jump: 11.2, power: 1.08, reach: 1.06, weight: 1.05, style: "Brazilian Jiu-Jitsu", sig: { name: "Hips Don't Lie", reach: 1.7, step: 2.6, dmg: 12, grab: "hip" }, fin: { name: "Airplane Mode", keys: ["lp", "lk", "rk", "lp"] }, voice: { pitch: 0.55, rate: 0.8 }, throat: 118,
-    enters: "Aura: ten thousand.", wins: "Minus one thousand aura. For you.", taunts: ["Hm.", "Too easy.", "Feel that?"],
+    enters: "Can't talk. Mewing.", wins: "Jawline: one. You: zero.", taunts: ["Shh. Mewing. 🤫🧏", "Tongue up. Mouth shut.", "Cut by the cheekbone."],
   },
   pleeboo: {
     speed: 3, jump: 10, power: 1.2, reach: 0.98, weight: 1.6, style: "Street Fighting", sig: { name: "Unskippable Ad", dmg: 12, step: 4.6, reach: 1.7 }, fin: { name: "Free Hug, No Returns", keys: ["rp", "rp", "lp", "rk"] }, voice: { pitch: 0.4, rate: 0.95 }, throat: 92,
@@ -141,7 +154,7 @@ export const KITS: Record<string, Kit> = {
   },
 };
 KITS.hafsa = {
-  ...KITS.aasiya, speed: 4.2, throat: 320, voice: { pitch: 1.35, rate: 1 }, style: "Catfight, second row", enters: "I read about this.", wins: "As predicted.", taunts: ["Actually...", "Technically!", "My glasses!"],
+  ...KITS.aasiya, speed: 4.2, throat: 320, voice: { pitch: 1.35, rate: 1 }, style: "Catfight, second row", enters: "I read about this.", wins: "As predicted.", taunts: ["Actually...", "Technically!", "My scarf!"],
 };
 KITS.soldier = {
   ...KITS.saddy, speed: 3.7, power: 0.8, throat: 130, voice: { pitch: 0.7, rate: 1.1 }, style: "Following orders", sig: { name: "Rifle Butt" }, enters: "Sir, yes, sir!", wins: "Mission complete.", taunts: ["Halt!", "Sir!", "Contact!"],
@@ -381,10 +394,10 @@ export type Drop = { id: string; kind: DropId; x: number; at: number };
 export const DROP_STAYS = 7;
 
 /** The same for everyone: worked out from the round, never sent. */
-export function dropsFor(seed: number, round: number): Drop[] {
+export function dropsFor(seed: number, round: number, seconds = ROUND_SECONDS): Drop[] {
   const r = rng(seed ^ Math.imul(round + 11, 0x9e3779b1));
   const out: Drop[] = [];
-  for (let at = 7 + r() * 3, i = 0; at < ROUND_SECONDS - 6; at += 8 + r() * 4, i += 1) {
+  for (let at = 7 + r() * 3, i = 0; at < seconds - 6; at += 8 + r() * 4, i += 1) {
     const roll = r();
     out.push({ id: `${round}-${i}`, kind: roll < 0.4 ? "biryani" : roll < 0.65 ? "chai" : roll < 0.84 ? "mirchi" : "nazar", x: (r() * 2 - 1) * (EDGE - 1.6), at });
   }
