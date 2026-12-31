@@ -8,6 +8,7 @@ import { buildRig, moveBody, setPose, type Rig } from "../race/people";
 import { Mirror, Post, wet } from "../race/post";
 import { FEEL, Pool, SKY } from "../race/world";
 import { GRAVITY, type Engine, type Fighter, type FightEvent } from "./engine";
+import { finOf } from "./finishers";
 import { aimOf, applyPose, headOf, LYING, poseFrom, poseOf } from "./poses";
 import { Pace, warm } from "../race/power";
 import { Supers, type Act, type Fx } from "./supers";
@@ -323,6 +324,17 @@ export class Arena {
   private react(e: FightEvent) {
     switch (e.e) {
       case "hit": this.struck(e.who, e.by, e.a, e.blocked, Boolean(e.saved)); if (e.dmg > 6) this.cheer = max(this.cheer, 0.8); break;
+      case "knock": {
+        const b = this.rigs[e.who.seat].bones;
+        const at = b ? b[e.spot].getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(e.who.x, 1.5, 0);
+        bodyOf(this.rigs[e.who.seat]).hit(e.spot === "head" ? "head" : "chest", new THREE.Vector3(e.by.face, 0.15, 0), e.last ? 9 : 4);
+        this.burst(e.last ? 30 : 10, at.x, at.y, at.z + 0.2, [0xffffff, 0xffd23f], e.last ? 8 : 4);
+        if (e.last) this.ring(at.x, at.y, at.z + 0.2, 0xffffff, 3.4);
+        this.shake = max(this.shake, e.last ? 0.7 : 0.3);
+        this.cheer = max(this.cheer, 1.2);
+        break;
+      }
+      case "smoke": for (let i = 0; i < 34; i += 1) this.puff(e.who.x + (Math.random() - 0.5) * 1.1, 0.2 + Math.random() * 2, 0.3, [0x4a4f45, 0x5d6356, 0x3a3f36][i % 3], 0.9, 0.7, [(Math.random() - 0.5) * 1.4, 0.5, 0]); break;
       case "beat": {
         // Words do not knock anybody about.
         if (e.soft) break;
@@ -430,6 +442,27 @@ export class Arena {
     const aim = this.g.special || f.grab ? null : aimOf(f);
     const gap = (v.x - f.x) * face;
     let want = 0, reach: Drive["reach"];
+    if (f.grab?.k === "fin" && own && body) {
+      const fin = finOf(f.grab.look), t = f.grab.t;
+      reach = [];
+      // Both hands on them for as long as they have hold.
+      for (const [a, b, spot] of fin.hold ?? []) {
+        const w = smooth((t - a) / 0.12) * smooth((b - t) / 0.08);
+        if (w <= 0) continue;
+        const at = body[spot].getWorldPosition(new THREE.Vector3());
+        if (spot === "head") at.y -= 0.1;
+        const l = own.armL.getWorldPosition(this.at2).clone(), r = own.armR.getWorldPosition(this.at2);
+        const across = l.sub(r).setY(0).normalize().multiplyScalar(spot === "head" ? 0.13 : 0.24);
+        reach.push({ part: "handL", to: at.clone().add(across), w }, { part: "handR", to: at.clone().sub(across), w });
+      }
+      for (const [at, limb, spot] of fin.beats) {
+        const w = limb ? smooth(1 - Math.abs(t - at) / 0.1) : 0;
+        if (!limb || w <= 0) continue;
+        const to = body[spot].getWorldPosition(new THREE.Vector3());
+        to.x -= Math.sign(to.x - f.x || 1) * (limb === "shinR" ? 0.3 : 0.2);
+        reach = [...reach.filter((r) => r.part !== limb), { part: limb, to, w }];
+      }
+    }
     if (aim && aim.limbs.length && own && body && (f.landed || (gap > 0.1 && gap < 2.7 && v.down <= 0))) {
       // There a moment before it counts, and gone again once it has.
       const w = aim.t < aim.from ? smooth(aim.t / (aim.from * 0.92)) : 1 - smooth((aim.t - aim.to) / ((aim.dur - aim.to) * 0.6));
@@ -514,7 +547,7 @@ export class Arena {
       } else {
         const show = poseOf(f, g, this.time);
         const { shift, reach } = this.warp(f, dt);
-        applyPose(rig, show.pose, show.snap, dt, { mood: g.mood(f), time: this.time, talk, face: f.face, x: f.x + (show.x ?? 0) + shift, y: f.down > 0 ? f.y : hang(f.y, f.vy, GRAVITY), show, reach, z: this.deep[f.seat], feel: f.act ? 0.3 : 0.8 });
+        applyPose(rig, show.pose, show.snap, dt, { mood: g.mood(f), time: this.time, talk, face: f.face, x: f.x + (show.x ?? 0) + shift, y: f.down > 0 || f.grab ? f.y : hang(f.y, f.vy, GRAVITY), show, reach, z: this.deep[f.seat] + (show.z ?? 0), feel: f.act ? 0.3 : 0.8 });
         this.follow(f, dt);
       }
       // The second to arrive is not on the stage until their name is called.

@@ -1,3 +1,4 @@
+import { finOf, spinAt, themAt } from "./finishers";
 import * as THREE from "three";
 import { ATTACKS, ENTRANCE, type AttackId, type Grab } from "@/lib/play/fight/rules";
 import { SCALE } from "@/lib/play/race/cast";
@@ -178,7 +179,7 @@ const STYLES: Record<string, Style> = {
 };
 export const styleOf = (id: string): Style => STYLES[id] ?? STYLES.saddy;
 
-const DEFAULTS: Record<AttackId, Move> = { p1: jab(true), p2: jab(false), p3: hook(false), kick: front(1.4), kick2: front(1.6), low: LOW, upper: UPPER(false), air: FLY, sig: front(1.6) };
+const DEFAULTS: Record<AttackId, Move> = { p1: jab(true), p2: jab(false), p3: hook(false), kick: front(1.4), kick2: front(1.6), low: LOW, upper: UPPER(false), air: FLY, sig: front(1.6), fin: m([{ bow: 0.25, aL: 0.6, aR: 0.6, eL: 1.6, eR: 1.6, lL: 0.5, kL: -0.7, lR: -0.2, kR: -0.6 }], [{ bow: 0.4, aL: 1.55, aR: 1.55, eL: 0.2, eR: 0.2, lL: 0.7, kL: -0.9, lR: -0.4, kR: -0.4 }]) };
 
 /* --- which one now ------------------------------------------------------------------------------- */
 
@@ -190,6 +191,8 @@ export type Show = {
   pose: P; x?: number; snap: number;
   /** What they are up to, so that momentum carries over when it changes. */
   key: string;
+  /** Nearer the front row, or the railing. */
+  z?: number;
   /** Sinks into it. */
   dip?: number;
   feet: Drive["feet"]; phase?: number; limp?: number;
@@ -272,14 +275,15 @@ export function poseOf(f: Fighter, g: { stage: string; t: number; st: number }, 
     const real: Show["real"] = t > ENTRANCE - 0.35 ? stance(f, own) : q.ph !== undefined ? { clip: schoolOf(f.look).walk, path: f.x * f.face + at, parts: { armL: 0.35, armR: 0.35 } } : undefined;
     return { real, pose, x: at * f.face, snap: 13, key: t > ENTRANCE - 0.35 ? "guard" : `in${q.ph !== undefined}${Math.floor(t * 1.4)}`, feet: q.ph !== undefined && t <= ENTRANCE - 0.35 ? "gait" : "plant", phase: q.ph };
   }
+  if ((f.held ?? f.grab)?.k === "fin") return finPose(f, guard);
   if ((g.stage === "over" || g.stage === "done") && f.down <= 0 && g.st > 1.4) {
     const w = schoolOf(f.look).win;
     // Who floats, floats.
     const real: Show["real"] = w && !w.clip.startsWith("w_") && w.clip !== "teach" ? { clip: w.clip, u: sway(w.clip, own, w.pace), parts: w.parts } : undefined;
     return { pose: full({ ...s.win(own), lift: 0, spin: -0.45 }), real, snap: 9, key: "win", feet: "plant" };
   }
-  if (f.held) return { pose: heldPose(f.held.k, f.held.t), snap: 22, key: "held", feet: "free", limp: 0.35 };
-  if (f.grab) return { pose: grabPose(f.grab.k, f.grab.t, guard), snap: 24, key: "grab", feet: "plant" };
+  if (f.held && f.held.k !== "fin") return { pose: heldPose(f.held.k, f.held.t), snap: 22, key: "held", feet: "free", limp: 0.35 };
+  if (f.grab && f.grab.k !== "fin") return { pose: grabPose(f.grab.k, f.grab.t, guard), snap: 24, key: "grab", feet: "plant" };
   if (f.down > 0) {
     if (f.y > 0.05) return { pose: full({ pitch: 1.1, bow: 0.3, aL: 1.6, aR: 1.4, oL: 0.8, oR: 0.8, lL: 0.7, lR: 0.9, kL: -0.4, kR: -0.7, nod: 0.5 }), snap: 16, key: "fall", feet: "free", limp: 0.9 };
     // On the back, then up by way of one knee.
@@ -353,20 +357,34 @@ function stance(f: Fighter, time: number): NonNullable<Show["real"]> {
 
 /* --- throws: two people, one movement --------------------------------------------------------- */
 
-const LIFT: Record<Grab, [number, Q][]> = {
+const LIFT: Record<Exclude<Grab, "fin">, [number, Q][]> = {
   legs: [[0.16, { bow: 1.05, nod: -0.5, lL: 1.35, kL: -1.75, lR: -0.35, kR: -1.35, aL: 1.7, aR: 1.7, eL: 0.6, eR: 0.6, oL: 0.25, oR: 0.25, twist: 0 }], [0.42, { bow: 0.35, nod: -0.1, lL: 0.75, kL: -0.9, lR: -0.35, kR: -0.3, aL: 1.25, aR: 1.25, eL: 1.3, eR: 1.3, oL: 0, oR: 0, twist: 0.3 }], [0.72, { bow: 1.1, nod: -0.4, lL: 1.25, kL: -1.5, lR: -0.5, kR: -0.9, aL: 1.3, aR: 1.3, eL: 0.35, eR: 0.35, twist: 0 }]],
   hip: [[0.16, { bow: 0.35, lL: 0.6, kL: -0.8, lR: -0.2, kR: -0.6, aL: 1.5, aR: 1.6, eL: 0.5, eR: 0.5, twist: -0.3 }], [0.4, { spin: PI * 0.9, bow: 0.8, lL: 0.5, kL: -1.1, lR: 0.4, kR: -1.1, aL: 0.9, aR: 1.8, eL: 1.2, eR: 1.1, oR: 0.4, twist: 0.4 }], [0.72, { spin: PI * 1.25, bow: 1.25, lL: 0.7, kL: -0.6, lR: 0.2, kR: -0.4, aL: 0.6, aR: 0.9, eL: 0.4, eR: 0.3, twist: 0.7 }]],
   slam: [[0.16, { bow: 0.7, lL: 0.8, kL: -1.2, lR: 0.1, kR: -1.1, aL: 1.3, aR: 0.8, eL: 0.7, eR: 0.9, twist: 0 }], [0.36, { bow: -0.1, lL: 0.25, kL: -0.4, lR: -0.2, kR: -0.3, aL: 1.7, aR: 1.7, eL: 1.3, eR: 1.3 }], [0.54, { bow: -0.22, nod: -0.3, lL: 0.15, kL: -0.1, lR: -0.15, kR: -0.1, aL: 2.85, aR: 2.85, eL: 0.35, eR: 0.35, oL: 0.2, oR: 0.2 }], [0.72, { bow: 0.95, lL: 0.8, kL: -1.2, lR: -0.2, kR: -0.8, aL: 1.05, aR: 1.05, eL: 0.2, eR: 0.2 }]],
 };
-function grabPose(k: Grab, t: number, guard: P): P {
+function grabPose(k: Exclude<Grab, "fin">, t: number, guard: P): P {
   const p = along(t, [[0, guard], ...LIFT[k].map(([at, q]) => [at, full(q)] as [number, P]), [1, { ...guard, spin: k === "hip" ? 2 * PI : 0 }]]);
   return p;
 }
-function heldPose(k: Grab, t: number): P {
+function heldPose(k: Exclude<Grab, "fin">, t: number): P {
   const from = full({ bow: 0.3, aL: 1.2, aR: 1.1, oL: 0.5, oR: 0.5, eL: 0.8, eR: 0.8, lL: 0.3, kL: -0.5, lR: -0.2, kR: -0.5 });
   const up = full({ pitch: k === "legs" ? 0.8 : 1.45, bow: k === "hip" ? 0.6 : 0.1, aL: 1.5, aR: 1.9, oL: 1, oR: 0.9, eL: 0.5, eR: 0.6, lL: 1.1, lR: 0.7, kL: -0.9, kR: -0.6, nod: 0.2 });
   const over = full({ pitch: k === "hip" ? 2.1 : PI / 2, aL: 0.9, aR: 1.2, oL: 1.1, oR: 1.1, eL: 0.4, eR: 0.4, lL: 0.8, lR: 1, kL: -0.7, kR: -0.5 });
   return along(t, [[0.08, from], [0.42, up], [0.66, over], [0.78, full(LYING)]]);
+}
+/** Both halves of a finisher. */
+function finPose(f: Fighter, guard: P): Show {
+  const h = (f.grab ?? f.held)!, fin = finOf(h.look), spin = spinAt(fin, h.t);
+  if (f.grab) {
+    const turned = fin.by[fin.by.length - 1][1].spin ?? 0;
+    // Whatever way they were facing at the end is the way they stay.
+    const p = along(h.t, [[0, guard], ...fin.by.map(([at, q]) => [at, full(q, guard)] as [number, P]), [fin.dur, { ...guard, spin: turned }]]);
+    return { pose: { ...p, spin: p.spin + spin }, snap: 40, key: "fin", feet: fin.free ? "free" : "plant" };
+  }
+  const { pitch, z } = themAt(fin, h.t);
+  const p = along(h.t, [[0, guard], ...fin.to.map(([at, q]) => [at, full(q)] as [number, P])]);
+  // Turned with whoever has them. The other way about, since they face the other way.
+  return { pose: { ...p, pitch, spin: -spin }, snap: 60, key: "finned", feet: "free", limp: 0.2, z };
 }
 export const poseFrom = (q: Q): P => full(q);
 
@@ -375,6 +393,7 @@ const worn = frame(), hipAt = new THREE.Vector3();
 /* --- onto the bones --------------------------------------------------------------------------------- */
 
 const now = new WeakMap<Rig, P>();
+const faced = new WeakMap<Rig, 1 | -1>();
 const WHOLE = new Set<keyof P>(["lift", "spin", "pitch", "lean"]);
 
 export function applyPose(rig: Rig, want: P, snap: number, dt: number, o: { mood: Mood; time: number; talk: boolean; face: 1 | -1; x: number; y: number; feel?: number; show?: Show; real?: Show["real"]; limp?: number; reach?: Drive["reach"]; z?: number; turn?: number }) {
@@ -382,9 +401,16 @@ export function applyPose(rig: Rig, want: P, snap: number, dt: number, o: { mood
   const k = 1 - Math.exp(-dt * snap);
   let p = now.get(rig);
   if (!p) { p = { ...want }; now.set(rig, p); }
+  // Facing the other way from one frame to the next: they turn round, from wherever they were turned to.
+  const was = faced.get(rig) ?? o.face;
+  if (was !== o.face) { const s = (-(PI + 0.84) - p.spin) % (2 * PI); p.spin = s < -PI ? s + 2 * PI : s > PI ? s - 2 * PI : s; }
+  faced.set(rig, o.face);
   // Coming out of a spin, a whole turn is dropped rather than unwound.
   while (p.spin - want.spin > PI) p.spin -= 2 * PI;
   while (p.spin - want.spin < -PI && abs(want.spin) < 0.9) p.spin += 2 * PI;
+  // All the way over is where they started.
+  while (p.pitch - want.pitch > PI) p.pitch -= 2 * PI;
+  while (p.pitch - want.pitch < -PI) p.pitch += 2 * PI;
   // With a key to go by, the Body blends the joints; only where the whole of them is gets eased here.
   for (const n of KEYS) p[n] += (want[n] - p[n]) * (n === "spin" && abs(want.spin) > 1.2 ? 1 - Math.exp(-dt * 80) : o.show && !WHOLE.has(n) ? 1 : k);
 
@@ -435,6 +461,7 @@ export function applyPose(rig: Rig, want: P, snap: number, dt: number, o: { mood
   b.hips.position.y = rig.hipY - (L1 + L2) + deep;
   // Lying down, it is the back that finds the floor.
   if (p.pitch > 0.5) root.position.y += (p.pitch - 0.5) * 0.12 * SCALE;
+  else if (p.pitch < -PI) root.position.y += max(0, sin(p.pitch)) * 0.128 * SCALE;
   const off = o.y + p.lift;
   const r = o.show?.real ?? o.real;
   let real = false;

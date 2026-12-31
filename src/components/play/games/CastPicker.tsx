@@ -105,6 +105,7 @@ export function CastPicker({ view, moves, onPick }: { view: RoomView; /** Say ho
         <dl className="race-moves" aria-live="polite">
           <div><dt>Style</dt><dd>🥋 {kit.style}</dd></div>
           <div><dt>Signature</dt><dd>{kit.sig.name}</dd></div>
+          <div className="race-moves__power"><dt>Combo finisher</dt><dd><b>{kit.fin.name}</b><small className="race-moves__keys">{kit.fin.keys.map((k, i) => <i key={i}>{k[0] === "l" ? "Left" : "Right"} {k[1] === "p" ? "👊" : "🦶"}</i>)}</small></dd></div>
           <div className="race-moves__power"><dt>{specials.length > 1 ? "Power moves" : "Power move"}</dt><dd>{specials.map((x) => <span key={x.title}>{x.icon ?? "⚡"} {x.title}</span>)}</dd></div>
         </dl>
       )}

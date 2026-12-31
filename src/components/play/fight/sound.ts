@@ -176,6 +176,9 @@ export class Sound extends Synth {
         if (at.fells) { this.boom(0.5); this.crowd(0.7); }
         return this.grunt(e.who, at.heavy ? "ow" : "hurt");
       }
+      case "knock": this.thud(e.last ? 1.35 : 0.85); if (e.last) this.crowd(1); return this.grunt(e.who, e.last ? "ow" : "hurt");
+      case "smoke": return this.n(700, 0.4, 0.5, 180);
+      case "finisher": this.whoosh(true); return this.crowd(1.1, 1.6);
       case "beat":
         if (e.soft) { this.run([3, 0, -5], 294, 0.16, 0.7, 0.14, "sine"); return this.grunt(e.who, "hurt"); }
         this.thud(e.last ? 1.4 : 0.95);
