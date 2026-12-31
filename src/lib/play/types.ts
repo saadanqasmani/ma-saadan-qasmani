@@ -140,6 +140,9 @@ export type MafiaView = {
   mafiaCount: number;
 };
 
+/** Said about somebody in Biryani Run. All optional. */
+export type Lines = { first?: string; out?: string; win?: string };
+
 export type RaceView = {
   phase: "race" | "done";
   round: number;
@@ -148,7 +151,9 @@ export type RaceView = {
   /** The starting gun, on the server's clock. */
   startAt: number;
   /** Who starts where, left to right. */
-  lanes: { id: string; name: string; color: number; look: string }[];
+  lanes: { id: string; name: string; color: number; look: string; lines?: Lines }[];
+  /** What the bekci may ask me about my friends. Never about myself. */
+  asks: { q: string; right: string; wrong: string; note?: string }[];
   /** Who has fallen, first to fall first. */
   outs: { id: string; dist: number }[];
   /** Someone thinks my phone has gone quiet, and I should say I'm here. */

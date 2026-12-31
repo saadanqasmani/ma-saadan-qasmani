@@ -1,6 +1,7 @@
 import { TRIVIA } from "@/content/play/trivia";
 import { castOf } from "@/lib/play/race/cast";
 import type { Mood } from "@/lib/play/race/moods";
+import type { Lines, RaceView } from "@/lib/play/types";
 import {
   bailFor, crateLoot, distAt, DUR, entZ, HEARTS, headStart, ITEMS, PLATES_FOR_TREAT, rng, RUNNER, speedAt, Street, thinkTime, THROWABLE,
   startTrack, timeAt, TRACK, tracksFor, watchmanAt, xOf, type Ent, type ItemId,
@@ -15,7 +16,7 @@ import {
  * rest, which works because the road and the speed are the same for all.
  */
 
-export type Racer = { id: string; name: string; color: number; look: string };
+export type Racer = { id: string; name: string; color: number; look: string; lines?: Lines };
 
 type StateMsg = { k: "s"; i: string; t: number; d: number; v: number; x: number; j: number; p: number; f: number; h: number; c: number };
 type ThrowMsg = { k: "th"; id: string; i: string; to: string; it: ItemId };
@@ -64,6 +65,8 @@ export type Quiz = {
   question: string;
   options: [string, string];
   right: 0 | 1;
+  /** Something to say about it afterwards. */
+  note?: string;
   /** Race time when he runs out of patience. */
   until: number;
   think: number;
@@ -86,6 +89,7 @@ export type Note = { id: number; text: string; tone: "good" | "bad" | "info"; at
 
 export type Options = {
   racers: Racer[];
+  asks: RaceView["asks"];
   meId: string;
   seed: number;
   /** Milliseconds, on this phone's clock. */
@@ -474,12 +478,13 @@ export class Engine {
   }
 
   private fall(r: Runner) {
+    const first = this.runners.every((o) => !o.out);
     r.out = true;
     r.outAt = this.t;
     r.quiz = false;
     r.v = 0;
     if (r.me) this.quiz = null;
-    else this.note(`${r.name} got arrested.`, "info");
+    else this.note((first && r.lines?.first) || r.lines?.out || `${r.name} got arrested.`, "info");
     this.emit({ e: "arrested", who: r });
   }
 
@@ -603,14 +608,22 @@ export class Engine {
     if (m.hearts <= 0 || m.chaser >= m.d - 0.9) this.stop(m);
   }
 
+  /** Two about your friends, then one about the world, for as long as the friends last. */
+  private nextAsk(n: number): RaceView["asks"][number] {
+    const world = Math.floor(n / 3);
+    const friend = this.o.asks[n - world];
+    if (n % 3 !== 2 && friend) return friend;
+    const [q, right, wrong] = TRIVIA[this.deck[n % this.deck.length]];
+    return { q, right, wrong };
+  }
+
   /** He has you by the collar. */
   private stop(m: Runner) {
     this.caught += 1;
-    const i = this.deck[(this.caught - 1) % this.deck.length];
-    const [question, right, wrong] = TRIVIA[i];
+    const { q: question, right, wrong, note } = this.nextAsk(this.caught - 1);
     const side = this.coin() < 0.5 ? 0 : 1;
     const think = thinkTime(this.caught - 1);
-    this.quiz = { question, options: side === 0 ? [right, wrong] : [wrong, right], right: side, until: this.t + 0.7 + think, think, picked: null, result: null, resolveAt: 0 };
+    this.quiz = { question, options: side === 0 ? [right, wrong] : [wrong, right], right: side, note, until: this.t + 0.7 + think, think, picked: null, result: null, resolveAt: 0 };
     m.v = 0;
     m.quiz = true;
     m.drink = m.boost = m.trip = m.reverse = m.slip = m.slow = m.stumble = 0;
@@ -635,7 +648,7 @@ export class Engine {
       this.bail = bailFor(this.t, m.d, headStart(this.caught));
       this.safe = 2.6;
       this.dirty = true;
-      this.note("Correct. He lets you go. RUN!", "good");
+      this.note(q.note ? `Correct. ${q.note}` : "Correct. He lets you go. RUN!", "good");
     } else {
       const d = Math.round(m.d);
       this.fall(m);

@@ -1,6 +1,7 @@
 import "server-only";
+import { loadFriends, personFor, pickAsks, type Ask } from "../friends";
 import { CAST, isCast } from "../race/cast";
-import type { RaceView } from "../types";
+import type { Lines, RaceView } from "../types";
 import { check, fail, savePlayer, saveRoom, type Ctx } from "../server";
 import { randomInt, shuffle } from "../util";
 
@@ -23,18 +24,20 @@ const GRACE_MS = 13000;
 /** The watchman has arrested all but one long before this. */
 const LONGEST_MS = 15 * 60 * 1000;
 
-type Racer = { id: string; name: string; color: number; look: string };
+type Racer = { id: string; name: string; color: number; look: string; lines?: Lines };
 type State = {
   seed: number;
   startAt: number;
   lanes: Racer[];
+  /** What the bekci can ask about the people here. */
+  asks: Ask[];
   /** Set once, when it ends: first place first. */
   order: { id: string; dist: number }[];
 };
 
 function state(ctx: Ctx): State {
   const s = ctx.room.state as Partial<State>;
-  return { seed: s.seed ?? 1, startAt: s.startAt ?? 0, lanes: s.lanes ?? [], order: s.order ?? [] };
+  return { seed: s.seed ?? 1, startAt: s.startAt ?? 0, lanes: s.lanes ?? [], asks: s.asks ?? [], order: s.order ?? [] };
 }
 
 type Mark = { t: "out"; dist: number } | { t: "missing" } | { t: "here" };
@@ -82,11 +85,17 @@ export async function start(ctx: Ctx) {
   // Whoever has not picked gets one of the ones nobody wants.
   const taken = new Set(ctx.players.map((p) => p.assigned).filter(Boolean));
   const spare = shuffle(CAST.filter((c) => !taken.has(c.id)));
-  const lanes = shuffle(ctx.players).map((p) => ({
-    id: p.id, name: p.name, color: p.color,
-    look: p.assigned && isCast(p.assigned) ? p.assigned : (spare.pop() ?? CAST[0]).id,
-  }));
-  const s: State = { seed: randomInt(2 ** 31), startAt: Date.now() + LEAD_MS, lanes, order: [] };
+  const friends = await loadFriends(ctx.db);
+  const lanes = shuffle(ctx.players).map((p) => {
+    const person = friends ? personFor(friends, p.name) : undefined;
+    return {
+      id: p.id, name: person?.nick ?? p.name, color: p.color,
+      look: p.assigned && isCast(p.assigned) ? p.assigned : (spare.pop() ?? CAST[0]).id,
+      lines: person?.lines,
+    };
+  });
+  const asks = friends ? pickAsks(friends, ctx.players) : [];
+  const s: State = { seed: randomInt(2 ** 31), startAt: Date.now() + LEAD_MS, lanes, asks, order: [] };
   // Scores are races won, and they stay for as long as the room sits together.
   await saveRoom(ctx, { phase: "race", round: ctx.room.round + 1, state: s, turn_player_id: null });
 }
@@ -182,6 +191,7 @@ export async function view(ctx: Ctx): Promise<RaceView> {
     seed: s.seed,
     startAt: s.startAt,
     lanes: s.lanes,
+    asks: s.asks.filter((a) => !a.about?.includes(ctx.me.id)).map(({ q, right, wrong, note }) => ({ q, right, wrong, note })),
     outs: [...outs].map(([id, dist]) => ({ id, dist })),
     asked: missing.has(ctx.me.id),
     order: s.order,
