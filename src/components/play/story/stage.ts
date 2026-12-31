@@ -232,6 +232,7 @@ export class Stage {
         if ("put" in s && s.put !== "lulu") { const look = s.look ?? s.put; if (look === "soldier") need(look, (soldiers += 1)); else need(look); }
         if ("join" in s) need(s.join.look, 2);
         if ("call" in s && s.call === "fuse") special.add("time");
+        if ("call" in s && s.call === "jakhoTurns") special.add("jakho");
       }
     };
     for (const b of L.beats as Beat[]) {
@@ -239,7 +240,7 @@ export class Stage {
       if ("talk" in b) steps(b.talk);
       if ("fight" in b) {
         const n: Record<string, number> = {};
-        for (const f of b.fight) { need(f.look, (n[f.look] = (n[f.look] ?? 0) + 1)); if (f.special) special.add(f.look); }
+        for (const f of b.fight) { need(f.look, (n[f.look] = (n[f.look] ?? 0) + 1)); if (f.special || f.encore) special.add(f.look); }
         for (const m of b.mid ?? []) steps(m.talk);
       }
     }
