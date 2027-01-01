@@ -334,7 +334,7 @@ export class World {
       el.append(name, dist);
       this.labels.append(el);
       const say = document.createElement("div");
-      say.className = "race-say";
+      say.className = "race-say race-say--run";
       say.style.display = "none";
       this.labels.append(say);
       this.tags.push({ el, name, dist, say });
@@ -767,11 +767,14 @@ export class World {
 
   private v = new THREE.Vector3();
   private placeTags(f: Runner) {
+    // What somebody shouts is always shown. Talking to themselves, only the one closest to you, or the street is all words.
+    const apart = (r: Runner) => Math.abs(r.d - f.d);
+    const close = this.g.runners.filter((r) => r !== f && !r.out).sort((a, b) => apart(a) - apart(b))[0];
     this.g.runners.forEach((r, i) => {
       const { el, dist, say } = this.tags[i];
       const [x, y, z] = this.at(r);
       const look = castOf(r.look);
-      const words = r.out || (r === f && r.trip > 0 && !r.saying) ? null : r.saying ? r.saying.text : speech(look, this.g.t + 40, r.quiz);
+      const words = r.out ? null : r.saying ? r.saying.text : r !== close ? null : speech(look, this.g.t + 40, r.quiz);
       if (say.textContent !== (words ?? "")) say.textContent = words ?? "";
       say.style.display = "none";
       const v = this.v.set(x, y + look.tall * SCALE + 0.35, z).applyMatrix4(this.camera.matrixWorldInverse);
@@ -784,7 +787,7 @@ export class World {
         const gap = Math.round(r.d - f.d);
         el.style.display = "";
         const at = this.size.h * Math.max(0.36, Math.min(0.64, 0.5 - (r.d - f.d) / 90));
-        el.style.transform = `translate(${right ? this.size.w - 6 : 6}px,${at.toFixed(0)}px) translate(${right ? "-100%" : "0"},-50%) scale(.85)`;
+        el.style.transform = `translate(${right ? this.size.w - 6 : 58}px,${at.toFixed(0)}px) translate(${right ? "-100%" : "0"},-50%) scale(.85)`;
         el.style.transformOrigin = right ? "right" : "left";
         dist.textContent = right ? `${gap}m ▶` : `◀ ${gap}m`;
       };
