@@ -73,7 +73,7 @@ function dress(o: THREE.Object3D, look: Look) {
     // Cloth is rough. Shoes, buckles and glasses are not, and do not crease.
     const cloth = !skin && mat.roughness > 0.55;
     bendable(mat, skin ? (s) => {
-      grain(s, 170, 0.0009, 0.07);
+      grain(s, 420, 0.00012, 0.05);
       living(s);
       flesh(s);
       rim(s);

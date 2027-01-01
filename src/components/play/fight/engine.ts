@@ -176,7 +176,9 @@ export class Engine {
   /** Everything stops, and one of them walks up to the glass. */
   aside: { by: Fighter; to: Fighter; t: number; said: boolean } | null = null;
   private walled = false;
-  private readonly wallAt = 20 + Math.random() * 12;
+  private readonly wallAt = 14 + Math.random() * 10;
+  /** Since when it has been waiting for a good moment. */
+  private wallDue: number | null = null;
   drops: Drop[] = [];
   gone = new Set<string>();
   winner: Fighter | null = null;
@@ -807,21 +809,25 @@ export class Engine {
 
   /* --- the fourth wall ------------------------------------------------------------------------------- */
 
-  /** Once a fight, against anybody with a pulse, somewhere in the middle of it. */
+  /** Once a fight, whoever it is against, somewhere in the middle of it. */
   private breakWall(gone: number) {
-    if (this.walled || gone < 10) return;
-    const by = this.f.find((f) => f.look === "saddy" && f.mine && !this.other(f).cpu);
+    if (this.walled || gone < 7) return;
+    const by = this.f.find((f) => f.look === "saddy" && f.mine);
     if (!by) return;
     const to = this.other(by);
-    if (gone < this.wallAt && Math.min(by.hp, to.hp) > 60) return;
-    if (Math.min(by.hp, to.hp) <= 0 || ![by, to].every((f) => this.free(f) && !f.held && f.y <= 0 && f.prep <= 0)) return;
+    if (gone < this.wallAt && Math.min(by.hp, to.hp) > 65) return;
+    if (Math.min(by.hp, to.hp) <= 0 || [by, to].some((f) => f.grab || f.held || f.down > 0)) return;
+    // Between blows, if there is such a moment. Two people hammering away never leave one, so it does not wait long.
+    this.wallDue ??= gone;
+    const calm = [by, to].every((f) => this.free(f) && f.y <= 0 && f.prep <= 0);
+    if (!calm && gone >= this.wallDue && gone - this.wallDue < 1.5) return;
     this.tell({ k: "w", i: by.seat, r: this.round });
     this.turnToCamera(by);
   }
   private turnToCamera(by: Fighter) {
     this.walled = true;
     this.aside = { by, to: this.other(by), t: 0, said: false };
-    for (const f of this.f) Object.assign(f, { act: null, block: false, crouch: false, vx: 0, vy: 0, y: 0, prep: 0 });
+    for (const f of this.f) Object.assign(f, { act: null, block: false, crouch: false, vx: 0, vy: 0, y: 0, prep: 0, stun: 0 });
     this.emit({ e: "wall", who: by });
   }
   private stepAside(dt: number) {
