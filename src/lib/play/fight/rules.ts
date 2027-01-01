@@ -73,6 +73,34 @@ export const ATTACKS: Record<AttackId, Attack> = {
 
 export const kicks = (a: AttackId | null) => a === "kick" || a === "kick2";
 
+/** How long there may be between one button of a combo and the next. */
+export const COMBO_GAP = 1.3;
+/**
+ * Reads combos off the buttons themselves, the moment they are tapped. What
+ * becomes of each blow (too early, blocked, missed, thrown while ducking) makes
+ * no difference to whether the four of them were right.
+ */
+export class Fingers {
+  private last: string[] = [];
+  private at = -99;
+  /** How many buttons of `keys` are in, this one included. */
+  tap(keys: readonly string[], what: string, now: number): number {
+    if (now - this.at > COMBO_GAP) this.last = [];
+    this.at = now;
+    this.last = [...this.last, what].slice(-keys.length);
+    // One too many at the start does not spoil it: the longest beginning that ends here counts.
+    for (let n = this.last.length; n > 0; n -= 1) {
+      if (!this.last.slice(-n).every((k, i) => k === keys[i])) continue;
+      if (n === keys.length) this.last = [];
+      return n;
+    }
+    return 0;
+  }
+  clear() { this.last = []; }
+}
+/** How long a tap waits for its turn. Those of a combo wait for the blows before them, and the last one for somebody to get up. */
+export const patience = (step: number) => (step === 4 ? 2.6 : step > 1 ? 1.4 : 0.4);
+
 /* --- the fighters ------------------------------------------------------------------ */
 
 /** Picked up and put down: over the hip, by the legs, from as high as they will go, or however their school likes to finish. */
@@ -92,7 +120,7 @@ export type Kit = {
   /** How little a shove moves them. */
   weight: number;
   sig: { name: string; reach?: number; dmg?: number; step?: number; grab?: Grab };
-  /** Four buttons in a row: land two of the first three, and the fourth is something else. */
+  /** Four buttons in a row, and the fourth is something else. */
   fin: { name: string; keys: [Limb4, Limb4, Limb4, Limb4] };
   /** What they trained in. */
   style: string;
