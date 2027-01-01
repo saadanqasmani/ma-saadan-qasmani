@@ -253,7 +253,7 @@ export function RunGame({ view, run, act, busy, isHost, realtime, onLeave }: Pro
     };
   }, []);
 
-  /* A swipe counts as soon as it is long enough, and the finger can stay down for the next one. */
+  /* One swipe, one move, however hard or far. It counts as soon as it is long enough; the next one needs the finger off the glass. */
   const swipe = useRef<{ id: number; x: number; y: number } | null>(null);
   const onDown = (e: React.PointerEvent) => {
     sound.current?.unlock();
@@ -268,8 +268,7 @@ export function RunGame({ view, run, act, busy, isHost, realtime, onLeave }: Pro
     if (Math.abs(dx) > Math.abs(dy)) engine.current.steer(dx > 0 ? 1 : -1);
     else if (dy < 0) engine.current.jump();
     else engine.current.duck();
-    s.x = e.clientX;
-    s.y = e.clientY;
+    swipe.current = null;
   };
 
   const turbo = useCallback((on: boolean) => {
