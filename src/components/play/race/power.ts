@@ -9,18 +9,18 @@ export type Power = 0 | 1 | 2;
 /** `most`: as many pixels as are ever drawn, however big the screen. The first is for when nothing else works. */
 const STEPS: { quality: Power; ratio: number; most: number }[] = [
   { quality: 0, ratio: 0.6, most: 0.5e6 },
-  { quality: 0, ratio: 1.1, most: 0.8e6 },
-  { quality: 0, ratio: 1.5, most: 1.3e6 },
-  { quality: 0, ratio: 2, most: 1.7e6 },
-  { quality: 1, ratio: 2, most: 2.2e6 },
-  { quality: 2, ratio: 2, most: 3.7e6 },
+  { quality: 0, ratio: 1.5, most: 1.1e6 },
+  { quality: 0, ratio: 1.8, most: 1.5e6 },
+  { quality: 0, ratio: 2.2, most: 2e6 },
+  { quality: 1, ratio: 2.4, most: 2.7e6 },
+  { quality: 2, ratio: 2.4, most: 4.6e6 },
 ];
 /** From here down there is nothing left to give up but sharpness. */
 const PLAIN = 3;
 /** Smoothing inside the graphics chip costs four times the memory, so only the strongest get it. */
 export const SAMPLES: Record<Power, number> = { 0: 0, 1: 0, 2: 4 };
 
-const KEY = "play:power-2";
+const KEY = "play:power-3";
 const SOON = "play:power-reload";
 const FORGET = 3 * 24 * 3600 * 1000;
 

@@ -8,7 +8,7 @@ import type { Mood } from "@/lib/play/race/moods";
 import { DUR, HEARTS, ITEMS, PLATES_FOR_TREAT, type ItemId } from "@/lib/play/race/sim";
 import { early, makeRescue, whatHappened } from "../race/power";
 import { clockOffset, realtimeClient, useKeys, type Realtime } from "../hooks";
-import { Engine, type Flight, type Msg, type Note, type Quiz } from "../race/engine";
+import { Engine, SHOUTS, type Flight, type Parcel, type Plea, type Msg, type Note, type Quiz } from "../race/engine";
 import { iconUrl } from "../race/icons";
 import { Sound } from "../race/sound";
 import { World } from "../race/world";
@@ -36,6 +36,9 @@ type Hud = {
   aim: string | null;
   quiz: Quiz | null;
   incoming: Flight[];
+  near: string | null;
+  plea: Plea | null;
+  van: number | null;
   notes: Note[];
   field: { id: string; name: string; color: number; look: string; d: number; out: boolean; me: boolean; state: string; mood: Mood }[];
 };
@@ -64,10 +67,13 @@ function read(g: Engine): Hud {
     aim: g.aim?.id ?? null,
     quiz: g.quiz ? { ...g.quiz } : null,
     incoming: g.incoming,
+    near: g.near?.name ?? null,
+    plea: g.plea,
+    van: g.van,
     notes: g.notes,
     field: g.runners.map((r) => ({
       id: r.id, name: r.name, color: r.color, look: r.look, d: r.d, out: r.out, me: r.me, mood: g.mood(r),
-      state: r.out ? "🚔" : r.quiz ? "❓" : r.drink > 0 ? "🍺" : r.trip > 0 ? "😵‍💫" : r.boost > 0 ? "🌶️" : r.stumble > 0 ? "💥" : "",
+      state: r.saying ? r.saying.emoji : r.out ? "🚔" : r.quiz ? "❓" : r.drink > 0 ? "🍺" : r.trip > 0 ? "😵‍💫" : r.boost > 0 ? "🌶️" : r.stumble > 0 ? "💥" : "",
     })),
   };
 }
@@ -195,6 +201,8 @@ export function RaceGame({ view, run, busy, isHost, realtime, onExit }: GameProp
         else if (k === "e" || k === "1") g.use(0);
         else if (k === "r" || k === "2") g.use(1);
         else if (k === "q") g.cycleAim();
+        else if (k === "f") g.slap();
+        else if (k >= "3" && k <= "6") g.shout(Number(k) - 3);
         else return;
         e.preventDefault();
       };
@@ -326,9 +334,13 @@ export function RaceGame({ view, run, busy, isHost, realtime, onExit }: GameProp
                 </div>
               )}
               {hud.reverse > 0 && <div className="race__state">🔄 ELAICHI! LEFT IS RIGHT</div>}
+              <Near who={hud.near} onSlap={() => { sound.current?.wake(); engine.current?.slap(); }} />
               <Hands hud={hud} onUse={(i) => { sound.current?.wake(); engine.current?.use(i); }} onAim={() => engine.current?.cycleAim()} />
             </>
           )}
+
+          {!done && !hud.quiz && hud.t > 0 && <Shouts onShout={(n) => { sound.current?.wake(); engine.current?.shout(n); }} />}
+          <AnimatePresence>{!done && hud.plea && <Whisper key={hud.plea.id} plea={hud.plea} onPick={(n) => engine.current?.whisper(n)} />}</AnimatePresence>
 
           {hud.quiz && <Trivia quiz={hud.quiz} t={hud.t} onPick={(i) => engine.current?.answer(i)} />}
 
@@ -336,6 +348,7 @@ export function RaceGame({ view, run, busy, isHost, realtime, onExit }: GameProp
             <div className="race__watch pointer-events-none">
               <span className="chip" style={{ background: "var(--coral)" }}>🚔 You&apos;re under arrest</span>
               <span className="font-bold">Watching {hud.watching}. Tap for the next one.</span>
+              {hud.van !== null && <Van wait={hud.van} who={hud.watching} onSend={(g) => engine.current?.parcel(g)} />}
             </div>
           )}
           {hud.out && hud.justOut && !done && (
@@ -457,12 +470,14 @@ function Countdown({ t }: { t: number }) {
               <span>⌨️ A D or arrows change track, or shove whoever is there</span>
               <span>W jump &nbsp; S slide &nbsp; Space spin</span>
               <span>E and R throw what you have &nbsp; Q changes your target</span>
+              <span>F slaps whoever is next to you &nbsp; 3 to 6 shout</span>
             </>
           ) : (
             <>
               <span>👈 👉 swipe to change track, or into someone to shove them</span>
               <span>👆 jump &nbsp; 👇 slide</span>
               <span>Tap to spin: smashes crates, bats bottles away</span>
+              <span>👋 Get close to slap someone and take their things</span>
             </>
           )}
           <span className="race__kinds">
@@ -504,6 +519,47 @@ function Hands({ hud, onUse, onAim }: { hud: Hud; onUse: (i: number) => void; on
   );
 }
 
+/** Four things to shout, for everybody, arrested or not. */
+function Shouts({ onShout }: { onShout: (n: number) => void }) {
+  return (
+    <div className="race__shouts">
+      {SHOUTS.map(([emoji, text], n) => <button key={emoji} type="button" aria-label={text} onPointerDown={() => onShout(n)}>{emoji}</button>)}
+    </div>
+  );
+}
+
+/** Only there while somebody is within reach. */
+function Near({ who, onSlap }: { who: string | null; onSlap: () => void }) {
+  const keys = useKeys();
+  if (!who) return null;
+  return <button type="button" className="race__slap" aria-label={`Slap ${who}`} onPointerDown={onSlap}><span>👋</span><b>{who}</b>{keys && <kbd>F</kbd>}</button>;
+}
+
+/** A friend is being asked something. Help them, or do not. */
+function Whisper({ plea, onPick }: { plea: Plea; onPick: (n: 0 | 1) => void }) {
+  return (
+    <motion.div className="race__whisper" initial={{ y: -40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -40, opacity: 0 }}>
+      <span><b>🤫 {plea.name} is caught!</b> {plea.q}</span>
+      <div>{plea.o.map((o, n) => <button key={n} type="button" onPointerDown={() => onPick(n as 0 | 1)}>{o}</button>)}</div>
+      <small>Whisper one. It can be a lie.</small>
+    </motion.div>
+  );
+}
+
+/** What the arrested can still do to the ones who are not. */
+function Van({ wait, who, onSend }: { wait: number; who: string; onSend: (g: Parcel) => void }) {
+  return (
+    <div className="race__van">
+      {wait > 0 ? <span>Next parcel in {Math.ceil(wait)}</span> : (
+        <>
+          <button type="button" className="btn btn--lime" onClick={() => onSend("chili")}>🌶️ Help {who}</button>
+          <button type="button" className="btn btn--pink" onClick={() => onSend("soap")}>🧼 Soap {who}</button>
+        </>
+      )}
+    </div>
+  );
+}
+
 function Trivia({ quiz, t, onPick }: { quiz: Quiz; t: number; onPick: (i: 0 | 1) => void }) {
   const left = Math.max(0, Math.min(1, (quiz.until - t) / quiz.think));
   return (
@@ -514,6 +570,9 @@ function Trivia({ quiz, t, onPick }: { quiz: Quiz; t: number; onPick: (i: 0 | 1)
       </div>
       <div className="race__time"><i style={{ width: `${left * 100}%`, background: left < 0.35 ? "var(--coral)" : "var(--lime)" }} /></div>
       <p className="race__question">{quiz.question}</p>
+      {quiz.tips.length > 0 && !quiz.result && (
+        <p className="race__tips">{quiz.tips.map((q) => <span key={q.name}>🤫 {q.name}: <b>&ldquo;{quiz.options[q.n]}&rdquo;</b></span>)}</p>
+      )}
       <div className="grid grid-cols-2 gap-3">
         {quiz.options.map((o, i) => {
           const right = quiz.result && i === quiz.right;

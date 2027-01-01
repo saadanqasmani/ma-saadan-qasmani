@@ -181,6 +181,7 @@ export class Post {
     this.bloom.setSize((w * ratio) / 2, (h * ratio) / 2);
     this.mood.on.value = quality > 0 ? 1 : 0;
     this.grade.uniforms.aspect.value = w / h;
+    if (this.grade.uniforms.px) (this.grade.uniforms.px.value as THREE.Vector2).set(1 / (w * ratio), 1 / (h * ratio));
   }
   render(dt: number, time: number) {
     this.mood.time.value = time;
