@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CAST, castOf } from "@/lib/play/race/cast";
 import type { Mood } from "@/lib/play/race/moods";
-import { CPU, isBot, P2, DROPS, FLASH, HP, kitOf, specialsOf, superOf, WINS, XP } from "@/lib/play/fight/rules";
+import { COMBO_GAP, CPU, isBot, P2, DROPS, FLASH, HP, kitOf, specialsOf, superOf, WINS, XP } from "@/lib/play/fight/rules";
 import { shoutFor, type Shout as Cheer } from "@/lib/play/fight/commentary";
 import type { FightView, PublicPlayer } from "@/lib/play/types";
 import { early, makeRescue, slowDriver, whatHappened } from "../race/power";
@@ -60,7 +60,7 @@ export type Title = { id: number; look: string; title: string; left: boolean };
 function read(g: Engine): Hud {
   const side = (i: 0 | 1): Side => {
     const f = g.f[i];
-    return { id: f.id, name: f.name, color: f.color, look: f.look, hp: f.hp, ghost: f.ghost, xp: f.xp, losses: f.losses, mood: g.mood(f), hot: f.hot > 0, charm: f.charm, mine: f === g.me, run: g.life - g.run[i].at < 1 ? g.run[i].n : 0, ripe: g.run[i].n === 3 && g.run[i].hits > 1 };
+    return { id: f.id, name: f.name, color: f.color, look: f.look, hp: f.hp, ghost: f.ghost, xp: f.xp, losses: f.losses, mood: g.mood(f), hot: f.hot > 0, charm: f.charm, mine: f === g.me, run: g.life - g.run[i].at < COMBO_GAP ? g.run[i].n : 0, ripe: g.run[i].n === 3 && g.life - g.run[i].at < COMBO_GAP };
   };
   return { t: g.t, stage: g.stage, clock: Math.ceil(g.clock), f: [side(0), side(1)], powered: g.powered, special: Boolean(g.special || g.aside), paused: Boolean(g.aside), playing: Boolean(g.me && !g.me.cpu && !g.me.beaten && g.isIn(g.me)), ace: g.me ? g.aceOf(g.me) : "", live: g.special?.id === "pleeboo" ? g.special.t : 0, pair: Boolean(g.pal), tag: readTag(g) };
 }
@@ -244,6 +244,7 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
         if (e.e === "pick") say(DROPS[e.kind].name.toUpperCase(), "cyan", 1000, DROPS[e.kind].does);
         if (e.e === "full" && e.who === g.me) say("XP FULL!", "gold", 1300, "Use your power up");
         if (e.e === "foil") say("BLOCKED!", "cyan", 1300, `${called(g, e.by)}'s power is wasted`);
+        if (e.e === "hit" && e.a === "fin" && e.blocked && !e.saved) say("BLOCKED!", "cyan", 1000, `${called(g, e.by)}'s combo hit their guard`);
         if (e.e === "finisher") say(kitOf(e.who.look).fin.name.toUpperCase(), "fin", 1500, `${called(g, e.who)}'s combo finisher`);
         if (e.e === "super") {
           const id = (ids += 1);

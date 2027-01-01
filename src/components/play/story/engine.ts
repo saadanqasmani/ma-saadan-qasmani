@@ -1,4 +1,4 @@
-import { ATTACKS, GRAB, kitOf, specialsOf, superOf, THUD, XP, type AttackId, type DropId } from "@/lib/play/fight/rules";
+import { ATTACKS, Fingers, GRAB, kitOf, patience, specialsOf, superOf, THUD, XP, type AttackId, type DropId } from "@/lib/play/fight/rules";
 import { castOf } from "@/lib/play/race/cast";
 import type { Mood } from "@/lib/play/race/moods";
 import { LEVELS, LIVES, PLATES, type Beat, type Item, type Level, type Plat, type PoseId, type Spawn, type Step } from "@/lib/play/story/levels";
@@ -122,11 +122,12 @@ export class Story {
   /** The house has been cleaned. It took some persuading. */
   tidy = false;
   liveFor = 0;
-  readonly run = { n: 0, at: 0, hits: 0 };
+  readonly run = { n: 0, at: 0 };
   /** Whether somebody is still in the middle of saying it. */
   busy: () => boolean = () => false;
   private hand: Press = "jump";
-  private presses: { what: Press; at: number }[] = [];
+  private presses: { what: Press; at: number; /** How far into the combo this tap is, if it is part of one. */ step: number }[] = [];
+  private fingers = new Fingers();
   private listeners = new Set<(e: StoryEvent) => void>();
   private beat = -1;
   private steps: Step[] = [];
@@ -231,7 +232,12 @@ export class Story {
 
   press(what: Press) {
     if (this.mode === "talk") return this.tap();
-    this.presses.push({ what, at: this.life });
+    let step = 0;
+    if (what !== "jump" && what !== "power" && !this.special && !this.me.climb) {
+      step = this.fingers.tap(this.me.kit.fin.keys, what, this.life);
+      Object.assign(this.run, { n: step, at: this.life });
+    }
+    this.presses.push({ what, at: this.life, step });
   }
   /** Next line, please. */
   tap() {
@@ -420,7 +426,7 @@ export class Story {
     for (const v of hit) {
       const base = (a === "sig" ? (f.kit.sig.dmg ?? at.dmg) : at.dmg) * f.kit.power * f.power * (f.hot > 0 ? 1.4 : 1);
       const dmg = floor(base * (f.team === "foe" ? 0.5 + this.level.keen * 0.4 : 1) * 10) / 10;
-      if (f.team === "me") { this.earn(f, dmg * 0.95 * (v.block ? 0.4 : 1)); if (!v.block) this.run.hits += 1; }
+      if (f.team === "me") { this.earn(f, dmg * 0.95 * (v.block ? 0.4 : 1)); }
       else if (f.special) this.earn(f, dmg * 0.9);
       this.take(v, f, a, dmg);
     }
@@ -666,28 +672,27 @@ export class Story {
   /* --- you ------------------------------------------------------------------------------------------------------------ */
 
   private free(f: Actor) { return f.stun <= 0 && f.down <= 0 && !f.act && !f.grab && !f.held && !f.climb && !f.move; }
-  private flows(what: Press) {
-    const f = this.me, r = this.run;
-    return r.n > 0 && r.hits > 0 && Boolean(f.act && f.y <= 0 && f.landed && f.actT > ATTACKS[f.act].to) && this.life - r.at < 1 && f.kit.fin.keys[r.n] === what;
-  }
   private drive(pad: Pad) {
     const f = this.me;
-    this.presses = this.presses.filter((p) => this.life - p.at < 0.26);
-    const p = this.presses[0];
+    if (f.down > 0) { this.fingers.clear(); this.run.n = 0; }
+    this.presses = this.presses.filter((p) => this.life - p.at < patience(p.step) && !(p.step && f.down > 0));
+    // The last of a combo is kept for when there is somebody standing to do it to.
+    const wait = f.y > 0 || (this.presses.some((q) => q.step === 4) && !this.aimAt(f));
+    const p = this.presses.find((q) => !(q.step === 4 && wait));
     if (f.climb) {
       // Leaning out for long enough is letting go as well.
       this.lean = f.climb.kind === "ladder" && pad.x && !pad.y ? this.lean + 0.016 : 0;
       if (this.lean > 0.28) { this.lean = 0; f.climb = null; f.vy = 0; f.vx = pad.x * 4; f.y = max(f.y, 0.01); return; }
       if (f.climb.kind === "ladder" && p) {
-        this.presses.shift();
+        this.presses = [];
         // Up is up. Anything else is letting go.
         if (p.what !== "jump" || pad.x) { f.climb = null; f.vy = p.what === "jump" ? 6 : 0; f.vx = pad.x * 4; f.y = max(f.y, 0.01); }
       }
       return;
     }
     if (p) {
-      const chain = ((f.act === "p1" || f.act === "p2") && f.actT > ATTACKS[f.act].to && p.what !== "power" && p.what !== "jump" && p.what !== this.hand) || this.flows(p.what);
-      if ((this.free(f) || chain) && this.command(p.what, pad)) this.presses.splice(this.presses.indexOf(p), 1);
+      const chain = ((f.act === "p1" || f.act === "p2") && f.actT > ATTACKS[f.act].to && p.what !== "power" && p.what !== "jump" && p.what !== this.hand) || (p.step > 1 && Boolean(f.act && f.y <= 0 && f.actT > ATTACKS[f.act].to));
+      if ((this.free(f) || chain) && this.command(p.what, p.step > 1 ? { ...pad, y: 0 } : pad, p.step)) this.presses.splice(this.presses.indexOf(p), 1);
     }
     if (!this.free(f)) { f.block = f.block && f.stun > 0; return; }
     if (f.y > 0) {
@@ -715,7 +720,7 @@ export class Story {
   private aimAt(f: Actor, back = 2.4): Actor | null {
     return this.all.filter((v) => this.hostile(f, v) && v.down <= 0 && abs(this.up(v) - this.up(f)) < 2.4 && ((v.x - f.x) * f.face > -0.3 || abs(v.x - f.x) < back)).sort((a, b) => abs(a.x - f.x) + ((a.x - f.x) * f.face < 0 ? 1.4 : 0) + (a.team === "none" ? 3 : 0) - abs(b.x - f.x) - ((b.x - f.x) * f.face < 0 ? 1.4 : 0) - (b.team === "none" ? 3 : 0))[0] ?? null;
   }
-  private command(what: Press, pad: Pad): boolean {
+  private command(what: Press, pad: Pad, n = 0): boolean {
     const f = this.me;
     if (what === "power") return this.power(f);
     if (what === "jump") {
@@ -730,28 +735,20 @@ export class Story {
     if (v && !pad.x) f.face = v.x >= f.x ? 1 : -1;
     f.target = v;
     if (f.y > 0) { this.swing(f, "air"); return true; }
-    const keys = f.kit.fin.keys, r = this.run;
-    if (pad.y > 0 || this.life - r.at > 1) r.n = 0;
-    if (r.n === 0 || keys[r.n] !== what) { r.n = 0; r.hits = 0; }
-    r.n = keys[r.n] === what && pad.y <= 0 ? r.n + 1 : 0;
-    r.at = this.life;
-    if (r.n === 4) {
-      const earned = r.hits >= 2;
-      r.n = r.hits = 0;
-      // Nobody throws somebody twice his size.
-      if (earned && v && !this.giant(v) && !v.mad) { this.hand = "jump"; f.combo = 0; this.swing(f, "fin"); return true; }
-    }
+    // Nobody throws somebody twice his size.
+    if (n === 4 && v && !this.giant(v) && !v.mad) { this.hand = "jump"; f.combo = 0; this.swing(f, "fin"); return true; }
     const last = this.hand;
     this.hand = what;
     if (what === "lp" || what === "rp") {
       if (pad.y > 0) { this.swing(f, "upper"); f.crouch = false; return true; }
       f.combo = f.comboT > 0 && last !== what && (last === "lp" || last === "rp") ? f.combo + 1 : 1;
       f.comboT = 0.75;
+      if (n > 1) f.combo = Math.min(f.combo, 2);
       this.swing(f, f.combo > 2 ? "p3" : what === "lp" ? "p1" : "p2");
       if (f.combo > 2) { f.combo = 0; this.hand = "jump"; }
       return true;
     }
-    this.swing(f, pad.y > 0 ? "low" : what === "lk" ? "kick" : pad.x === f.face && r.n < 2 ? "sig" : "kick2");
+    this.swing(f, pad.y > 0 ? "low" : what === "lk" ? "kick" : pad.x === f.face && n < 2 ? "sig" : "kick2");
     f.crouch = false;
     return true;
   }

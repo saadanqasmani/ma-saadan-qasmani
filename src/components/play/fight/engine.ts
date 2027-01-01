@@ -1,6 +1,6 @@
 import {
   ATTACKS, BENCH, BODY, CPU, P2, DROP_STAYS, dropsFor, EDGE, ENTRANCE, HP, kitOf, OVER, READY, ROUND_SECONDS, specialsOf, superOf, TAG_REST, TAG_SECONDS, TAG_WAIT, WINS, XP,
-  type AttackId, type Drop, type DropId, type Kit, GRAB, THUD, type Grab } from "@/lib/play/fight/rules";
+  type AttackId, type Drop, type DropId, type Kit, Fingers, GRAB, patience, THUD, type Grab } from "@/lib/play/fight/rules";
 import { finOf, meAt, roomOf, themAt, type Spot } from "./finishers";
 import { castOf } from "@/lib/play/race/cast";
 import type { Mood } from "@/lib/play/race/moods";
@@ -24,7 +24,8 @@ type StateMsg = {
   /** Two against two: how much is left of whoever is resting, or -1 for nothing. */
   b?: number;
 };
-type HitMsg = { k: "h"; i: number; a: AttackId; d: number; r: number };
+/** `b`: straight through their guard. */
+type HitMsg = { k: "h"; i: number; a: AttackId; d: number; r: number; b?: 1 };
 /** `m`: which of their specials, for those with a choice. */
 type SuperMsg = { k: "u"; i: number; r: number; x: number; b: boolean; m?: string };
 type PickMsg = { k: "p"; i: number; id: string };
@@ -190,7 +191,9 @@ export class Engine {
   /** The other half of the keyboard. */
   pad2: Pad = { x: 0, y: 0, block: false };
   readonly pal: Fighter | null;
-  private presses: { what: Press; at: number; seat: number }[] = [];
+  /** `step`: how far into their combo this tap is, if it is part of one. */
+  private presses: { what: Press; at: number; seat: number; step: number }[] = [];
+  private fingers = [new Fingers(), new Fingers()];
   /** Which hand each of them hit with last. */
   private hand: [Press, Press] = ["jump", "jump"];
   /** How far into their combo each of them is, since when, and how much of it landed. */
@@ -276,6 +279,7 @@ export class Engine {
     this.presses = this.presses.filter((p) => p.seat !== seat);
     this.hand[seat] = "jump";
     Object.assign(this.run[seat], { n: 0, at: 0, hits: 0 });
+    this.fingers[seat].clear();
     this.brains[seat] = brain();
     this.owed[seat] = 0;
     this.feels.delete(seat);
@@ -391,7 +395,13 @@ export class Engine {
   /* --- what the thumbs say --------------------------------------------------------------- */
 
   press(what: Press, who = this.me) {
-    if (who) this.presses.push({ what, at: this.life, seat: who.seat });
+    if (!who) return;
+    let step = 0;
+    if (what !== "jump" && what !== "power" && this.isIn(who) && this.stage === "fight" && !this.special && !this.aside) {
+      step = this.fingers[who.seat].tap(who.kit.fin.keys, what, this.life);
+      Object.assign(this.run[who.seat], { n: step, at: this.life });
+    }
+    this.presses.push({ what, at: this.life, seat: who.seat, step });
   }
   /** The special that is up next. */
   aceOf(f: Fighter) {
@@ -457,6 +467,7 @@ export class Engine {
     if (m.k === "h") {
       const v = this.other(f);
       if (m.r !== this.round || this.stage !== "fight" || this.special) return;
+      if (m.b) v.block = false;
       if (v.mine) this.take(v, f, m.a, m.d);
       else if (!this.me || this.tag) { this.owed[v.seat] = this.life; this.show(v, f, m.a, m.d); }
       return;
@@ -526,11 +537,14 @@ export class Engine {
     if (Math.abs(v.y - f.y) > (a === "upper" ? 2.3 : 1.5)) return;
     f.landed = true;
     const dmg = Math.round((a === "sig" ? (f.kit.sig.dmg ?? at.dmg) : at.dmg) * f.kit.power * (f.hot > 0 ? 1.4 : 1) * 10) / 10;
+    // Whoever has already been caught by one blow of a combo cannot hide from the end of it.
+    const through = a === "fin" && v.block && this.run[f.seat].hits > 0;
+    if (through) v.block = false;
     this.earn(f, dmg * 1.6 * (v.block ? 0.4 : 1));
     if (!v.block) this.run[f.seat].hits += 1;
     if (v.mine) this.take(v, f, a, dmg);
     else { this.owed[v.seat] = this.life; this.show(v, f, a, dmg); }
-    this.tell({ k: "h", i: f.seat, a, d: dmg, r: this.round });
+    this.tell({ k: "h", i: f.seat, a, d: dmg, r: this.round, ...(through ? { b: 1 as const } : {}) });
   }
   private earn(f: Fighter, n: number) {
     const was = f.xp;
@@ -672,6 +686,7 @@ export class Engine {
       x: !this.isIn(f) ? home(f.seat) : f.seat ? START : -START, back: this.isIn(f) ? 0 : 1, beaten: false, y: 0, vx: 0, vy: 0, prep: 0, face: f.seat ? -1 : 1, hp: HP, ghost: HP, act: null, block: false, crouch: false, stun: 0, down: 0, safe: 0, hot: 0, charm: false, combo: 0, taken: 0, net: null, held: null, grab: null, still: 0, side: 1,
     });
     for (const r of this.run) r.n = r.hits = 0;
+    for (const q of this.fingers) q.clear();
     for (const b of this.brains) b.string = 0;
     this.due = [0, 0];
     this.special = null;
@@ -865,12 +880,16 @@ export class Engine {
   private drive(f: Fighter, pad: Pad) {
     const v = this.other(f);
     if (!f.cpu) {
-      this.presses = this.presses.filter((p) => this.life - p.at < 0.26);
-      const p = this.presses.find((q) => q.seat === f.seat);
+      // Knocked over is where a combo ends.
+      if (f.down > 0) { this.fingers[f.seat].clear(); this.run[f.seat].n = 0; }
+      this.presses = this.presses.filter((p) => this.life - p.at < patience(p.step) && !(p.step && p.seat === f.seat && f.down > 0));
+      // The last of a combo is kept for when there is somebody standing to do it to.
+      const wait = v.down > 0 || v.safe > 0 || f.y > 0;
+      const p = this.presses.find((q) => q.seat === f.seat && !(q.step === 4 && wait));
       if (p) {
         // One hand after the other, or a foot after a hand, without waiting for the first to come back.
-        const chain = (f.act === "p1" || f.act === "p2") && f.actT > ATTACKS[f.act].to && p.what !== "power" && p.what !== "jump" && p.what !== this.hand[f.seat] || this.flows(f, p.what);
-        if (this.free(f) || chain) { if (this.command(f, p.what, pad)) this.presses.splice(this.presses.indexOf(p), 1); }
+        const chain = (f.act === "p1" || f.act === "p2") && f.actT > ATTACKS[f.act].to && p.what !== "power" && p.what !== "jump" && p.what !== this.hand[f.seat] || (p.step > 1 && Boolean(f.act && f.y <= 0 && f.actT > ATTACKS[f.act].to));
+        if (this.free(f) || chain) { if (this.command(f, p.what, p.step > 1 ? { ...pad, y: 0 } : pad, p.step)) this.presses.splice(this.presses.indexOf(p), 1); }
       }
     }
     if (!this.free(f)) { f.block = f.block && f.stun > 0; return; }
@@ -887,7 +906,8 @@ export class Engine {
     const r = this.run[f.seat];
     return r.n > 0 && r.hits > 0 && Boolean(f.act && f.y <= 0 && f.landed && f.actT > ATTACKS[f.act].to) && this.life - r.at < 1 && f.kit.fin.keys[r.n] === what;
   }
-  private command(f: Fighter, what: Press, pad: Pad): boolean {
+  /** `step`: how far into a combo a thumb is. The computer counts its own, and has to land it. */
+  private command(f: Fighter, what: Press, pad: Pad, step?: number): boolean {
     if (what === "power") return this.power(f);
     if (what === "jump") {
       if (f.y > 0 || f.prep > 0) return false;
@@ -899,13 +919,16 @@ export class Engine {
     if (f.y > 0) { this.swing(f, "air"); return true; }
     f.face = this.other(f).x >= f.x ? 1 : -1;
     const keys = f.kit.fin.keys, r = this.run[f.seat];
-    if (pad.y > 0 || this.life - r.at > 1) r.n = 0;
-    if (r.n === 0 || keys[r.n] !== what) { r.n = 0; r.hits = 0; }
-    r.n = keys[r.n] === what && pad.y <= 0 ? r.n + 1 : 0;
-    r.at = this.life;
-    if (r.n === 4) {
-      const earned = r.hits >= 2;
-      r.n = r.hits = 0;
+    if (step === undefined) {
+      if (pad.y > 0 || this.life - r.at > 1) r.n = 0;
+      if (r.n === 0 || keys[r.n] !== what) { r.n = 0; r.hits = 0; }
+      r.n = keys[r.n] === what && pad.y <= 0 ? r.n + 1 : 0;
+      r.at = this.life;
+    } else if (step < 2) r.hits = 0;
+    const n = step ?? r.n;
+    if (n === 4) {
+      const earned = step === 4 || r.hits >= 2;
+      if (step === undefined) r.n = r.hits = 0;
       if (earned) { this.hand[f.seat] = "jump"; f.combo = 0; this.swing(f, "fin"); return true; }
     }
     const last = this.hand[f.seat];
@@ -915,11 +938,13 @@ export class Engine {
       // Left, right, left (or the other way round) ends in something bigger.
       f.combo = f.comboT > 0 && last !== what && (last === "lp" || last === "rp") ? f.combo + 1 : 1;
       f.comboT = 0.75;
+      // In the middle of their own combo it stays a quick one, so the next is not kept waiting.
+      if (step && step > 1) f.combo = Math.min(f.combo, 2);
       this.swing(f, f.combo > 2 ? "p3" : what === "lp" ? "p1" : "p2");
       if (f.combo > 2) { f.combo = 0; this.hand[f.seat] = "jump"; }
       return true;
     }
-    this.swing(f, pad.y > 0 ? "low" : what === "lk" ? "kick" : pad.x === f.face && r.n < 2 ? "sig" : "kick2");
+    this.swing(f, pad.y > 0 ? "low" : what === "lk" ? "kick" : pad.x === f.face && n < 2 ? "sig" : "kick2");
     f.crouch = false;
     return true;
   }
