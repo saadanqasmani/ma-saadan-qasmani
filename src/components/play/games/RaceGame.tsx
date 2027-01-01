@@ -156,7 +156,7 @@ export function RaceGame({ view, run, busy, isHost, realtime, onExit }: GameProp
       engine.current = g;
       if (process.env.NODE_ENV === "development") Object.assign(window, { __race: g, __world: w });
       sound.current = snd;
-      if (navigator.userActivation?.hasBeenActive) snd.wake();
+      snd.wake();
       g.sync(r.outs.map((o) => o.id), r.phase === "done" ? (r.order[0]?.id ?? null) : null);
 
       const onResize = () => w.resize();

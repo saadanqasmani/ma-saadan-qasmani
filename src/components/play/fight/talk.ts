@@ -101,7 +101,7 @@ export class Talk {
     u.onstart = () => { began = true; };
     u.onend = over;
     // Not allowed to speak yet: the words still get their time on the screen.
-    u.onerror = () => { if (this.now !== line) return; if (began || this.muted) over(); else { clearTimeout(this.timer); this.timer = setTimeout(over, line.long * 1000); } };
+    u.onerror = () => { if (this.now !== line) return; if (!began && !this.muted) this.mumble(line.text, line.hz, line.voice.rate); if (began || this.muted) over(); else { clearTimeout(this.timer); this.timer = setTimeout(over, line.long * 1000); } };
     this.saying = u;
     // Some never say when they are done.
     this.timer = setTimeout(() => { if (this.now !== line) return; this.end(); speechSynthesis.cancel(); }, ((need / u.rate) * 2 + 2) * 1000);

@@ -8,6 +8,7 @@ import type { Mood } from "@/lib/play/race/moods";
 import { COMBO_GAP, CPU, isBot, P2, DROPS, FLASH, HP, kitOf, specialsOf, superOf, WINS, XP } from "@/lib/play/fight/rules";
 import { shoutFor, type Shout as Cheer } from "@/lib/play/fight/commentary";
 import type { FightView, PublicPlayer } from "@/lib/play/types";
+import { audible } from "../race/synth";
 import { early, makeRescue, slowDriver, whatHappened } from "../race/power";
 import { clockOffset, realtimeClient, useKeys, type Realtime } from "../hooks";
 import { Arena, type Fan } from "../fight/arena";
@@ -100,6 +101,8 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
   /** Choosing who to be at the railing. Null until I have said either way. */
   const [dressing, setDressing] = useState<boolean | null>(null);
   const [hud, setHud] = useState<Hud | null>(null);
+  /** The browser is waiting for a tap before it lets anything be heard. */
+  const [deaf, setDeaf] = useState(false);
   const [shout, setShout] = useState<Shout | null>(null);
   const [title, setTitle] = useState<Title | null>(null);
   const [entrant, setEntrant] = useState<string | null>(null);
@@ -214,7 +217,7 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
       engine.current = g;
       sound.current = snd;
       if (process.env.NODE_ENV === "development") Object.assign(window, { __fight: g, __arena: a, __sound: snd });
-      if (navigator.userActivation?.hasBeenActive) snd.wake();
+      snd.wake();
 
       const timers = new Set<ReturnType<typeof setTimeout>>();
       const later = (ms: number, fn: () => void) => { const t = setTimeout(() => { timers.delete(t); fn(); }, ms); timers.add(t); };
@@ -285,6 +288,7 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
         if (now - told > 60) {
           told = now;
           setHud(read(g));
+          setDeaf(!audible() && !mute.current);
         }
       };
       raf = requestAnimationFrame(loop);
@@ -431,6 +435,7 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
               )}
             </>
           )}
+          {deaf && !canPlay && !done && <button type="button" className="fight__deaf" onClick={() => sound.current?.wake()}>🔊 Tap for sound</button>}
           {!done && hud.tag?.me === "resting" && hud.stage === "fight" && !hud.special && (
             <button type="button" className="fight__rest" onPointerDown={() => { touched(); engine.current?.swapOrCall(); }}><b>🙋 LET ME IN</b><span>resting, {Math.round(hud.tag.bench[side].hp)} life{keys ? " · Q" : ""}</span></button>
           )}
