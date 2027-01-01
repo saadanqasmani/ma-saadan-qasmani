@@ -23,7 +23,23 @@ type ThrowMsg = { k: "th"; id: string; i: string; to: string; it: ItemId };
 /** Someone changing track into me. */
 type ShoveMsg = { k: "sh"; i: string; to: string; dir: -1 | 1; hard: boolean };
 type HitMsg = { k: "hit"; id: string; i: string; from: string; it: ItemId; r: HitResult };
-export type Msg = StateMsg | ThrowMsg | HitMsg | ShoveMsg;
+/** One of SHOUTS, over their head and next to their face at the top. */
+type SayMsg = { k: "say"; i: string; n: number };
+/** A slap, and what it knocked out of them. Whoever was slapped decides. */
+type SlapMsg = { k: "sl"; i: string; to: string };
+type LootMsg = { k: "lo"; i: string; to: string; p: number; it?: ItemId };
+/** The question somebody is being asked, and a whisper about it. */
+type AskMsg = { k: "q"; i: string; q: string; o: [string, string]; s: number };
+type TipMsg = { k: "tip"; i: string; to: string; n: 0 | 1 };
+/** From the back of the police van. */
+type VanMsg = { k: "van"; i: string; to: string; g: Parcel };
+export type Parcel = "chili" | "soap";
+export type Msg = StateMsg | ThrowMsg | HitMsg | ShoveMsg | SayMsg | SlapMsg | LootMsg | AskMsg | TipMsg | VanMsg;
+
+export const SHOUTS = [["😂", "HAHAHA!"], ["🫵", "You're next!"], ["😤", "Get out of my way!"], ["❤️", "Run, habibi, run!"]] as const;
+/** Seconds between slaps, between shouts, and between parcels from the van. */
+const WAIT = { slap: 3.5, shout: 1.6, van: 10 };
+export type Plea = { id: string; name: string; q: string; o: [string, string]; until: number };
 export type HitResult = "hit" | "dodged" | "blocked" | "batted";
 
 /** What goes up comes down this fast. */
@@ -58,6 +74,7 @@ export type Runner = Racer & {
   reverse: number;
   slow: number;
   slip: number;
+  saying: { emoji: string; text: string; until: number } | null;
   heard: number;
 };
 
@@ -73,12 +90,14 @@ export type Quiz = {
   picked: 0 | 1 | null;
   result: "right" | "wrong" | null;
   resolveAt: number;
+  /** What friends whispered. They may be lying. */
+  tips: { name: string; n: 0 | 1 }[];
 };
 
 export type Flight = { id: string; from: string; to: string; item: ItemId; t0: number; track: number; done: boolean };
 
 export type GameEvent =
-  | { e: "jump" | "land" | "slide" | "spin" | "move" | "plate" | "pad" | "treat" | "caught" | "right" | "wrong" | "arrested" | "go" | "tick" | "shove"; who: Runner }
+  | { e: "jump" | "land" | "slide" | "spin" | "move" | "plate" | "pad" | "treat" | "caught" | "right" | "wrong" | "arrested" | "go" | "tick" | "shove" | "shout"; who: Runner }
   | { e: "crash" | "smash" | "boom"; who: Runner; ent: Ent; z: number }
   | { e: "pick"; who: Runner; item: ItemId; held: boolean }
   | { e: "throw"; flight: Flight; who: Runner }
@@ -145,7 +164,7 @@ export class Engine {
     this.runners = o.racers.map((r, seat) => ({
       ...r, seat, me: r.id === o.meId,
       d: 0, v: 0, track: startTrack(seat, n), x: xOf(startTrack(seat, n), tracksFor(n)), y: 0, vy: 0, stride: seat, spin: 0, hearts: HEARTS, chaser: -80,
-      out: o.outs.includes(r.id), outAt: 0, slide: 0, boost: 0, drink: 0, trip: 0, shield: false, stumble: 0, quiz: false, smoke: 0, reverse: 0, slow: 0, slip: 0, heard: 0,
+      out: o.outs.includes(r.id), outAt: 0, slide: 0, boost: 0, drink: 0, trip: 0, shield: false, stumble: 0, quiz: false, smoke: 0, reverse: 0, slow: 0, slip: 0, saying: null, heard: 0,
     }));
     this.me = this.runners.find((r) => r.me) ?? null;
     this.coin = rng(o.seed ^ Math.imul((this.me?.seat ?? 0) + 3, 0x51ed27));
@@ -302,6 +321,116 @@ export class Engine {
     this.dirty = true;
     this.note(`${by.name} shoved you!`, "bad");
   }
+  /* --- each other ------------------------------------------------------------------ */
+
+  private slapAt = 0;
+  private shoutAt = -9;
+  private vanAt = 0;
+  private pleas: Plea[] = [];
+  private tipped = new Set<string>();
+
+  shout(n: number) {
+    const m = this.me;
+    if (!m || !SHOUTS[n] || this.t - this.shoutAt < WAIT.shout) return;
+    this.shoutAt = this.t;
+    this.say(m, n);
+    this.o.send({ k: "say", i: m.id, n });
+    this.spend(1);
+  }
+  private say(r: Runner, n: number) {
+    const [emoji, text] = SHOUTS[n] ?? SHOUTS[0];
+    r.saying = { emoji, text: `${emoji} ${text}`, until: this.t + 2.4 };
+    // Too far off to read it over their head.
+    if (!r.me && (r.out || Math.abs(r.d - this.focus.d) > 30)) this.note(`${r.name}: ${emoji} ${text}`, "info");
+    this.emit({ e: "shout", who: r });
+  }
+
+  /** Whoever is within reach of a hand. */
+  get near(): Runner | null {
+    const m = this.me;
+    if (!m || !this.free || m.drink > 0 || this.t < 1 || this.t < this.slapAt) return null;
+    return this.alive.filter((r) => !r.me && !r.quiz && Math.abs(r.d - m.d) < 4.5 && Math.abs(r.track - m.track) <= 1).sort((a, b) => Math.abs(a.d - m.d) - Math.abs(b.d - m.d))[0] ?? null;
+  }
+  slap() {
+    const m = this.me, to = this.near;
+    if (!m || !to) return;
+    this.slapAt = this.t + WAIT.slap;
+    this.o.send({ k: "sl", i: m.id, to: to.id });
+    this.spend(1);
+    this.emit({ e: "shove", who: to });
+    this.note(`You slapped ${to.name}!`, "good");
+  }
+  private slapped(by: Runner, me: Runner) {
+    if (me.out || this.quiz || this.winner || me.drink > 0 || this.safe > 0) return;
+    if (me.shield) { me.shield = false; this.dirty = true; this.note(`Your nazar took ${by.name}'s slap.`, "good"); return; }
+    const it = this.items.at(-1);
+    const p = it ? 0 : Math.min(6, this.plates);
+    if (it) this.items = this.items.slice(0, -1);
+    this.plates -= p;
+    me.stumble = Math.max(me.stumble, 0.35);
+    this.safe = Math.max(this.safe, 1);
+    this.dirty = true;
+    this.note(it ? `${by.name} slapped you and took your ${ITEMS[it].name.toLowerCase()}!` : p ? `${by.name} slapped ${p} plates out of you!` : `${by.name} slapped you!`, "bad");
+    this.o.send({ k: "lo", i: me.id, to: by.id, p, ...(it ? { it } : {}) });
+    this.spend(1);
+  }
+  private loot(from: Runner, m: LootMsg) {
+    const me = this.me!;
+    if (me.out) return;
+    if (m.it && THROWABLE.includes(m.it) && this.items.length < 2) { this.items = [...this.items, m.it]; this.note(`Stole ${from.name}'s ${ITEMS[m.it].name.toLowerCase()}!`, "good"); }
+    else if (m.p > 0) { this.plates = Math.min(PLATES_FOR_TREAT - 1, this.plates + Math.min(6, m.p)); this.note(`+${Math.min(6, m.p)} of ${from.name}'s plates!`, "good"); }
+  }
+
+  /** A friend with a hand on their collar, who could do with an answer. True or not. */
+  get plea(): Plea | null {
+    if (!this.me || this.quiz || this.winner) return null;
+    return this.pleas.find((p) => p.until > this.t && !this.tipped.has(p.id) && !this.byId(p.id)?.out) ?? null;
+  }
+  whisper(n: 0 | 1) {
+    const p = this.plea;
+    if (!p || !this.me) return;
+    this.tipped.add(p.id);
+    this.o.send({ k: "tip", i: this.me.id, to: p.id, n });
+    this.spend(1);
+    this.note(`You whispered "${p.o[n]}" to ${p.name}.`, "info");
+  }
+
+  /** Seconds until the van has something to send again. Null for anybody still running. */
+  get van(): number | null {
+    return this.me?.out && !this.winner && this.t - this.me.outAt > 3.2 && !this.focus.out ? Math.max(0, this.vanAt - this.t) : null;
+  }
+  parcel(g: Parcel) {
+    const to = this.focus;
+    if (this.van !== 0 || to.me || !this.me) return;
+    this.vanAt = this.t + WAIT.van;
+    this.o.send({ k: "van", i: this.me.id, to: to.id, g });
+    this.note(g === "chili" ? `Turbo on its way to ${to.name}!` : `Soap under ${to.name}'s feet!`, "good");
+  }
+
+  /** What the others have to say to me, or about me. */
+  private contact(m: SayMsg | SlapMsg | LootMsg | AskMsg | TipMsg | VanMsg) {
+    const by = this.byId(m.i), me = this.me;
+    if (!by || by.me) return;
+    if (m.k === "say") return this.say(by, m.n);
+    if (m.k === "q") {
+      this.tipped.delete(by.id);
+      this.pleas = [...this.pleas.filter((p) => p.id !== by.id && p.until > this.t), { id: by.id, name: by.name, q: String(m.q), o: m.o, until: this.t + Math.min(12, m.s) }];
+      return;
+    }
+    const to = this.byId(m.to);
+    if (m.k === "sl" && to) this.emit({ e: "shove", who: to });
+    if (!me || to !== me) return;
+    if (m.k === "sl") this.slapped(by, me);
+    else if (m.k === "lo") this.loot(by, m);
+    else if (m.k === "tip") { if (this.quiz && !this.quiz.result && !this.quiz.tips.some((q) => q.name === by.name)) this.quiz.tips.push({ name: by.name, n: m.n }); }
+    else if (!me.out && !this.quiz && !this.winner) {
+      if (m.g === "chili") { me.boost = Math.max(me.boost, DUR.boost); this.note(`${by.name} sent you turbo from the van!`, "good"); }
+      else if (me.shield) { me.shield = false; this.note(`Your nazar stopped ${by.name}'s soap.`, "good"); }
+      else if (this.safe <= 0) { me.slip = DUR.slip; this.note(`${by.name} threw soap from the van!`, "bad"); }
+      this.dirty = true;
+    }
+  }
+
   jump() {
     const m = this.me;
     if (!m || !this.free || m.drink > 0 || this.t < 0) return;
@@ -402,9 +531,13 @@ export class Engine {
       r.slow = on(F.slow, r.slow);
       r.slip = on(F.slip, r.slip, 0.6);
       r.shield = Boolean(m.f & F.shield);
+      // Let go: nobody needs to whisper any more.
+      if (r.quiz && !(m.f & F.quiz)) this.pleas = this.pleas.filter((p) => p.id !== r.id);
       r.quiz = Boolean(m.f & F.quiz);
     } else if (m.k === "sh") {
       this.shoved(m);
+    } else if (m.k === "say" || m.k === "sl" || m.k === "lo" || m.k === "q" || m.k === "tip" || m.k === "van") {
+      this.contact(m);
     } else if (m.k === "th") {
       if (this.byId(m.i)?.me) return;
       this.launch(m);
@@ -501,6 +634,7 @@ export class Engine {
     } else if (before < 0 && before > -90) this.emit({ e: "go", who: this.runners[0] });
 
     for (const r of this.runners) {
+      if (r.saying && r.saying.until < this.t) r.saying = null;
       if (r.me) this.stepMe(r, dt);
       else this.stepOther(r, dt, now);
       r.stride += dt * (7 + r.v * 0.4) * (r.v > 0.5 ? 1 : 0);
@@ -623,7 +757,9 @@ export class Engine {
     const { q: question, right, wrong, note } = this.nextAsk(this.caught - 1);
     const side = this.coin() < 0.5 ? 0 : 1;
     const think = thinkTime(this.caught - 1);
-    this.quiz = { question, options: side === 0 ? [right, wrong] : [wrong, right], right: side, note, until: this.t + 0.7 + think, think, picked: null, result: null, resolveAt: 0 };
+    this.quiz = { question, options: side === 0 ? [right, wrong] : [wrong, right], right: side, note, until: this.t + 0.7 + think, think, picked: null, result: null, resolveAt: 0, tips: [] };
+    this.o.send({ k: "q", i: m.id, q: question, o: this.quiz.options, s: 0.7 + think });
+    this.spend(1);
     m.v = 0;
     m.quiz = true;
     m.drink = m.boost = m.trip = m.reverse = m.slip = m.slow = m.stumble = 0;

@@ -83,10 +83,10 @@ export const SKY = {
 
 /** Everything a runner can be going through, done to the picture. */
 export const FEEL = {
-  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, trip: { value: 0 }, rush: { value: 0 }, danger: { value: 0 }, drunk: { value: 0 }, grey: { value: 0 }, aspect: { value: 1 } },
+  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, trip: { value: 0 }, rush: { value: 0 }, danger: { value: 0 }, drunk: { value: 0 }, grey: { value: 0 }, aspect: { value: 1 }, px: { value: new THREE.Vector2() } },
   vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
   fragmentShader: `
-    varying vec2 vUv; uniform sampler2D tDiffuse; uniform float time, trip, rush, danger, drunk, grey, aspect;
+    varying vec2 vUv; uniform sampler2D tDiffuse; uniform float time, trip, rush, danger, drunk, grey, aspect; uniform vec2 px;
     vec3 hue(vec3 c, float a){ const vec3 k = vec3(.57735); float s=sin(a), o=cos(a); return c*o + cross(k,c)*s + k*dot(k,c)*(1.-o); }
     void main(){
       vec2 p = vUv - .5; p.x *= aspect; float r = length(p);
@@ -96,9 +96,14 @@ export const FEEL = {
       vec2 c = uv-.5; c = mat2(cos(a),-sin(a),sin(a),cos(a))*c; c *= 1. - trip*.05*(1.+sin(time*1.3)) - drunk*.03;
       uv = c+.5;
       vec2 dir = (vUv-.5);
-      float ca = .0012 + .006*rush*r + .013*trip*(.6+.4*sin(time*1.5)) + .008*drunk;
+      float ca = .003*rush*r + .013*trip*(.6+.4*sin(time*1.5)) + .008*drunk;
       vec3 col = vec3(texture2D(tDiffuse, uv+dir*ca*2.).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv-dir*ca*2.).b);
-      float blur = rush*.09*smoothstep(.12,.75,r) + drunk*.03;
+      // Edges brought back to what they were before the picture was scaled to the screen, and never past their neighbours.
+      if (trip + drunk < .01 && px.x > 0.) {
+        vec3 n = texture2D(tDiffuse, uv+vec2(0.,px.y)).rgb, s = texture2D(tDiffuse, uv-vec2(0.,px.y)).rgb, e = texture2D(tDiffuse, uv+vec2(px.x,0.)).rgb, w = texture2D(tDiffuse, uv-vec2(px.x,0.)).rgb;
+        col = clamp(col + (col - (n+s+e+w)*.25)*.55, min(col, min(min(n,s),min(e,w))), max(col, max(max(n,s),max(e,w))));
+      }
+      float blur = rush*.028*smoothstep(.12,.75,r) + drunk*.03;
       if (blur > .001) { vec3 s = col; for (int i=1;i<7;i++) s += texture2D(tDiffuse, uv - dir*blur*float(i)/6.).rgb; col = s/7.; }
       if (trip > .001) {
         vec3 ghost = texture2D(tDiffuse, .5+(uv-.5)*(1.-.06*trip*(1.+sin(time*2.)))).rgb;
@@ -204,6 +209,8 @@ export class World {
     this.buildPeople();
 
     this.post = new Post(r, this.scene, this.camera, new THREE.Vector3(-0.24, 0.07, -1), FEEL);
+    // A glow on the lamps, not a haze over the street.
+    this.post.spill(0.2, 1.2);
 
     this.off = g.on((e) => this.react(e));
     this.resize();
@@ -751,7 +758,7 @@ export class World {
       const { el, dist, say } = this.tags[i];
       const [x, y, z] = this.at(r);
       const look = castOf(r.look);
-      const words = r.out || (r === f && r.trip > 0) ? null : speech(look, this.g.t + 40, r.quiz);
+      const words = r.out || (r === f && r.trip > 0 && !r.saying) ? null : r.saying ? r.saying.text : speech(look, this.g.t + 40, r.quiz);
       if (say.textContent !== (words ?? "")) say.textContent = words ?? "";
       say.style.display = "none";
       const v = this.v.set(x, y + look.tall * SCALE + 0.35, z).applyMatrix4(this.camera.matrixWorldInverse);

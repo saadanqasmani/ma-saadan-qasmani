@@ -92,6 +92,7 @@ export class Sound extends Synth {
       case "slide": return this.hiss(900, 0.35, 0.22, 0, 300);
       case "spin": return this.hiss(500, 0.3, 0.3, 0, 2600);
       case "move": return this.hiss(1500, 0.08, 0.1, 0, 2400);
+      case "shout": return this.tone(520, 880, 0.09, 0.12, "triangle");
       case "shove": this.hiss(600, 0.12, 0.4, 0, 200); return this.tone(180, 90, 0.12, 0.3, "square");
       case "plate": return this.tone(980 + (this.g.plates % 6) * 90, 1500, 0.09, 0.12, "triangle");
       case "treat": return [0, 4, 7, 12].forEach((n, i) => this.tone(523 * 2 ** (n / 12), 523 * 2 ** (n / 12), 0.2, 0.18, "triangle", now + i * 0.07));
