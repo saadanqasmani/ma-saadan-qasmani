@@ -2,7 +2,7 @@
 
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { FightRoom, GameId, RoomView } from "@/lib/play/types";
+import type { FightRoom, GameId, Lounge, RoomView } from "@/lib/play/types";
 
 export type Realtime = { url: string; key: string } | null;
 
@@ -43,7 +43,7 @@ export async function clockOffset(): Promise<number> {
 
 export const ERRORS: Record<string, string> = {
   full: "That room is full.",
-  started: "A game is already running in there. Wait for the next one!",
+  started: "A game is running in there. Open another room, or wait for the next one!",
   "host-only": "Only the host can do that 👑",
   "need-2": "Need at least 2 players.",
   "need-3": "Need at least 3 players for this one.",
@@ -135,14 +135,14 @@ export function usePresence(cfg: Realtime, name: string | null, room: GameId | n
 
 /** The lobby's view of the rooms: who is sitting where, and what's running. */
 export function useRooms(enabled: boolean) {
-  const [rooms, setRooms] = useState<Record<string, { phase: string; players: string[] }>>({});
+  const [rooms, setRooms] = useState<Record<string, Lounge>>({});
   const [fights, setFights] = useState<FightRoom[] | null>(null);
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
     const load = async () => {
       try {
-        const data = await call<{ rooms: Record<string, { phase: string; players: string[] }>; fights?: FightRoom[] }>({ op: "rooms" });
+        const data = await call<{ rooms: Record<string, Lounge>; fights?: FightRoom[] }>({ op: "rooms" });
         if (alive) { setRooms(data.rooms ?? {}); setFights(data.fights ?? []); }
       } catch {
         // try again on the next tick
@@ -167,9 +167,9 @@ export async function walkOut(code: string) {
   if (token) await call({ op: "leave", code, token }).catch(() => undefined);
 }
 
-/** Opens a new fight room and sits down in it. */
-export async function openFight(name: string, tag = false): Promise<string> {
-  const { code, token } = await call<{ code: string; token: string }>({ op: "join", game: "fight", create: true, name });
+/** Opens a new room and sits down in it. */
+export async function openRoom(name: string, game: GameId, tag = false): Promise<string> {
+  const { code, token } = await call<{ code: string; token: string }>({ op: "join", game, create: true, name });
   localStorage.setItem(tokenKey(code), token);
   if (tag) await call({ op: "tag", code, token, on: true });
   return code;
@@ -180,7 +180,7 @@ export async function openFight(name: string, tag = false): Promise<string> {
  * ping from the server triggers a refetch at once; a slow poll covers the
  * case where the ping never arrives.
  */
-export function useRoom(cfg: Realtime, game: GameId, code: string, watch: boolean, name: string, onKicked: (why?: string) => void) {
+export function useRoom(cfg: Realtime, game: GameId, code: string, watch: boolean, fresh: boolean, name: string, onKicked: (why?: string) => void) {
   const [view, setView] = useState<RoomView | null>(null);
   const [busy, setBusy] = useState(false);
   const token = useRef<string | null>(null);
@@ -199,7 +199,7 @@ export function useRoom(cfg: Realtime, game: GameId, code: string, watch: boolea
       if (data.view) setView(data.view);
     } catch (e) {
       const status = (e as { status?: number }).status;
-      if (status === 403 || status === 404) kicked.current("You were removed from the room.");
+      if (status === 403 || status === 404) kicked.current("You were away, so your seat was given up. Walk back in!");
     }
   }, [code]);
 
@@ -208,7 +208,7 @@ export function useRoom(cfg: Realtime, game: GameId, code: string, watch: boolea
     (async () => {
       try {
         const saved = typeof window !== "undefined" ? localStorage.getItem(tokenKey(code)) : null;
-        const data = await call({ op: "join", game, code, watch, name, token: saved ?? undefined });
+        const data = await call({ op: "join", game, code, watch, fresh, name, token: saved ?? undefined });
         if (!alive) return;
         if (data.token) {
           token.current = data.token;
@@ -222,7 +222,7 @@ export function useRoom(cfg: Realtime, game: GameId, code: string, watch: boolea
     return () => {
       alive = false;
     };
-  }, [game, code, watch, name]);
+  }, [game, code, watch, fresh, name]);
 
   const roomId = view?.room.id;
   useEffect(() => {

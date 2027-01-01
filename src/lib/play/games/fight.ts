@@ -33,7 +33,7 @@ const LONGEST_MS = 9 * 60 * 1000;
  */
 export const CODE = /^fight-[a-z0-9]{5}$/;
 const LETTERS = "abcdefghjkmnpqrstuvwxyz23456789";
-export const newCode = (rnd: (n: number) => number) => `fight-${Array.from({ length: 5 }, () => LETTERS[rnd(LETTERS.length)]).join("")}`;
+export const newCode = (rnd: (n: number) => number, game = "fight") => `${game}-${Array.from({ length: 5 }, () => LETTERS[rnd(LETTERS.length)]).join("")}`;
 
 const STAMP_MS = 15_000;
 const HOST_GONE_MS = 40_000;

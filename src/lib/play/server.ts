@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
-import { GAMES, MAX_PLAYERS, maxPlayers, type FightRoom, type GameId, type RoomView } from "./types";
+import { gameOf, GAMES, MAX_PLAYERS, maxPlayers, ON_SCREEN, ROOM_CODE, type FightRoom, type GameId, type Lounge, type RoomView } from "./types";
 import { isCast } from "./race/cast";
 import { hashToken, newPlayerToken, nudge, randomInt } from "./util";
 import * as who from "./games/who";
@@ -135,17 +135,27 @@ export async function savePlayer(ctx: Ctx, id: string, patch: Partial<PlayerRow>
 /** A phone that said goodbye is stamped this far in the past, so a shut page reads differently from a locked phone. */
 const CLOSED = 365 * 24 * 3600 * 1000;
 /** Long enough to reload the page. */
-const SHUT_MS = 30_000;
-/** A locked phone keeps its seat this long before a game, and much longer during one: people talk with the phone on the table. */
-const AWAY_MS = { lobby: 3 * 60_000, game: 10 * 60_000 };
-const HOST_AWAY_MS = 60_000;
+const SHUT_MS = 15_000;
+/** A locked phone keeps its seat this long before or after a game or in one played on the screen, and much longer in the others: people talk with the phone on the table. */
+const AWAY_MS = { idle: 3 * 60_000, screen: 90_000, talk: 10 * 60_000 };
+/** The crown moves on quickly once a game is on. Before it, the host may be off inviting people. */
+const HOST_AWAY_MS = { lobby: 60_000, game: 25_000 };
+/** Not heard from for this long: not online. Phones report every few seconds. */
+const QUIET_MS = 40_000;
 const STAMP_MS = 10_000;
 
-function absent(p: Pick<PlayerRow, "seen_at">, phase: string): "shut" | "away" | null {
+/** How long since this phone was last on the page. One that shut it counts from the shutting, plus what a reload takes. */
+function quietFor(p: Pick<PlayerRow, "seen_at">): number {
+  const quiet = p.seen_at ? Date.now() - Date.parse(p.seen_at) : 0;
+  return quiet > CLOSED / 2 ? (quiet - CLOSED > SHUT_MS ? Infinity : 0) : quiet;
+}
+const online = (p: Pick<PlayerRow, "seen_at">) => quietFor(p) < QUIET_MS;
+
+function absent(p: Pick<PlayerRow, "seen_at">, room: Pick<RoomRow, "phase" | "game">): "shut" | "away" | null {
   if (!p.seen_at) return null;
   const quiet = Date.now() - Date.parse(p.seen_at);
   if (quiet > CLOSED / 2) return quiet - CLOSED > SHUT_MS ? "shut" : null;
-  return quiet > (phase === "lobby" ? AWAY_MS.lobby : AWAY_MS.game) ? "away" : null;
+  return quiet > AWAY_MS[["lobby", "done"].includes(room.phase) ? "idle" : ON_SCREEN.includes(room.game) ? "screen" : "talk"] ? "away" : null;
 }
 
 /**
@@ -159,16 +169,12 @@ async function presence(ctx: Ctx, awake: number): Promise<boolean> {
   if (now - Date.parse(ctx.me.seen_at) > STAMP_MS) await savePlayer(ctx, ctx.me.id, { seen_at: new Date(now).toISOString() });
   let changed = false;
   for (const p of ctx.players.filter((o) => o.id !== ctx.me.id)) {
-    const why = absent(p, ctx.room.phase);
+    const why = absent(p, ctx.room);
     if (why === "shut" || (why === "away" && awake > 60_000)) changed = (await leave(ctx, p.id, p.seen_at)) || changed;
   }
-  // Somebody reloading the page is still here.
-  const here = (p: PlayerRow) => {
-    const quiet = now - Date.parse(p.seen_at ?? "");
-    return (quiet > CLOSED / 2 ? quiet - CLOSED : quiet) < HOST_AWAY_MS;
-  };
+  const here = (p: PlayerRow) => quietFor(p) < HOST_AWAY_MS[ctx.room.phase === "lobby" ? "lobby" : "game"];
   const host = ctx.players.find((p) => p.id === ctx.room.host_id);
-  if (awake > 20_000 && (!host || !here(host))) {
+  if (awake > 10_000 && (!host || !here(host))) {
     await saveRoom(ctx, { host_id: (ctx.players.find(here) ?? ctx.me).id });
     changed = true;
   }
@@ -179,8 +185,9 @@ export function isHost(ctx: Ctx): boolean {
   return ctx.room.host_id === ctx.me.id;
 }
 
+/** Once a game is over anybody can say what comes next: the host may well have gone home. */
 export function requireHost(ctx: Ctx) {
-  if (!isHost(ctx)) fail("host-only", 403);
+  if (!isHost(ctx) && ctx.room.phase !== "done") fail("host-only", 403);
 }
 
 /** Players in seat order, for turns. */
@@ -222,6 +229,7 @@ async function view(ctx: Ctx): Promise<RoomView> {
       color: p.color,
       score: p.score,
       isHost: p.id === ctx.room.host_id,
+      ...(ctx.room.game !== "fight" && p.id !== ctx.me.id && !online(p) ? { away: true } : {}),
       ...(hasCast(ctx.room.game) && p.assigned ? { look: p.assigned } : {}),
       ...(ctx.room.game === "fight" ? fight.place(ctx, p) : {}),
     })),
@@ -262,6 +270,15 @@ async function view(ctx: Ctx): Promise<RoomView> {
 type Body = Record<string, unknown>;
 type Result = { view?: RoomView; token?: string; code?: string; now?: number };
 
+/** A second room for a game whose own is taken. */
+async function extraRoom(client: SupabaseClient, game: GameId): Promise<RoomRow> {
+  for (let i = 0; i < 4; i += 1) {
+    const made = await client.from("play_rooms").insert({ code: fight.newCode(randomInt, game), game }).select("*").maybeSingle();
+    if (!made.error && made.data) return made.data as RoomRow;
+  }
+  return fail("server", 500);
+}
+
 /**
  * One standing room per game. Walking in creates it if it is not there, and
  * a room nobody has touched for six hours is swept clean on the way in, so
@@ -299,17 +316,24 @@ async function fightRoom(client: SupabaseClient, body: Body): Promise<RoomRow> {
 
 async function join(body: Body): Promise<Result> {
   const client = db();
-  const game = String(body.game ?? body.code ?? "").toLowerCase() as GameId;
+  const asked = String(body.code ?? "").toLowerCase();
+  const extra = ROOM_CODE.test(asked);
+  const game = (extra ? gameOf(asked) : String(body.game ?? body.code ?? "").toLowerCase()) as GameId;
   if (!GAMES.some((g) => g.id === game)) fail("game");
   cleanName(body.name);
-  const room = game === "fight" ? await fightRoom(client, body) : await openRoom(client, game);
+  const room = game === "fight" ? await fightRoom(client, body) : body.create ? await extraRoom(client, game) : extra ? await loadRoom(client, asked) : await openRoom(client, game);
   if ((game === "race" && race.abandoned(room)) || (game === "fight" && fight.abandoned(room))) {
     check(await client.from("play_rooms").update({ phase: "lobby", state: blank(room) }).eq("id", room.id));
     Object.assign(room, { phase: "lobby", state: blank(room) });
   }
   let players = await loadPlayers(client, room.id);
   if (game === "run") players = await run.reclaim(client, room, players);
-  if (game !== "fight" && players.length && players.every((p) => absent(p, room.phase))) {
+  const mine = body.token ? await hashToken(String(body.token)) : "";
+  const gone = (p: PlayerRow) => !online(p) && (Boolean(body.fresh) || p.token_hash !== mine);
+  // A game nobody is looking at is over, whatever it says on the door. Where people
+  // play with their phones on the table, somebody has to say so: `fresh`.
+  const over = room.phase === "done" || (room.phase !== "lobby" && (ON_SCREEN.includes(game) || Boolean(body.fresh)));
+  if (game !== "fight" && ((players.length && players.every((p) => absent(p, room) || (over && gone(p)))) || (!players.length && room.phase !== "lobby"))) {
     // Nobody left but ghosts: a fresh room.
     check(await client.from("play_players").delete().eq("room_id", room.id));
     const clean = { phase: "lobby", state: {}, host_id: null, turn_player_id: null };
@@ -333,7 +357,7 @@ async function join(body: Body): Promise<Result> {
       me = byName;
     } else {
       if (players.length >= maxPlayers(game)) fail("full");
-      if (room.phase !== "lobby" && !joinableMidGame(room.game) && !(game === "race" && room.phase === "done")) fail("started");
+      if (room.phase !== "lobby" && !joinableMidGame(room.game) && room.phase !== "done") fail("started");
       const seat = players.reduce((max, p) => Math.max(max, p.seat), -1) + 1;
       me = check(
         await client
@@ -379,22 +403,32 @@ async function join(body: Body): Promise<Result> {
 }
 
 /** Who is sitting in each room, for the lobby. Names only. */
-async function rooms(): Promise<Result & { rooms: Record<string, { phase: string; players: string[] }>; fights: FightRoom[] }> {
+async function rooms(): Promise<Result & { rooms: Record<string, Lounge>; fights: FightRoom[] }> {
   const client = db();
-  const rows = check(await client.from("play_rooms").select("id,code,phase,updated_at")) as RoomRow[];
+  const rows = check(await client.from("play_rooms").select("id,code,game,phase,updated_at")) as RoomRow[];
   const stale = Date.now() - 6 * 3600 * 1000;
   const fights = await fight.rooms(client, (rows ?? []).filter((r) => fight.CODE.test(r.code)));
-  const live = (rows ?? []).filter((r) => GAMES.some((g) => g.id === r.code && g.id !== "fight") && new Date(r.updated_at).getTime() >= stale);
-  const out: Record<string, { phase: string; players: string[] }> = {};
+  const live = (rows ?? []).filter((r) => r.game !== "fight" && (ROOM_CODE.test(r.code) || GAMES.some((g) => g.id === r.code)) && new Date(r.updated_at).getTime() >= stale);
+  const out: Record<string, Lounge> = {};
   if (fights.length) {
-    out.fight = { phase: fights.some((f) => f.phase === "fight") ? "fight" : "lobby", players: fights.flatMap((f) => [...f.fighters.map((p) => p.name), ...f.watching]) };
+    const names = fights.flatMap((f) => [...f.fighters.map((p) => p.name), ...f.watching]);
+    out.fight = { code: "fight", game: "fight", phase: fights.some((f) => f.phase === "fight") ? "fight" : "lobby", players: names, here: names };
   }
   if (!live.length) return { rooms: out, fights };
   const people = check(
     await client.from("play_players").select("*").in("room_id", live.map((r) => r.id)),
   ) as PlayerRow[];
   for (const r of live) {
-    out[r.code] = { phase: r.phase, players: (people ?? []).filter((p) => p.room_id === r.id && !absent(p, r.phase)).map((p) => p.name) };
+    const inside = (people ?? []).filter((p) => p.room_id === r.id && !absent(p, r));
+    const here = inside.filter(online);
+    // An extra room is gone once its people are. Not in its first minute: its host is still walking in.
+    if (!inside.length && r.code !== r.game) {
+      if (Date.now() - new Date(r.updated_at).getTime() > 60_000) await client.from("play_rooms").delete().eq("id", r.id);
+      continue;
+    }
+    // Over, or played on the screen with nobody at it: as good as empty.
+    const dead = !here.length && (r.phase === "done" || (r.phase !== "lobby" && ON_SCREEN.includes(r.game)));
+    out[r.code] = { code: r.code, game: r.game, phase: dead ? "lobby" : r.phase, players: dead ? [] : inside.map((p) => p.name), here: here.map((p) => p.name) };
   }
   return { rooms: out, fights };
 }
@@ -406,7 +440,7 @@ async function leave(ctx: Ctx, playerId: string, seenAt?: string): Promise<boole
   if (!out.length) return false;
   ctx.players = ctx.players.filter((p) => p.id !== playerId);
   if (ctx.room.host_id === playerId) {
-    await saveRoom(ctx, { host_id: (ctx.players.find((p) => !(ctx.room.game === "fight" && fight.watches(p))) ?? ctx.players[0])?.id ?? null });
+    await saveRoom(ctx, { host_id: (ctx.players.find((p) => (ctx.room.game === "fight" ? !fight.watches(p) : online(p))) ?? ctx.players[0])?.id ?? null });
   }
   if (!ctx.players.length) {
     await ctx.db.from("play_rooms").delete().eq("id", ctx.room.id);
@@ -421,6 +455,8 @@ async function leave(ctx: Ctx, playerId: string, seenAt?: string): Promise<boole
     if (ctx.room.game === "run") await run.left(ctx);
     if (ctx.room.game === "race") await race.left(ctx);
     if (ctx.room.game === "fight") await fight.left(ctx, playerId);
+    // One person is not a game. Back to the room, where others can walk in.
+    else if (ctx.room.game !== "run" && ctx.players.length < 2 && !["lobby", "done"].includes(ctx.room.phase)) await saveRoom(ctx, { phase: "lobby", state: {}, turn_player_id: null });
   }
   return true;
 }
@@ -451,8 +487,11 @@ async function roomOp(op: string, body: Body): Promise<Result> {
     return {};
   }
 
+  // Pressed on a game that has moved on since: somebody else was quicker.
+  if ((op === "again" || op === "lobby") && body.round !== undefined && Number(body.round) !== ctx.room.round) return { view: await view(ctx) };
+
   if (op === "kick") {
-    requireHost(ctx);
+    if (!isHost(ctx)) fail("host-only", 403);
     const target = String(body.playerId ?? "");
     if (target === ctx.me.id || !ctx.players.some((p) => p.id === target)) fail("kick");
     await leave(ctx, target);
@@ -479,7 +518,9 @@ async function roomOp(op: string, body: Body): Promise<Result> {
   } else if (op === "lobby") {
     // End game: everyone back to the room, still sitting together.
     requireHost(ctx);
-    await saveRoom(ctx, { phase: "lobby", state: blank(ctx.room), turn_player_id: null });
+    const host = ctx.players.find((p) => p.id === ctx.room.host_id);
+    const crown = ctx.room.game !== "fight" && !isHost(ctx) && (!host || !online(host)) ? { host_id: ctx.me.id } : {};
+    await saveRoom(ctx, { phase: "lobby", state: blank(ctx.room), turn_player_id: null, ...crown });
   } else {
     if (ctx.room.phase === "lobby") fail("not-started");
     switch (ctx.room.game) {

@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { castOf } from "@/lib/play/race/cast";
 import type { FightRoom, PublicPlayer, RoomView } from "@/lib/play/types";
-import { openFight, useRooms, type Invitation, type Online } from "./hooks";
+import { openRoom, useRooms, type Invitation, type Online } from "./hooks";
 import { Avatar } from "./ui";
 
 /*
@@ -29,7 +29,7 @@ export function FightRooms({ name, onBack, onEnter, onError }: { name: string; o
   const create = async (tag = false) => {
     setBusy(true);
     try {
-      onEnter(await openFight(name, tag), false);
+      onEnter(await openRoom(name, "fight", tag), false);
     } catch (e) {
       onError(e);
       setBusy(false);
