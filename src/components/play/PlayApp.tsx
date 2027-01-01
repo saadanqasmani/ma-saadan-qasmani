@@ -3,9 +3,10 @@
 import { AnimatePresence, motion } from "motion/react";
 import dynamic from "next/dynamic";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { GAMES, maxPlayers, type GameId } from "@/lib/play/types";
+import { gameOf, GAMES, maxPlayers, ROOM_CODE, type GameId } from "@/lib/play/types";
 import { CAST, castOf } from "@/lib/play/race/cast";
-import { errorText, FIGHT_CODE, useKeys, usePresence, useRoom, useRooms, walkOut, type Online, type Realtime } from "./hooks";
+import { Door, needsDoor, roomsOf, statusOf } from "./Door";
+import { errorText, useKeys, usePresence, useRoom, useRooms, walkOut, type Online, type Realtime } from "./hooks";
 import { FightRooms, Invite, Invited, Sides } from "./FightRooms";
 import { Avatar, Background, Pop, Toast, Waiting, useToast } from "./ui";
 import { hearTaps } from "./race/synth";
@@ -51,10 +52,10 @@ export function PlayApp({ realtime }: { realtime: Realtime }) {
     if (typeof window === "undefined") return null;
     // A link from a friend goes first.
     const sent = new URLSearchParams(window.location.search).get("room") ?? "";
-    if (FIGHT_CODE.test(sent)) return { game: "fight", code: sent };
+    if (ROOM_CODE.test(sent)) return { game: gameOf(sent), code: sent };
     const [last, code] = (localStorage.getItem("play:room") ?? "").split("/") as [GameId, string?];
     if (!GAMES.some((g) => g.id === last)) return null;
-    return { game: last, ...(code && FIGHT_CODE.test(code) ? { code } : {}) };
+    return { game: last, ...(code && ROOM_CODE.test(code) ? { code } : {}) };
   });
   const room = spot?.game ?? null;
   const setRoom = (game: GameId | null) => setSpot(game ? { game } : null);
@@ -103,6 +104,7 @@ export function PlayApp({ realtime }: { realtime: Realtime }) {
                 game={room}
                 code={spot?.code ?? room}
                 watch={Boolean(spot?.watch)}
+                fresh={Boolean(spot?.fresh)}
                 name={name}
                 online={online}
                 onInvite={invite}
@@ -119,7 +121,8 @@ export function PlayApp({ realtime }: { realtime: Realtime }) {
               <Lobby
                 name={name}
                 online={online}
-                onEnter={setRoom}
+                onEnter={(game, code, fresh) => setSpot({ game, ...(code && code !== game ? { code } : {}), ...(fresh ? { fresh } : {}) })}
+                onError={(e) => toast.show(errorText(e), "bad")}
                 onStory={() => setStory(true)}
                 onRename={() => {
                   localStorage.removeItem("play:name");
@@ -136,7 +139,7 @@ export function PlayApp({ realtime }: { realtime: Realtime }) {
 }
 
 /** Where somebody is. The fights have a room each, so those have a code too. */
-type Spot = { game: GameId; code?: string; watch?: boolean };
+type Spot = { game: GameId; code?: string; watch?: boolean; fresh?: boolean };
 
 function NameStep({ onDone }: { onDone: (name: string) => void }) {
   const [value, setValue] = useState("");
@@ -186,20 +189,25 @@ function Lobby({
   name,
   online,
   onEnter,
+  onError,
   onStory,
   onRename,
 }: {
   name: string;
   online: { name: string; room: GameId | null; color: number }[];
-  onEnter: (g: GameId) => void;
+  onEnter: (g: GameId, code?: string, fresh?: boolean) => void;
+  onError: (e: unknown) => void;
   onStory: () => void;
   onRename: () => void;
 }) {
   const { rooms } = useRooms(true);
-  const onlineNames = new Set(online.map((o) => o.name.toLowerCase()));
+  const [door, setDoor] = useState<GameId | null>(null);
 
   return (
     <div className="flex flex-col gap-5 pb-10">
+      <AnimatePresence>
+        {door && <Door game={door} list={roomsOf(rooms, door)} name={name} onEnter={(code, fresh) => onEnter(door, code, fresh)} onClose={() => setDoor(null)} onError={onError} />}
+      </AnimatePresence>
       <header className="flex items-center justify-between pt-2">
         <h1 className="font-display logo-wiggle text-3xl">
           <span className="shimmer-text">GAME NIGHT</span>
@@ -251,14 +259,16 @@ function Lobby({
       <h2 className="font-display mt-1 text-xl">Pick a room</h2>
       <div className="play-wide flex flex-col gap-5 lg:grid lg:grid-cols-2">
         {GAMES.map((g, i) => {
-          const info = rooms[g.id];
-          const inside = info?.players ?? [];
-          const playing = info && info.phase !== "lobby" && inside.length > 0;
+          const list = roomsOf(rooms, g.id);
+          const inside = [...new Set(list.flatMap((r) => r.players))];
+          const around = new Set(list.flatMap((r) => r.here));
+          const loud = list.find((r) => !["lobby", "done"].includes(r.phase) && r.here.length) ?? list.find((r) => r.phase !== "lobby");
+          const status = loud && statusOf(loud);
           return (
             <motion.button
               key={g.id}
               type="button"
-              onClick={() => onEnter(g.id)}
+              onClick={() => (g.id !== "fight" && needsDoor(list) ? setDoor(g.id) : onEnter(g.id))}
               initial={{ y: 40, opacity: 0, rotate: 0 }}
               animate={{ y: 0, opacity: 1, rotate: LOOK[g.id].tilt }}
               whileHover={{ rotate: 0, scale: 1.02 }}
@@ -277,7 +287,7 @@ function Lobby({
                   {inside.length ? (
                     <>
                       {inside.slice(0, 6).map((n) => (
-                        <span key={n} className="chip" style={{ background: onlineNames.has(n.toLowerCase()) ? "var(--paper)" : "rgba(255,255,255,0.5)" }}>
+                        <span key={n} className="chip" style={{ background: around.has(n) ? "var(--paper)" : "rgba(255,255,255,0.5)" }}>
                           {n}
                         </span>
                       ))}
@@ -288,9 +298,9 @@ function Lobby({
                   )}
                 </span>
               </span>
-              {playing && (
-                <span className="chip absolute -top-3 right-3" style={{ background: "var(--coral)" }}>
-                  ● live
+              {status && (
+                <span className="chip absolute -top-3 right-3" style={{ background: status.color }}>
+                  {status.text}
                 </span>
               )}
             </motion.button>
@@ -306,6 +316,7 @@ function Room({
   game,
   code,
   watch,
+  fresh,
   name,
   online,
   onInvite,
@@ -316,17 +327,23 @@ function Room({
   game: GameId;
   code: string;
   watch: boolean;
+  fresh: boolean;
   name: string;
   online: Online[];
   onInvite: (to: string, code: string) => void;
   onColor: (c: number) => void;
   onExit: (why?: string) => void;
 }) {
-  const { view, act, busy, leave } = useRoom(realtime, game, code, watch, name, onExit);
+  const { view, act, busy, leave } = useRoom(realtime, game, code, watch, fresh, name, onExit);
   const toast = useToast();
   const [menu, setMenu] = useState(false);
   const me = view?.players.find((p) => p.id === view.meId);
-  const isHost = Boolean(me && view?.room.hostId === me.id);
+  const crowned = Boolean(me && view?.room.hostId === me.id);
+  const over = view?.room.phase === "done";
+  // Once it is over anybody can say what comes next. The host may have gone home.
+  const isHost = crowned || Boolean(over && me && !me.watching);
+  const playing = Boolean(view && view.room.phase !== "lobby");
+  const away = view?.players.filter((p) => p.away) ?? [];
   const fighters = view?.players.filter((p) => !p.watching) ?? [];
   const meta = GAMES.find((g) => g.id === game)!;
 
@@ -342,13 +359,14 @@ function Room({
 
   async function run(op: string, data: Record<string, unknown> = {}) {
     try {
-      return await act(op, data);
+      // Which game this was pressed on, in case somebody else has started the next one.
+      return await act(op, op === "again" || op === "lobby" ? { round: view?.room.round, ...data } : data);
     } catch (e) {
       toast.show(errorText(e), "bad");
     }
   }
 
-  const here = new Set(online.filter((o) => (game === "fight" ? o.code === code : o.room === game)).map((o) => o.name.toLowerCase()));
+  const here = new Set(online.filter((o) => (code === game ? o.room === game && !o.code : o.code === code)).map((o) => o.name.toLowerCase()));
 
   return (
     <div className="flex flex-col gap-4 pb-10">
@@ -378,12 +396,19 @@ function Room({
         )}
       </header>
 
+      {view && game !== "fight" && (
+        <div className="-mt-2 flex flex-wrap justify-center gap-1 text-center">
+          <span className="chip" style={{ background: over ? "var(--cyan)" : playing ? "var(--coral)" : "var(--lime)" }}>{over ? "🏁 Game finished" : playing ? "● Game running" : "Waiting to start"}</span>
+          {away.length > 0 && <span className="chip">⚪ {away.map((p) => p.name).join(", ")} offline</span>}
+        </div>
+      )}
+
       {!view ? (
         <Waiting text="Walking into the room…" />
       ) : view.room.phase === "lobby" ? (
         <RoomLobby
           view={view}
-          isHost={isHost}
+          isHost={crowned}
           busy={busy}
           here={here}
           min={meta.min}

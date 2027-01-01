@@ -26,6 +26,8 @@ export type PublicPlayer = {
   color: number;
   score: number;
   isHost: boolean;
+  /** Their phone is not on the page. */
+  away?: boolean;
   /** Biryani Run and Clash of Clowns: the character they have picked. */
   look?: string;
   /** Clash of Clowns: here for the show, not in the line to fight. */
@@ -35,6 +37,15 @@ export type PublicPlayer = {
 };
 
 /** One fight room, as seen from outside. */
+/** One room, seen from outside. `here` are the ones whose phone is on it right now. */
+export type Lounge = { code: string; game: GameId; phase: string; players: string[]; here: string[] };
+
+/** A room of its own, next to a game's standing one: `race-k3x9a`. */
+export const ROOM_CODE = /^(who|cards|never|truth|mafia|run|race|fight)-[a-z0-9]{5}$/;
+export const gameOf = (code: string) => code.split("-")[0] as GameId;
+/** Games played with eyes on the screen. A phone that goes quiet in one of these is not playing any more. */
+export const ON_SCREEN: readonly GameId[] = ["run", "race"];
+
 export type FightRoom = {
   code: string;
   phase: string;
