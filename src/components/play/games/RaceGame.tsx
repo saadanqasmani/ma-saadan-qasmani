@@ -154,9 +154,9 @@ export function RaceGame({ view, run, busy, isHost, realtime, onExit }: GameProp
       snd.muted = mute.current;
       undo.push(g.on((e) => snd.play(e)), () => snd.stop());
       engine.current = g;
-      if (process.env.NODE_ENV === "development") Object.assign(window, { __race: g, __world: w });
+      if (process.env.NODE_ENV === "development") Object.assign(window, { __race: g, __world: w, __sound: snd });
       sound.current = snd;
-      if (navigator.userActivation?.hasBeenActive) snd.wake();
+      snd.wake();
       g.sync(r.outs.map((o) => o.id), r.phase === "done" ? (r.order[0]?.id ?? null) : null);
 
       const onResize = () => w.resize();
@@ -310,8 +310,8 @@ export function RaceGame({ view, run, busy, isHost, realtime, onExit }: GameProp
 
           <div className="race__notes" aria-live="polite">
             <AnimatePresence>
-              {!hud.quiz && !done && hud.notes.map((n) => (
-                <motion.div key={n.id} layout initial={{ scale: 0.5, y: 20, opacity: 0 }} animate={{ scale: 1, y: 0, opacity: 1 }} exit={{ opacity: 0, y: -16 }} className={`race__note race__note--${n.tone}`}>{n.text}</motion.div>
+              {!hud.quiz && !done && !hud.plea && latest(hud.notes).map((n) => (
+                <motion.div key={n.id} initial={{ x: 30, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} className={`race__note race__note--${n.tone}`}>{n.text}</motion.div>
               ))}
             </AnimatePresence>
           </div>
@@ -404,6 +404,9 @@ export function RaceGame({ view, run, busy, isHost, realtime, onExit }: GameProp
   // Outside the page's own sliding panels, which would trap a fixed box.
   return createPortal(body, document.body);
 }
+
+/** One thing about you and one about the others, the newest of each. The road is for running on. */
+const latest = (notes: Note[]) => [notes.findLast((n) => n.tone !== "info"), notes.findLast((n) => n.tone === "info")].filter((n) => n !== undefined);
 
 /** The whole race on one line: a face for everybody, the leader at the right. Tap one to aim. */
 function Field({ hud, onAim }: { hud: Hud; onAim: (id: string) => void }) {

@@ -738,7 +738,7 @@
 .race { position: fixed; inset: 0; z-index: 30; background: #2a1040; color: var(--paper); overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
 .race__view { background: #2a1040; position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 .race__labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.race-tag { position: absolute; left: 0; top: 0; display: flex; gap: 6px; align-items: baseline; padding: 3px 9px; border-radius: 999px; background: rgba(18, 5, 31, 0.78); border: 2px solid rgba(255, 255, 255, 0.5); font-weight: 900; font-size: 14px; white-space: nowrap; will-change: transform; }
+.race-tag { position: absolute; left: 0; top: 0; display: flex; gap: 6px; align-items: baseline; padding: 3px 9px; border-radius: 999px; background: rgba(18, 5, 31, 0.6); font-weight: 900; font-size: 12px; white-space: nowrap; will-change: transform; }
 .race-tag__d { font-size: 11px; color: var(--yellow); }
 .race__center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
 .race__loading { background: radial-gradient(circle at 50% 60%, #ff7a45, #a52c6c 38%, #2a1040 78%); }
@@ -776,12 +776,14 @@
 
 .race__danger { position: absolute; left: 50%; bottom: 158px; display: flex; flex-direction: column; align-items: center; pointer-events: none; font-size: 26px; text-shadow: 0 2px 0 var(--ink), 0 0 12px #ff2040; }
 .race__danger b { font-size: 13px; white-space: nowrap; }
-.race__notes { position: absolute; left: 0; right: 0; top: 25%; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; padding: 0 14px; }
-.race__note { padding: 6px 14px; border: 2px solid var(--ink); border-radius: 12px; background: var(--paper); color: var(--ink); font-size: 14px; font-weight: 900; text-align: center; }
+/* In the sky, beside the portrait: never over the road. */
+.race__notes { position: absolute; left: 118px; right: 10px; top: calc(62px + max(10px, env(safe-area-inset-top))); max-width: 340px; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; pointer-events: none; }
+.race__note { max-width: 100%; padding: 4px 10px; border: 2px solid var(--ink); border-radius: 10px; background: var(--paper); color: var(--ink); font-size: 12.5px; line-height: 1.2; font-weight: 900; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.race__note--info { border: 0; background: rgba(18, 5, 31, 0.62); color: var(--paper); font-size: 11.5px; font-weight: 700; }
 .race__note--good { background: var(--lime); }
 .race__note--bad { background: var(--coral); }
-.race__incoming { position: absolute; left: 50%; top: 40%; width: 130px; margin-left: -65px; display: flex; flex-direction: column; align-items: center; pointer-events: none; }
-.race__incoming img { width: 84px; }
+.race__incoming { position: absolute; left: 50%; top: 27%; width: 130px; margin-left: -65px; display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+.race__incoming img { width: 58px; }
 .race__incoming span { font-family: var(--play-font-display), sans-serif; font-size: 23px; color: #ff4a5e; -webkit-text-stroke: 1px var(--ink); text-shadow: 0 2px 0 var(--ink); }
 .race__state { position: absolute; left: 0; right: 0; top: 21%; text-align: center; font-weight: 900; color: var(--lime); text-shadow: 0 2px 0 var(--ink); pointer-events: none; }
 .race__drink { position: absolute; left: 0; right: 0; top: 30%; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
@@ -811,11 +813,11 @@
 .race__slap span { font-size: 30px; line-height: 1; }
 .race__slap b { max-width: 62px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 1.2; }
 .race__slap kbd { position: absolute; top: -9px; padding: 1px 7px; border-radius: 6px; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); font-size: 11px; font-weight: 900; }
-.race__whisper { position: absolute; top: calc(62px + max(10px, env(safe-area-inset-top))); left: 50%; width: min(330px, calc(100% - 24px)); margin-left: calc(min(330px, 100% - 24px) / -2); padding: 9px 12px; border-radius: 16px; border: 3px solid var(--ink); background: rgba(18, 5, 31, 0.86); text-align: center; font-size: 13px; line-height: 1.25; }
-.race__whisper div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 7px 0 4px; }
+.race__whisper { position: absolute; top: calc(62px + max(10px, env(safe-area-inset-top))); left: 118px; right: 10px; max-width: 330px; padding: 6px 8px; border-radius: 16px; border: 3px solid var(--ink); background: rgba(18, 5, 31, 0.86); text-align: center; font-size: 12px; line-height: 1.2; }
+.race__whisper div { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 5px 0 2px; }
 .race__whisper button { padding: 7px 6px; border-radius: 10px; border: 2px solid var(--ink); background: var(--yellow); color: var(--ink); font-weight: 900; font-size: 13px; line-height: 1.1; touch-action: none; }
 .race__whisper button + button { background: var(--cyan); }
-.race__whisper small { opacity: 0.75; }
+.race__whisper small { opacity: 0.75; font-size: 10.5px; }
 .race__tips { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; font-size: 13px; }
 .race__van { display: flex; gap: 10px; pointer-events: auto; padding: 0 12px; font-weight: 900; }
 .race__van .btn { font-size: 14px; padding: 9px 12px; }
@@ -828,6 +830,8 @@
 
 .race-say { position: absolute; left: 0; top: 0; padding: 7px 13px; border: 3px solid var(--ink); border-radius: 16px; background: #fff; color: var(--ink); font-size: 15px; font-weight: 900; width: max-content; max-width: min(300px, 82vw); text-align: center; line-height: 1.2; will-change: transform; }
 .race-say::after { content: ""; position: absolute; left: 50%; bottom: -10px; width: 14px; height: 14px; margin-left: -7px; border: solid var(--ink); border-width: 0 3px 3px 0; background: #fff; transform: rotate(45deg) skew(12deg, 12deg); }
+.race-say--run { z-index: 1; padding: 3px 9px; border-width: 2px; border-radius: 11px; font-size: 12px; max-width: 150px; opacity: 0.92; }
+.race-say--run::after { width: 9px; height: 9px; margin-left: -5px; bottom: -6px; border-width: 0 2px 2px 0; }
 .race-say--still { left: 50%; top: 4px; z-index: 1; transform: translateX(-50%); }
 
 /* --- Clash of Clowns: always wider than it is tall ------------------------------------------- */
@@ -923,6 +927,7 @@
 .fight__eyes { height: 34px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 11px; background: rgba(18, 5, 31, 0.6); font-size: 13px; font-weight: 900; }
 .fight__watch button { margin-left: 6px; padding: 3px 12px; border-radius: 99px; background: var(--lime); color: var(--ink); font-weight: 900; }
 .fight__paused { position: absolute; left: 50%; bottom: calc(18px + var(--sb)); transform: translateX(-50%); padding: 6px 20px; border-radius: 99px; background: rgba(18, 5, 31, 0.78); font-size: 18px; letter-spacing: 0.06em; }
+.fight__deaf { position: absolute; z-index: 5; left: 50%; top: 34%; transform: translateX(-50%); padding: 10px 24px; border-radius: 99px; border: 3px solid var(--ink); background: var(--lime); color: var(--ink); font-size: 17px; font-weight: 900; white-space: nowrap; box-shadow: 0 4px 0 var(--ink); }
 .fight__watch { position: absolute; left: 50%; bottom: calc(12px + var(--sb)); transform: translateX(-50%); padding: 5px 16px; border-radius: 99px; background: rgba(18, 5, 31, 0.72); font-size: 14px; white-space: nowrap; }
 
 /* Two against two: whoever is resting, and the button that brings them in. */

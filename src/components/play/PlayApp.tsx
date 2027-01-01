@@ -8,6 +8,7 @@ import { CAST, castOf } from "@/lib/play/race/cast";
 import { errorText, FIGHT_CODE, useKeys, usePresence, useRoom, useRooms, walkOut, type Online, type Realtime } from "./hooks";
 import { FightRooms, Invite, Invited, Sides } from "./FightRooms";
 import { Avatar, Background, Pop, Toast, Waiting, useToast } from "./ui";
+import { hearTaps } from "./race/synth";
 import { WhoGame } from "./games/WhoGame";
 import { CardsGame } from "./games/CardsGame";
 import { NeverGame } from "./games/NeverGame";
@@ -42,6 +43,7 @@ export const titleOf = (id: GameId) => GAMES.find((g) => g.id === id)?.title ?? 
 
 export function PlayApp({ realtime }: { realtime: Realtime }) {
   const ready = useSyncExternalStore(noop, () => true, () => false);
+  useEffect(hearTaps, []);
   const [name, setName] = useState<string | null>(() =>
     typeof window === "undefined" ? null : localStorage.getItem("play:name"),
   );

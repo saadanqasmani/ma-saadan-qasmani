@@ -176,7 +176,7 @@ function Run({ save, sideways, muted, onMute, onCleared, onOver, onExit }: { sav
       story.current = g;
       sound.current = snd;
       if (process.env.NODE_ENV === "development") Object.assign(window, { __story: g, __stage: a, __sound: snd });
-      if (navigator.userActivation?.hasBeenActive) snd.wake();
+      snd.wake();
 
       const timers = new Set<ReturnType<typeof setTimeout>>();
       const later = (ms: number, fn: () => void) => { const t = setTimeout(() => { timers.delete(t); fn(); }, ms); timers.add(t); };

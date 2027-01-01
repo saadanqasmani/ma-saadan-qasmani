@@ -1,5 +1,50 @@
 import { Band, type Song } from "./band";
 
+/* --- being allowed to make a noise --------------------------------------------------------- */
+
+/** One for the whole visit. A new one for every round would need a new tap for every round, and somebody who is only watching never taps. */
+let shared: AudioContext | null = null;
+let spoken = false;
+
+function context(): AudioContext | null {
+  if (shared && shared.state !== "closed") return shared;
+  const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  shared = Ctor ? new Ctor() : null;
+  return shared;
+}
+/** Suspended, or on an iPhone "interrupted", after a call or another app. */
+function rouse() {
+  if (shared && shared.state !== "running" && shared.state !== "closed") void shared.resume().catch(() => undefined);
+}
+/** Whether there would be anything to hear. */
+export const audible = () => shared?.state === "running";
+
+/**
+ * Browsers only allow sound from a tap, and on a touch screen that is the
+ * finger coming up, not going down. Listens to every tap on the page, in the
+ * lobby too, so it is long settled by the time there is something to hear.
+ */
+export function hearTaps() {
+  const tap = () => {
+    context();
+    rouse();
+    if (spoken || typeof speechSynthesis === "undefined") return;
+    // Voices need a permission of their own: one word of nothing.
+    spoken = true;
+    const u = new SpeechSynthesisUtterance(" ");
+    u.volume = 0;
+    speechSynthesis.speak(u);
+  };
+  const back = () => { if (!document.hidden) rouse(); };
+  const on = ["pointerup", "touchend", "click", "keydown"] as const;
+  for (const k of on) window.addEventListener(k, tap, { capture: true, passive: true });
+  document.addEventListener("visibilitychange", back);
+  return () => {
+    for (const k of on) window.removeEventListener(k, tap, { capture: true });
+    document.removeEventListener("visibilitychange", back);
+  };
+}
+
 /*
  * The instrument both games play on. Nothing is a file: tones, noise, a
  * throat that can grunt, a drum, a crowd, a little room to ring in.
@@ -7,6 +52,7 @@ import { Band, type Song } from "./band";
 export class Synth {
   protected ac: AudioContext | null = null;
   protected out!: GainNode;
+  private end: AudioNode | null = null;
   private room!: ConvolverNode;
   private noise!: AudioBuffer;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -16,20 +62,21 @@ export class Synth {
   protected level = 0.5;
   muted = false;
 
-  /** Browsers only allow sound after a touch, so this is called from one. */
+  /** Gets everything ready to play. Silent until there has been a tap: see `hearTaps`. */
   wake() {
     if (this.ac) {
-      if (this.ac.state === "suspended") void this.ac.resume();
+      rouse();
       return;
     }
-    const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctor) return;
-    const ac = new Ctor();
+    const ac = context();
+    if (!ac) return;
+    rouse();
     this.ac = ac;
     this.out = ac.createGain();
     this.out.gain.value = this.muted ? 0 : this.level;
     const comp = ac.createDynamicsCompressor();
     this.out.connect(comp).connect(ac.destination);
+    this.end = comp;
     this.noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i += 1) d[i] = Math.random() * 2 - 1;
@@ -53,7 +100,8 @@ export class Synth {
   }
   stop() {
     if (this.timer) clearInterval(this.timer);
-    void this.ac?.close().catch(() => undefined);
+    // Unplugged rather than closed: whatever was still to come is not heard, and the next one may use it.
+    if (this.ac) { this.out.disconnect(); this.end?.disconnect(); }
     this.ac = null;
     this.band = null;
   }

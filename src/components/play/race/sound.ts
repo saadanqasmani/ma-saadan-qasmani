@@ -55,15 +55,16 @@ export class Sound extends Synth {
 
   /** Their own throat: Nada squeaks, Pleeboo rumbles. */
   private gasp(kind: "hup" | "ow") {
-    const m = this.g.me;
+    const m = this.g.focus;
     if (!m) return;
     const hz = kitOf(m.look).throat * (0.94 + Math.random() * 0.12);
     if (kind === "hup") this.voice(hz, hz * 1.25, 0.12, 0.13, ["a", "e"]);
     else this.voice(hz * 1.4, hz * 0.75, 0.34, 0.28, ["a", "u"]);
   }
 
+  /** Heard through whoever the camera is on: me, or whoever I am watching once I am out. */
   tick() {
-    const m = this.g.me;
+    const m = this.g.focus;
     if (!this.live || !this.ac || !m || m.out || this.g.quiz || this.g.t < 0) return;
     const now = this.ac.currentTime;
     // Shoes on cobbles.
@@ -83,7 +84,7 @@ export class Sound extends Synth {
   play(e: GameEvent) {
     if (!this.ac || this.ac.state !== "running") return;
     const now = this.ac.currentTime;
-    if ("who" in e && !e.who.me && !["arrested", "win", "tick", "go", "hit"].includes(e.e)) return;
+    if ("who" in e && e.who !== this.g.focus && !["arrested", "win", "tick", "go", "hit"].includes(e.e)) return;
     switch (e.e) {
       case "tick": return this.tone(440, 440, 0.16, 0.3, "square");
       case "go": return this.tone(880, 880, 0.5, 0.3, "square");
@@ -105,7 +106,7 @@ export class Sound extends Synth {
       case "throw": return this.thrown(e.flight.item, now);
       case "hit":
         // Somebody else's bad luck, from down the road.
-        if (!e.who.me) return e.result === "hit" ? this.tone(520, 190, 0.22, 0.07, "square") : undefined;
+        if (e.who !== this.g.focus) return e.result === "hit" ? this.tone(520, 190, 0.22, 0.07, "square") : undefined;
         if (e.result === "batted") return this.tone(1300, 500, 0.15, 0.3, "square");
         if (e.result !== "hit") return this.tone(500, 900, 0.2, 0.2, "triangle");
         if (e.item === "beer") {
