@@ -189,11 +189,13 @@ export function useRoom(cfg: Realtime, game: GameId, code: string, watch: boolea
     kicked.current = onKicked;
   }, [onKicked]);
   const [live, setLive] = useState(false);
+  /** Since when this phone has been watching without a break. */
+  const woke = useRef(0);
 
   const refresh = useCallback(async () => {
     if (!token.current) return;
     try {
-      const data = await call({ op: "view", code, token: token.current });
+      const data = await call({ op: "view", code, token: token.current, awake: Date.now() - woke.current });
       if (data.view) setView(data.view);
     } catch (e) {
       const status = (e as { status?: number }).status;
@@ -236,10 +238,28 @@ export function useRoom(cfg: Realtime, game: GameId, code: string, watch: boolea
 
   useEffect(() => {
     if (!roomId) return;
+    const bye = () => {
+      if (token.current) void fetch("/api/play", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "bye", code, token: token.current }), keepalive: true }).catch(() => undefined);
+    };
+    window.addEventListener("pagehide", bye);
+    return () => window.removeEventListener("pagehide", bye);
+  }, [roomId, code]);
+
+  useEffect(() => {
+    if (!roomId) return;
+    woke.current = Date.now();
+  }, [roomId]);
+
+  useEffect(() => {
+    if (!roomId) return;
     const t = setInterval(() => {
       if (document.visibilityState === "visible") void refresh();
     }, live ? 6000 : 3000);
-    const onVisible = () => document.visibilityState === "visible" && void refresh();
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      woke.current = Date.now();
+      void refresh();
+    };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       clearInterval(t);
