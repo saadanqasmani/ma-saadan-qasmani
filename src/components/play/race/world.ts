@@ -10,7 +10,7 @@ import {
 } from "./models";
 import { arc, bodyOf, hang } from "./motion";
 import { buildRig, moveBody, setPose, type Pose, type Rig } from "./people";
-import { Mirror, Post, wet } from "./post";
+import { Mirror, Post, Selfie, wet } from "./post";
 
 const AHEAD = 125;
 const FOG = 0x8c4468;
@@ -197,6 +197,8 @@ export class World {
     this.sun.shadow.bias = -0.0008;
     this.sun.shadow.normalBias = 0.04;
     this.scene.add(this.sun, this.sun.target);
+    this.scene.traverse((o) => { if (o instanceof THREE.Light) o.layers.enable(1); });
+    this.trash.push(this.selfie);
 
     const farMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
     this.skyline = new THREE.Mesh(skylineShape(), farMat);
@@ -312,7 +314,9 @@ export class World {
       this.trash.push(cop);
     }
     for (const r of this.g.runners) {
-      const rig = buildRig(castOf(r.look));
+      // Yours has a portrait of its own, and a few of the others will be looked at closely too.
+      const rig = buildRig(castOf(r.look), { fine: this.quality > 0 && (r.me || this.g.runners.length <= 3) });
+      if (r.me) void rig.ready.then(() => rig.root.traverse((o) => { if (o instanceof THREE.Mesh) o.layers.enable(1); }), () => undefined);
       this.scene.add(rig.root);
       this.rigs.push(rig);
       const s = new THREE.Mesh(orb, orbMat);
@@ -464,6 +468,15 @@ export class World {
     if (!this.drawn) return;
     this.mirror.draw(this.renderer, this.scene, this.camera, this.sun, [this.road, ...this.rigs.flatMap((q) => (q.vibe ? [q.vibe.group] : [])), this.pools.puff[0].mesh]);
     this.post.render(dt, this.time);
+    this.portrait();
+  }
+
+  private selfie = new Selfie();
+  /** From behind, you never see who you are. So your face is in the corner, doing whatever you are doing. */
+  private portrait() {
+    const g = this.g, i = g.runners.findIndex((r) => r.me), rig = this.rigs[i];
+    if (!rig?.bones || g.runners[i].out || g.winner || g.runners[i].quiz || g.t < -1) return;
+    this.selfie.draw(this.renderer, this.scene, rig, this.size, this.quality);
   }
 
   private moveCamera(f: Runner, dt: number) {
@@ -474,8 +487,8 @@ export class World {
     // The bigger the crowd, the further back: you want to see who you are among.
     const crowd = Math.min(1, (this.g.street.tracks - 5) / 7);
     let tx = f.x * 0.84;
-    let ty = 4.6 + crowd * 0.9 + y * 0.35;
-    let tz = z + 7 + crowd * 1.4;
+    let ty = 4.1 + crowd * 1.1 + y * 0.35;
+    let tz = z + 5.9 + crowd * 1.9;
     let lx = f.x * 0.9;
     let ly = 1.3 + y * 0.3;
     let lz = z - 9;

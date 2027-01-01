@@ -67,7 +67,9 @@ export function CastPicker({ view, moves, onPick }: { view: RoomView; /** Say ho
   // Everyone who will be on the street is fetched while people are still choosing.
   const looks = [...new Set(view.players.map((p) => p.look).filter(Boolean))].sort().join();
   useEffect(() => {
-    for (const l of [BEKCI, ...looks.split(",").filter(Boolean).map(castOf)]) fetchPerson(l, false).catch(() => {});
+    const all = looks.split(",").filter(Boolean);
+    fetchPerson(BEKCI, false).catch(() => {});
+    for (const l of all) fetchPerson(castOf(l), all.length <= 3).catch(() => {});
   }, [looks]);
 
   return (
