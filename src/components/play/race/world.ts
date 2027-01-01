@@ -120,6 +120,8 @@ export const FEEL = {
     }`,
 };
 
+const SOLID = new Set(["jump", "slide", "block", "crate", "gas"]);
+
 export class World {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -433,7 +435,7 @@ export class World {
 
     this.moveCamera(f, dt);
     this.placeStreet();
-    this.placeEnts(f);
+    this.placeEnts(f, dt);
     this.placePeople(dt);
     this.placeFlights();
     this.placeBits(dt);
@@ -474,7 +476,7 @@ export class World {
     let fov = (tall ? 70 : 54) + (f.boost > 0 ? 13 : 0) + Math.min(6, f.v * 0.12);
 
     const show = g.t < -1.2 && !g.winner;
-    const faced = f.quiz || (f.out && f.me && !g.winner) || g.winner === f;
+    const faced = this.faced = f.quiz || (f.out && f.me && !g.winner) || g.winner === f;
     if (show) {
       // A look at your own face before you turn your back on it.
       const a = Math.min(1, Math.max(0, (g.t + 3) / 1.8));
@@ -514,6 +516,33 @@ export class World {
     this.sun.position.set(x - 15, 26, z - 34);
   }
 
+  /** Looking them in the face, from up the street. */
+  private faced = false;
+  /** How far behind the camera anybody is still drawn: a long way, when it is looking back down the street. */
+  private rear(usual: number) {
+    return this.cam.lz > this.cam.z ? 30 : usual;
+  }
+  /** What has dropped out of the way of the camera, and how far down it is. */
+  private sunk = new Map<number, number>();
+  private sunkFor: Runner | null = null;
+  /** Nothing may stand between a face and the camera, least of all a tram with the camera inside it. */
+  private clearView(f: Runner, dt: number) {
+    if (this.sunkFor !== f) { this.sunkFor = f; this.sunk.clear(); }
+    const c = this.cam;
+    for (const [id, y] of this.sunk) this.sunk.set(id, y + dt * 16);
+    if (!this.faced) return;
+    const [x, , z] = this.at(f);
+    // Still running: whatever is coming up has to go in good time.
+    const ahead = 1.2 + f.v * 0.7;
+    const near = Math.min(z, c.z) - ahead, far = Math.max(z, c.z) + 1.2;
+    const left = Math.min(x, c.x) - 1.7, right = Math.max(x, c.x) + 1.7;
+    for (const e of this.g.street.window(-far - 16, -near + 16)) {
+      if (this.sunk.has(e.id) || !SOLID.has(e.kind)) continue;
+      const ez = -entZ(e, this.g.t), ex = xOf(e.track, this.g.street.tracks);
+      if (ez + e.half > near && ez - e.half < far && ex > left && ex < right) this.sunk.set(e.id, 0);
+    }
+  }
+
   private tint = new THREE.Color();
   private placeStreet() {
     const base = -this.cam.z;
@@ -550,7 +579,8 @@ export class World {
     all.forEach((k) => this.pools[k].forEach((p) => p.end()));
   }
 
-  private placeEnts(f: Runner) {
+  private placeEnts(f: Runner, dt: number) {
+    this.clearView(f, dt);
     const g = this.g;
     const kinds = ["jump", "slide", "block", "crate", "gas", "plate", "pad", "halo"];
     kinds.forEach((k) => this.pools[k].forEach((p) => p.begin()));
@@ -568,9 +598,10 @@ export class World {
         if (!f.me && soft && e.z < f.d + 0.5) continue;
         const z = -entZ(e, g.t);
         const x = xOf(e.track, T);
-        if (e.kind === "jump" || e.kind === "slide" || e.kind === "block") this.pools[e.kind][e.look].put(x, 0, z);
+        const down = this.sunk.get(e.id) ?? 0;
+        if (e.kind === "jump" || e.kind === "slide" || e.kind === "block") { if (down < 6) this.pools[e.kind][e.look].put(x, -down, z); }
         else if (e.kind === "plate") this.pools.plate[0].put(x, 0.75 + Math.sin(this.time * 4 + e.z) * 0.12, z, 1, 0.5, this.time * 2.4 + e.z);
-        else if (e.kind === "crate" || e.kind === "gas") this.pools[e.kind][0].put(x, 0, z, 1, 0, e.kind === "crate" ? ((e.id * 7) % 5) * 0.06 - 0.12 : 0);
+        else if (e.kind === "crate" || e.kind === "gas") this.pools[e.kind][0].put(x, -down, z, 1, 0, e.kind === "crate" ? ((e.id * 7) % 5) * 0.06 - 0.12 : 0);
         else if (e.kind === "pad") this.pools.pad[0].put(x, 0, z);
         else if (e.item) {
           const kind = ITEMS[e.item].kind;
@@ -608,7 +639,7 @@ export class World {
       if (!r.spin && !r.slip) rig.root.rotation.y = -lean * 0.35;
       if (rig.root.visible || i < 4) moveBody(rig);
       // Blinks while he cannot be hurt again.
-      rig.root.visible = !(r.me && g.safe > 0 && r.drink <= 0 && !r.quiz && g.t > 0 && Math.sin(this.time * 26) > 0.75) && z < this.cam.z + 2 && z > this.cam.z - AHEAD;
+      rig.root.visible = !(r.me && g.safe > 0 && r.drink <= 0 && !r.quiz && g.t > 0 && Math.sin(this.time * 26) > 0.75) && z < this.cam.z + this.rear(2) && z > this.cam.z - AHEAD;
 
       const orb = this.shields[i];
       orb.visible = r.shield && !r.out;
@@ -644,7 +675,7 @@ export class World {
     const f = g.focus;
     const gapOf = (r: Runner) => (r.out ? 0.95 : r.d - r.chaser);
     const wanted = g.runners
-      .filter((r) => g.t > 0 && g.winner !== r && -r.d < this.cam.z + 3 && -r.d > this.cam.z - 90 && gapOf(r) < (r === f ? 70 : 14))
+      .filter((r) => g.t > 0 && g.winner !== r && -r.d < this.cam.z + this.rear(3) && -r.d > this.cam.z - 90 && gapOf(r) < (r === f ? 70 : 14))
       .sort((a, b) => Number(b === f) - Number(a === f) || Number(b.quiz) - Number(a.quiz) || Math.abs(a.d - f.d) - Math.abs(b.d - f.d))
       .slice(0, this.cops.length);
     for (const id of this.beat.keys()) if (!wanted.some((r) => r.id === id)) this.beat.delete(id);
@@ -701,7 +732,7 @@ export class World {
       b.vy -= 22 * dt;
       b.x += b.vx * dt; b.y = Math.max(0.08, b.y + b.vy * dt); b.z += b.vz * dt;
       // Confetti in the lens is just a wall of colour.
-      if (b.z < this.cam.z - 3.2) bit.put(b.x, b.y, b.z, b.s * 0.6 * (1 - (b.age / b.life) ** 2), b.age * b.spin, b.age * b.spin * 0.7, 0, b.c);
+      if (b.z < this.cam.z - 3.2 || (this.rear(0) && b.z > this.cam.z + 3.2)) bit.put(b.x, b.y, b.z, b.s * 0.6 * (1 - (b.age / b.life) ** 2), b.age * b.spin, b.age * b.spin * 0.7, 0, b.c);
     }
     this.puffs = this.puffs.filter((b) => (b.age += dt) < b.life);
     for (const b of this.puffs) {
