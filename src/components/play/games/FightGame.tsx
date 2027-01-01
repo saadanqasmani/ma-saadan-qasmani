@@ -107,8 +107,8 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
   const [error, setError] = useState(false);
   /** Goes up when the phone dropped the picture and it has to be made again. */
   const [attempt, setAttempt] = useState(0);
-  const [rescue] = useState(() => makeRescue(() => setAttempt((n) => n + 1), () => setError(true)));
-  useEffect(() => rescue.stop, [rescue]);
+  const [rescue] = useState(() => makeRescue(() => { setError(false); setAttempt((n) => n + 1); }, () => setError(true)));
+  useEffect(() => { rescue.start(); return rescue.stop; }, [rescue]);
   const [muted, setMuted] = useState(() => localStorage.getItem("play:race-muted") === "1");
   const [leaving, setLeaving] = useState(false);
   const sideways = useSideways();
@@ -383,7 +383,7 @@ export function FightGame({ view, run, busy, isHost, realtime, onExit }: GamePro
       <canvas key={`${round}.${attempt}`} ref={canvas} className="race__view" />
       <div ref={labels} className="race__labels" aria-hidden />
 
-      {error && <div className="race__center"><div className="sticker bg-[color:var(--yellow)] p-5 text-center font-bold">Your phone ran out of graphics memory. Close a few apps and tabs, then: <button type="button" className="btn mt-3 block w-full" onClick={() => location.reload()}>Try again</button><small className="mt-3 block opacity-60">{whatHappened()}</small></div></div>}
+      {error && <div className="race__center"><div className="sticker bg-[color:var(--yellow)] p-5 text-center font-bold">Your browser switched its 3D graphics off. Getting them back, this can take two minutes. Still stuck? Close the browser completely and open it again. <button type="button" className="btn mt-3 block w-full" onClick={() => location.reload()}>Try again</button><small className="mt-3 block opacity-60">{whatHappened()}</small></div></div>}
 
       {!error && (!hud || (hud.t < 0 && hud.stage === "enter")) && <Versus fight={fight} meId={meId} t={hud?.t ?? null} />}
 

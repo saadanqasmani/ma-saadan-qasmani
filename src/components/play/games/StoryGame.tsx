@@ -143,8 +143,8 @@ function Run({ save, sideways, muted, onMute, onCleared, onOver, onExit }: { sav
   const [error, setError] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [rescue] = useState(() => makeRescue(() => setAttempt((n) => n + 1), () => setError(true)));
-  useEffect(() => rescue.stop, [rescue]);
+  const [rescue] = useState(() => makeRescue(() => { setError(false); setAttempt((n) => n + 1); }, () => setError(true)));
+  useEffect(() => { rescue.start(); return rescue.stop; }, [rescue]);
   const keys = useKeys();
   const level = LEVELS[save.level];
 
@@ -283,7 +283,7 @@ function Run({ save, sideways, muted, onMute, onCleared, onOver, onExit }: { sav
     <div className={`story__run ${keys ? "fight--keys" : ""}`} onPointerDown={wake}>
       <canvas key={attempt} ref={canvas} className="race__view" />
       <div ref={labels} className="race__labels" aria-hidden />
-      {error && <div className="race__center z-30"><div className="sticker bg-[color:var(--yellow)] p-5 text-center font-bold">Your phone ran out of graphics memory. Close a few apps and tabs, then: <button type="button" className="btn mt-3 block w-full" onClick={() => location.reload()}>Try again</button><small className="mt-3 block opacity-60">{whatHappened()}</small></div></div>}
+      {error && <div className="race__center z-30"><div className="sticker bg-[color:var(--yellow)] p-5 text-center font-bold">Your browser switched its 3D graphics off. Getting them back, this can take two minutes. Still stuck? Close the browser completely and open it again. <button type="button" className="btn mt-3 block w-full" onClick={() => location.reload()}>Try again</button><small className="mt-3 block opacity-60">{whatHappened()}</small></div></div>}
 
       <AnimatePresence>
         {!began && !error && (

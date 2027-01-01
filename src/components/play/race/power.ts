@@ -10,17 +10,18 @@ export type Power = 0 | 1 | 2;
 const STEPS: { quality: Power; ratio: number; most: number }[] = [
   { quality: 0, ratio: 0.6, most: 0.5e6 },
   { quality: 0, ratio: 1.6, most: 1.4e6 },
-  { quality: 0, ratio: 2, most: 1.9e6 },
-  { quality: 0, ratio: 2.3, most: 2.4e6 },
-  { quality: 1, ratio: 2.5, most: 3e6 },
+  { quality: 0, ratio: 2, most: 1.7e6 },
+  { quality: 0, ratio: 2.3, most: 2.2e6 },
+  { quality: 1, ratio: 2.5, most: 2.2e6 },
   { quality: 2, ratio: 2.5, most: 5e6 },
 ];
 /** From here down there is nothing left to give up but sharpness. */
 const PLAIN = 3;
-/** Smoothing inside the graphics chip costs four times the memory, so only the strongest get all of it. */
-export const SAMPLES: Record<Power, number> = { 0: 0, 1: 2, 2: 4 };
+/** Smoothing inside the graphics chip costs four times the memory, so only the strongest get it. Phones have been known to drop the picture over it. */
+export const SAMPLES: Record<Power, number> = { 0: 0, 1: 0, 2: 4 };
 
-const KEY = "play:power-4";
+const KEY = "play:power-5";
+const FELL = "play:power-fell";
 const SOON = "play:power-reload";
 const FORGET = 3 * 24 * 3600 * 1000;
 
@@ -42,11 +43,19 @@ function likely(): number {
 /** The browser is drawing without the graphics chip at all. Nothing 3D is smooth like that. */
 export const slowDriver = () => /swiftshader|basic render|llvmpipe|software/i.test(chip);
 
+function read(key: string): number | null {
+  const [level, at] = (localStorage.getItem(key) ?? "").split("@").map(Number);
+  return at && Date.now() - at < FORGET ? level || 0 : null;
+}
+/** As high as this device may go: what its chip should manage, and below anything that made it drop the picture. */
+function ceiling(): number {
+  try { return Math.max(0, Math.min(likely(), read(FELL) ?? Infinity)); } catch { return likely(); }
+}
 function levelOf(): number {
-  const most = likely();
+  const most = ceiling();
   try {
-    const [level, at] = (localStorage.getItem(KEY) ?? "").split("@").map(Number);
-    if (at && Date.now() - at < FORGET) return Math.max(0, Math.min(most, level || 0));
+    const level = read(KEY);
+    if (level !== null) return Math.max(slowDriver() ? 0 : 1, Math.min(most, level));
   } catch { /* private mode: it starts from the top every time */ }
   return most;
 }
@@ -102,7 +111,7 @@ export class Pace {
       this.from = null;
       this.good = share < 0.08 ? this.good + 1 : 0;
       // Ten calm stretches in a row: there is room for more.
-      if (this.good < 10 || this.level >= Math.min(likely(), roof)) return false;
+      if (this.good < 10 || this.level >= Math.min(ceiling(), roof)) return false;
       return this.to(this.level + 1);
     }
     this.good = 0;
@@ -145,38 +154,70 @@ export async function warm(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: T
 let said = "";
 export const whatHappened = () => [chip, `level ${levelOf()}`, said].filter(Boolean).join(" · ");
 
+/** Whether the browser lets this page draw at all right now. */
+function allowed(): boolean {
+  try {
+    const gl = document.createElement("canvas").getContext("webgl2");
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return Boolean(gl);
+  } catch { return false; }
+}
+
 /**
- * Notices when the picture is gone and asks for it again. Browsers may refuse
- * to draw for a page that has dropped it, until that page is loaded afresh: the
- * game remembers where it was, so that is done once, and then it is up to them.
+ * Notices when the picture is gone and asks for it again. After a crash,
+ * browsers refuse to draw for a page for a while, a couple of minutes at the
+ * worst, so it loads the page afresh once and then keeps asking, and the game
+ * comes back by itself. `giveUp` only says what is going on meanwhile.
  */
 export function makeRescue(again: () => void, giveUp: () => void) {
   let fails = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false;
+  const wait = (ms: number, fn: () => void) => { clearTimeout(timer); if (!stopped) timer = setTimeout(fn, ms); };
+  const afresh = () => {
+    try {
+      if (Date.now() - Number(sessionStorage.getItem(SOON) ?? 0) < 5 * 60_000) return false;
+      sessionStorage.setItem(SOON, String(Date.now()));
+      location.reload();
+      return true;
+    } catch { return false; /* no memory of having tried: keep asking instead */ }
+  };
+  let refused = 0;
+  const ask = () => {
+    if (document.hidden) return wait(1000, ask);
+    if (allowed()) { refused = 0; return again(); }
+    refused += 1;
+    giveUp();
+    if (refused === 4 && afresh()) return;
+    wait(3000, ask);
+  };
   const retry = () => {
     fails += 1;
-    keep(Math.max(0, levelOf() - 2));
-    clearTimeout(timer);
-    if (fails <= 3) { timer = setTimeout(again, 500 * fails); return; }
-    try {
-      if (Date.now() - Number(sessionStorage.getItem(SOON) ?? 0) > 60_000) {
-        sessionStorage.setItem(SOON, String(Date.now()));
-        location.reload();
-        return;
-      }
-    } catch { /* no memory of having tried: ask instead */ }
-    giveUp();
+    if (fails > 3) { if (afresh()) return; giveUp(); }
+    wait(fails > 3 ? 5000 : 500 * fails, ask);
   };
   return {
-    failed: (e: unknown) => { said = `${said} refused: ${e instanceof Error ? e.message.slice(0, 60) : e}`.trim(); retry(); },
+    // Refused is not the same as too heavy: nothing was drawn yet.
+    failed: (e: unknown) => { said = `refused: ${e instanceof Error ? e.message.slice(0, 60) : e}`; giveUp(); retry(); },
     /** Watches a canvas. Returns how to stop. */
     watch(canvas: HTMLCanvasElement) {
       const from = Date.now();
-      const lost = (e: Event) => { e.preventDefault(); said = `lost after ${Math.round((Date.now() - from) / 1000)}s`; retry(); };
+      const lost = (e: Event) => {
+        e.preventDefault();
+        said = `lost after ${Math.round((Date.now() - from) / 1000)}s`;
+        // A phone takes the picture from a page nobody is looking at. That says nothing about how heavy it was.
+        if (!document.hidden) {
+          const level = levelOf();
+          keep(Math.max(1, level - 2));
+          try { localStorage.setItem(FELL, `${Math.max(1, level - 1)}@${Date.now()}`); } catch { /* it may try that again, then */ }
+        }
+        retry();
+      };
       canvas.addEventListener("webglcontextlost", lost);
       const calm = setTimeout(() => { fails = 0; }, 30_000);
       return () => { canvas.removeEventListener("webglcontextlost", lost); clearTimeout(calm); };
     },
-    stop: () => clearTimeout(timer),
+    start: () => { stopped = false; },
+    stop: () => { stopped = true; clearTimeout(timer); },
   };
 }
