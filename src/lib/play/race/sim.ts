@@ -18,6 +18,9 @@ export const startTrack = (seat: number, racers: number) => Math.round(((seat + 
 export const HEARTS = 3;
 export const PLATES_FOR_TREAT = 30;
 
+/** Where the biryani is. About three minutes away, for somebody who never falls. First one there wins. */
+export const FINISH = 4000;
+
 /** The road runs through one quarter after another, a gate between each. */
 export const DISTRICT = 208;
 export const QUARTERS = [
@@ -97,7 +100,7 @@ export function timeAt(d: number): number {
 /**
  * The bekci, Istanbul's night watchman. He runs so many seconds behind the
  * reference runner, and after two minutes he starts to gain. Nobody
- * outruns him for ever: that is what guarantees a last one standing.
+ * outruns him for ever, so a race ends even if nobody gets to the biryani.
  *
  * `bail` is the head start a runner has earned by answering him correctly.
  */
@@ -190,6 +193,8 @@ export class Street {
   }
 
   private push(e: Omit<Ent, "id">) {
+    // Nothing in the way of the last few strides, and nothing after them.
+    if (e.z + e.half > FINISH - 22) return;
     this.ents.push({ ...e, id: this.id++ });
   }
 

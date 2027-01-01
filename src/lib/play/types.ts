@@ -6,7 +6,7 @@ export const MAX_PLAYERS = 30;
 
 export const GAMES: { id: GameId; title: string; tag: string; min: number; max?: number }[] = [
   { id: "fight", title: "Clash of Clowns", tag: "One on one, or two against two. Open a room, invite somebody, or watch a fight.", min: 1, max: 20 },
-  { id: "race", title: "Biryani Run", tag: "Race through Istanbul. Throw a beer at a friend. Last one standing wins.", min: 2, max: 10 },
+  { id: "race", title: "Biryani Run", tag: "Race 4 km through Istanbul. First one to the biryani wins. Get arrested and you're out.", min: 2, max: 10 },
   { id: "run", title: "Don't Get Cooked", tag: "A giant biryani pot is chasing you. Own lane, own problems. Last one uncooked wins.", min: 1, max: 5 },
   { id: "who", title: "Who Am I?", tag: "Everyone knows who you are. Except you.", min: 2 },
   { id: "cards", title: "Cards Against Saadan's Biryani", tag: "Fill the blank. Be filthy. Win the judge.", min: 3 },
@@ -193,6 +193,9 @@ export type RunView = {
 /** Said about somebody in the two races. All optional. */
 export type Lines = { first?: string; out?: string; win?: string };
 
+/** `made`: got to the biryani. `short`: still running when somebody else did. Neither: arrested, or the last one left. */
+export type Placed = { id: string; dist: number; how?: "made" | "short" };
+
 export type RaceView = {
   phase: "race" | "done";
   round: number;
@@ -208,8 +211,8 @@ export type RaceView = {
   outs: { id: string; dist: number }[];
   /** Someone thinks my phone has gone quiet, and I should say I'm here. */
   asked: boolean;
-  /** Once it is over: the winner first. */
-  order: { id: string; dist: number }[];
+  /** Once it is over: the winner first, and how far everybody got. */
+  order: Placed[];
 };
 
 export type RoomView = {
