@@ -37,6 +37,9 @@ create table if not exists play_players (
   joined_at timestamptz not null default now()
 );
 
+-- When the player's phone last asked for the room, so empty seats can be given up.
+alter table play_players add column if not exists seen_at timestamptz not null default now();
+
 create index if not exists play_players_room on play_players (room_id);
 
 create table if not exists play_guesses (

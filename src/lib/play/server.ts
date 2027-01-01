@@ -50,6 +50,8 @@ export type PlayerRow = {
   score: number;
   hand: number[];
   joined_at: string;
+  /** When their phone last asked for the room. See CLOSED. */
+  seen_at?: string;
 };
 
 export type Ctx = {
@@ -126,6 +128,51 @@ export async function savePlayer(ctx: Ctx, id: string, patch: Partial<PlayerRow>
   check(await ctx.db.from("play_players").update(patch).eq("id", id));
   const row = ctx.players.find((p) => p.id === id);
   if (row) Object.assign(row, patch);
+}
+
+/* --- who is still here --------------------------------------------------- */
+
+/** A phone that said goodbye is stamped this far in the past, so a shut page reads differently from a locked phone. */
+const CLOSED = 365 * 24 * 3600 * 1000;
+/** Long enough to reload the page. */
+const SHUT_MS = 30_000;
+/** A locked phone keeps its seat this long before a game, and much longer during one: people talk with the phone on the table. */
+const AWAY_MS = { lobby: 3 * 60_000, game: 10 * 60_000 };
+const HOST_AWAY_MS = 60_000;
+const STAMP_MS = 10_000;
+
+function absent(p: Pick<PlayerRow, "seen_at">, phase: string): "shut" | "away" | null {
+  if (!p.seen_at) return null;
+  const quiet = Date.now() - Date.parse(p.seen_at);
+  if (quiet > CLOSED / 2) return quiet - CLOSED > SHUT_MS ? "shut" : null;
+  return quiet > (phase === "lobby" ? AWAY_MS.lobby : AWAY_MS.game) ? "away" : null;
+}
+
+/**
+ * Notes that this phone is here, gives up the seats of those who are not, and
+ * passes the host on. `awake` is how long this phone has been watching: when
+ * everybody's was locked, the first one back must not throw out the rest.
+ */
+async function presence(ctx: Ctx, awake: number): Promise<boolean> {
+  if (!ctx.me.seen_at) return false;
+  const now = Date.now();
+  if (now - Date.parse(ctx.me.seen_at) > STAMP_MS) await savePlayer(ctx, ctx.me.id, { seen_at: new Date(now).toISOString() });
+  let changed = false;
+  for (const p of ctx.players.filter((o) => o.id !== ctx.me.id)) {
+    const why = absent(p, ctx.room.phase);
+    if (why === "shut" || (why === "away" && awake > 60_000)) changed = (await leave(ctx, p.id, p.seen_at)) || changed;
+  }
+  // Somebody reloading the page is still here.
+  const here = (p: PlayerRow) => {
+    const quiet = now - Date.parse(p.seen_at ?? "");
+    return (quiet > CLOSED / 2 ? quiet - CLOSED : quiet) < HOST_AWAY_MS;
+  };
+  const host = ctx.players.find((p) => p.id === ctx.room.host_id);
+  if (awake > 20_000 && (!host || !here(host))) {
+    await saveRoom(ctx, { host_id: (ctx.players.find(here) ?? ctx.me).id });
+    changed = true;
+  }
+  return changed;
 }
 
 export function isHost(ctx: Ctx): boolean {
@@ -262,6 +309,14 @@ async function join(body: Body): Promise<Result> {
   }
   let players = await loadPlayers(client, room.id);
   if (game === "run") players = await run.reclaim(client, room, players);
+  if (game !== "fight" && players.length && players.every((p) => absent(p, room.phase))) {
+    // Nobody left but ghosts: a fresh room.
+    check(await client.from("play_players").delete().eq("room_id", room.id));
+    const clean = { phase: "lobby", state: {}, host_id: null, turn_player_id: null };
+    check(await client.from("play_rooms").update(clean).eq("id", room.id));
+    Object.assign(room, clean);
+    players = [];
+  }
   const name = cleanName(body.name);
   const token = String(body.token ?? "");
 
@@ -318,6 +373,7 @@ async function join(body: Body): Promise<Result> {
   check(await client.from("play_rooms").update({ updated_at: new Date().toISOString() }).eq("id", room.id));
 
   const ctx: Ctx = { db: client, room, players, me };
+  if (me.seen_at) await savePlayer(ctx, me.id, { seen_at: new Date().toISOString() });
   await nudge(room.id);
   return { view: await view(ctx), token: issued ?? token, code: room.code };
 }
@@ -335,23 +391,26 @@ async function rooms(): Promise<Result & { rooms: Record<string, { phase: string
   }
   if (!live.length) return { rooms: out, fights };
   const people = check(
-    await client.from("play_players").select("room_id,name").in("room_id", live.map((r) => r.id)),
-  ) as { room_id: string; name: string }[];
+    await client.from("play_players").select("*").in("room_id", live.map((r) => r.id)),
+  ) as PlayerRow[];
   for (const r of live) {
-    out[r.code] = { phase: r.phase, players: (people ?? []).filter((p) => p.room_id === r.id).map((p) => p.name) };
+    out[r.code] = { phase: r.phase, players: (people ?? []).filter((p) => p.room_id === r.id && !absent(p, r.phase)).map((p) => p.name) };
   }
   return { rooms: out, fights };
 }
 
-async function leave(ctx: Ctx, playerId: string) {
-  check(await ctx.db.from("play_players").delete().eq("id", playerId));
+/** With `seenAt`, only if they have not turned up since. False if they stayed, or somebody else saw them out first. */
+async function leave(ctx: Ctx, playerId: string, seenAt?: string): Promise<boolean> {
+  const row = ctx.db.from("play_players").delete().eq("id", playerId);
+  const out = check(await (seenAt ? row.eq("seen_at", seenAt) : row).select("id")) as { id: string }[];
+  if (!out.length) return false;
   ctx.players = ctx.players.filter((p) => p.id !== playerId);
   if (ctx.room.host_id === playerId) {
     await saveRoom(ctx, { host_id: (ctx.players.find((p) => !(ctx.room.game === "fight" && fight.watches(p))) ?? ctx.players[0])?.id ?? null });
   }
   if (!ctx.players.length) {
     await ctx.db.from("play_rooms").delete().eq("id", ctx.room.id);
-    return;
+    return true;
   }
   if (ctx.room.phase !== "lobby") {
     if (ctx.room.game === "who") await who.left(ctx, playerId);
@@ -363,6 +422,7 @@ async function leave(ctx: Ctx, playerId: string) {
     if (ctx.room.game === "race") await race.left(ctx);
     if (ctx.room.game === "fight") await fight.left(ctx, playerId);
   }
+  return true;
 }
 
 async function roomOp(op: string, body: Body): Promise<Result> {
@@ -375,8 +435,14 @@ async function roomOp(op: string, body: Body): Promise<Result> {
       for (const id of gone) await leave(ctx, id);
       if (host) await saveRoom(ctx, { host_id: host });
       if (gone.length || host) await nudge(ctx.room.id);
-    }
+    } else if (await presence(ctx, Number(body.awake) || 0)) await nudge(ctx.room.id);
     return { view: await view(ctx) };
+  }
+
+  if (op === "bye") {
+    // The page was shut, or is being reloaded. The others find out soon enough.
+    if (ctx.me.seen_at) await savePlayer(ctx, ctx.me.id, { seen_at: new Date(Date.now() - CLOSED).toISOString() });
+    return {};
   }
 
   if (op === "leave") {

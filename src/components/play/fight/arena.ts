@@ -139,9 +139,9 @@ export class Arena {
     this.trash.push(env, pm, skyMat, this.sky.geometry);
     if (!g.tag) this.scene.add(this.sky);
 
-    this.scene.add(g.tag ? new THREE.HemisphereLight(0x9a8cff, 0x3a2a6a, 0.8) : new THREE.HemisphereLight(0xb8a0ff, 0x7a4030, 0.9));
+    this.scene.add(g.tag ? new THREE.HemisphereLight(0x9a8cff, 0x3a2a6a, 0.8) : new THREE.HemisphereLight(0xcdbcff, 0x8a5340, 1.1));
     // The stage light: warm, from over the audience's shoulder.
-    this.key = new THREE.DirectionalLight(g.tag ? 0xfff2e4 : 0xffe6d0, g.tag ? 3 : 3.3);
+    this.key = new THREE.DirectionalLight(g.tag ? 0xfff2e4 : 0xfff0e2, g.tag ? 3.2 : 3.6);
     this.key.position.set(2.5, 5, 9);
     this.scene.add(this.key);
     this.sun = g.tag ? new THREE.DirectionalLight(0xe6e0ff, 2.2) : new THREE.DirectionalLight(0xff9a55, 3);
@@ -654,6 +654,8 @@ export class Arena {
         const { shift, reach } = this.warp(f, dt);
         applyPose(rig, show.pose, show.snap, dt, { mood: g.mood(f), time: this.time, talk, face: f.face, x: f.x + (show.x ?? 0) + shift, y: f.down > 0 || f.grab ? f.y : hang(f.y, f.vy, GRAVITY), show, reach, z: this.deep[f.seat] + (show.z ?? 0), feel: f.act ? 0.3 : 0.8 });
         this.follow(f, dt);
+        // A glance at the front row, so a face is a face and not a profile.
+        if (rig.bones && f.down <= 0 && !f.grab) rig.bones.head.rotateY(-0.42 * f.face);
       }
       // The second to arrive is not on the stage until their name is called.
       rig.root.visible = !(g.stage === "enter" && g.t < f.seat * ENTRANCE - 0.05);
@@ -748,7 +750,7 @@ export class Arena {
     const apart = abs(a.x - b.x);
     const high = max(hang(a.y, a.vy, GRAVITY), hang(b.y, b.vy, GRAVITY));
     // Far enough for both, whatever the shape of the screen.
-    let d = max(5.1, (apart + 2.1) / (0.65 * wide)) + high * 0.35;
+    let d = max(4.35, (apart + 1.9) / (0.65 * wide)) + high * 0.35;
     let x = clamp((a.x + b.x) / 2, -3.6, 3.6);
     let y = 1.45 + high * 0.3;
     let ly = 1.22 + high * 0.38;

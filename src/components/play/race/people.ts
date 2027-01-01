@@ -6,7 +6,7 @@ import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { SCALE, type Look } from "@/lib/play/race/cast";
 import { MOODS, type Feeling, type Mood, type Muscle } from "@/lib/play/race/moods";
 import { bendable, makePaint, Shape } from "./models";
-import { flesh, grain } from "./post";
+import { drape, flesh, grain, living } from "./post";
 import { blend, frame, loadMoves, put, sample, stride, sway, type Frame, type Parts } from "./moves";
 import { glowShell, makeVibe, type Vibe } from "./vibe";
 
@@ -57,7 +57,7 @@ function dress(o: THREE.Object3D, look: Look) {
     if (mat.name === "skin" && m instanceof THREE.SkinnedMesh) tuck(m, look);
     if (seen.has(mat)) return;
     seen.add(mat);
-    if (mat.map) mat.map.anisotropy = 4;
+    if (mat.map) mat.map.anisotropy = 8;
     if (mat.name === "hair") mat.alphaToCoverage = true;
     if (mat.name === "eyes" && look.aura) {
       mat.emissive.set(look.aura);
@@ -70,17 +70,29 @@ function dress(o: THREE.Object3D, look: Look) {
       return;
     }
     const skin = mat.name === "skin";
+    // Cloth is rough. Shoes, buckles and glasses are not, and do not crease.
+    const cloth = !skin && mat.roughness > 0.55;
     bendable(mat, skin ? (s) => {
-      grain(s, 170, 0.0006, 0.05);
+      grain(s, 170, 0.0009, 0.07);
+      living(s);
       flesh(s);
       rim(s);
+    } : cloth ? (s) => {
+      grain(s, 120, 0.0016, 0.12);
+      drape(s);
+      rim(s);
+      inside(s);
     } : (s) => {
       grain(s, 120, 0.0016, 0.12);
       rim(s);
-      // The inside of a trouser leg is dark, and so is a fold that faces away from you.
-      s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", "outgoingLight *= 0.25 + 0.75 * smoothstep(-0.05, 0.12, dot(normalize(vViewPosition), normalize(vNormal)));\n#include <opaque_fragment>");
+      inside(s);
     });
   });
+}
+
+/** The inside of a trouser leg is dark, and so is a fold that faces away from you. */
+function inside(s: THREE.WebGLProgramParametersWithUniforms) {
+  s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", "outgoingLight *= 0.25 + 0.75 * smoothstep(-0.05, 0.12, dot(normalize(vViewPosition), normalize(vNormal)));\n#include <opaque_fragment>");
 }
 
 /** Skin nobody can see has no business poking through a shoe or a trouser leg. */

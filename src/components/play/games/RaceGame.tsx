@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { castOf } from "@/lib/play/race/cast";
 import type { Mood } from "@/lib/play/race/moods";
 import { DUR, HEARTS, ITEMS, PLATES_FOR_TREAT, type ItemId } from "@/lib/play/race/sim";
-import { early, makeRescue, whatHappened } from "../race/power";
+import { early, makeRescue, whatHappened, slowDriver } from "../race/power";
 import { clockOffset, realtimeClient, useKeys, type Realtime } from "../hooks";
 import { Engine, SHOUTS, type Flight, type Parcel, type Plea, type Msg, type Note, type Quiz } from "../race/engine";
 import { iconUrl } from "../race/icons";
@@ -465,6 +465,7 @@ function Countdown({ t }: { t: number }) {
       ) : (
         <div className="race__how">
           <b className="font-display text-xl text-[color:var(--yellow)]">Outrun the bekçi</b>
+          {slowDriver() && <span>🐢 This browser is not using your graphics chip, so everything looks blocky. In its settings, search for &quot;graphics acceleration&quot; and turn it on.</span>}
           {keys ? (
             <>
               <span>⌨️ A D or arrows change track, or shove whoever is there</span>

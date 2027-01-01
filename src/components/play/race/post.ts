@@ -272,7 +272,8 @@ export function grain(s: THREE.WebGLProgramParametersWithUniforms, freq: number,
   s.vertexShader = "varying vec3 vLp;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvLp = position;");
   s.fragmentShader = `varying vec3 vLp; float grainH, grainK;\n${NOISE}\n` + s.fragmentShader
     .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
-      grainK = exp(-max(0., vViewPosition.z-2.)*${(freq / 90).toFixed(4)});
+      // Gone once it is finer than the screen can show, and not before.
+      grainK = 1. - smoothstep(.45, 1.3, length(fwidth(vLp))*${freq.toFixed(1)});
       grainH = n3(vLp*${freq.toFixed(1)})*.6 + n3(vLp*${(freq * 2.7).toFixed(1)}+4.)*.4;
       diffuseColor.rgb *= 1. + (grainH-.5)*${tone.toFixed(3)}*grainK;
       roughnessFactor = clamp(roughnessFactor + (grainH-.5)*.35*grainK, .04, 1.);`)
@@ -280,6 +281,32 @@ export function grain(s: THREE.WebGLProgramParametersWithUniforms, freq: number,
       { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition); vec2 dh = vec2(dFdx(grainH), dFdy(grainH))*${bump.toFixed(5)}*grainK;
         vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
         vec3 g = sign(det)*(dh.x*r1 + dh.y*r2); normal = normalize(abs(det)*normal - clamp(g, -abs(det)*.8, abs(det)*.8)); }`);
+}
+
+/**
+ * Cloth that hangs off somebody: creases, darker where they are deep, and up
+ * close the knit of it. Goes on after `grain`, and borrows its noise.
+ */
+export function drape(s: THREE.WebGLProgramParametersWithUniforms) {
+  s.fragmentShader = s.fragmentShader.replace("void main() {", `float foldH;
+    float crease(vec3 p){ vec3 q = p + (vec3(n3(p*.55), n3(p*.55+5.), n3(p*.55+9.))-.5)*2.2; float a = 1.-abs(2.*n3(q*vec3(1.,1.7,1.))-1.); float b = 1.-abs(2.*n3(q*vec3(2.1,3.3,2.1)+3.)-1.); return a*a*.7 + b*b*.3; }
+    void main() {`)
+    .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+      foldH = crease(vLp*6.5);
+      diffuseColor.rgb *= .74 + .5*foldH;
+      { float w = vLp.y*520., k = 1. - smoothstep(.5, 1.6, fwidth(w)); diffuseColor.rgb *= 1. + .14*k*sin(w)*sin((vLp.x+vLp.z)*520.); }`)
+    .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+      { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition); vec2 dh = vec2(dFdx(foldH), dFdy(foldH))*.02;
+        vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
+        vec3 g = sign(det)*(dh.x*r1 + dh.y*r2); normal = normalize(abs(det)*normal - clamp(g, -abs(det)*.7, abs(det)*.7)); }`);
+}
+
+/** Nobody's skin is one colour: blood near the surface here, a little sallow there, and a shine on the high places. */
+export function living(s: THREE.WebGLProgramParametersWithUniforms) {
+  s.fragmentShader = s.fragmentShader.replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+      { float m = n3(vLp*26.)*.6 + n3(vLp*61.+3.)*.4 - .5; diffuseColor.rgb *= 1. + vec3(.10,-.07,-.09)*m; roughnessFactor = clamp(roughnessFactor - .08 + m*.22, .3, 1.); }`)
+    // A sunset makes everybody orange. Skin keeps half of its own colour, or nobody looks like themselves.
+    .replace("#include <opaque_fragment>", "{ const vec3 L = vec3(.3,.59,.11); outgoingLight = mix(outgoingLight, diffuseColor.rgb*dot(outgoingLight, L)/max(.02, dot(diffuseColor.rgb, L)), .5); }\n#include <opaque_fragment>");
 }
 
 /** Light that goes into skin and comes out redder a little further on, and through an ear from behind. */
@@ -294,4 +321,72 @@ export function flesh(s: THREE.WebGLProgramParametersWithUniforms) {
       #pragma unroll_loop_end
       reflectedLight.directDiffuse += under*diffuseColor.rgb*RECIPROCAL_PI*1.6;
     #endif`);
+}
+
+/* --- your own face ----------------------------------------------------------------------- */
+
+const SELFIE = { size: 96, left: 12, top: 68 };
+/** A small round portrait in the corner of the screen: only whatever is on layer 1, seen from in front. */
+export class Selfie {
+  private target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 2 });
+  private camera = new THREE.PerspectiveCamera(24, 1, 0.1, 12);
+  private at = new THREE.Vector3();
+  private turn = 0;
+  private beat = 0;
+  private quad: FullScreenQuad;
+  private mat = new THREE.ShaderMaterial({
+    vertexShader: VERT, transparent: true, depthTest: false, depthWrite: false, uniforms: { shot: { value: this.target.texture } },
+    fragmentShader: `varying vec2 vUv; uniform sampler2D shot;
+      void main(){
+        vec2 p = vUv*2.-1.; float r = length(p), e = fwidth(r);
+        vec4 c = texture2D(shot, vUv);
+        vec3 col = mix(mix(vec3(.16,.05,.3), vec3(.75,.24,.42), smoothstep(-1., 1., p.y)), c.rgb, clamp(c.a, 0., 1.));
+        gl_FragColor = vec4(col, 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.,.88,.3), smoothstep(.89-e, .89, r));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.07,.02,.12), smoothstep(.955-e, .955, r));
+        gl_FragColor.a = 1. - smoothstep(1.-e, 1., r);
+      }`,
+  });
+  constructor() {
+    this.camera.layers.set(1);
+    this.quad = new FullScreenQuad(this.mat);
+  }
+  draw(r: THREE.WebGLRenderer, scene: THREE.Scene, rig: { root: THREE.Object3D; bones: Record<"head", THREE.Object3D> | null }, size: { w: number; h: number }, quality: number) {
+    if (!rig.bones) return;
+    const px = Math.round(SELFIE.size * r.getPixelRatio());
+    if (this.target.width !== px) this.target.setSize(px, px);
+    const auto = r.autoClear, shadows = r.shadowMap.autoUpdate;
+    // Every other frame is plenty for something this small.
+    this.beat += 1;
+    if (this.beat % (quality > 1 ? 1 : 2) === 0 || this.beat < 3) {
+      rig.bones.head.getWorldPosition(this.at);
+      // Spinning, they come round and round; otherwise the camera runs ahead of them.
+      this.turn += (Math.sin(this.beat * 0.011) * 0.3 - this.turn) * 0.1;
+      const c = this.camera;
+      c.position.set(this.at.x + Math.sin(this.turn) * 1.75, this.at.y + 0.12, this.at.z - Math.cos(this.turn) * 1.75);
+      c.lookAt(this.at.x, this.at.y + 0.06, this.at.z);
+      r.shadowMap.autoUpdate = false;
+      r.setRenderTarget(this.target);
+      r.setClearColor(0x000000, 0);
+      r.clear();
+      const seen = rig.root.visible;
+      rig.root.visible = true;
+      r.render(scene, c);
+      rig.root.visible = seen;
+      r.shadowMap.autoUpdate = shadows;
+    }
+    r.setRenderTarget(null);
+    r.autoClear = false;
+    r.setViewport(SELFIE.left, size.h - SELFIE.top - SELFIE.size, SELFIE.size, SELFIE.size);
+    this.quad.render(r);
+    r.setViewport(0, 0, size.w, size.h);
+    r.autoClear = auto;
+  }
+  dispose() {
+    this.target.dispose();
+    this.mat.dispose();
+    this.quad.dispose();
+  }
 }
