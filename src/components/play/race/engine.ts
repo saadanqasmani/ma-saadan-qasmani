@@ -3,7 +3,7 @@ import { castOf } from "@/lib/play/race/cast";
 import type { Mood } from "@/lib/play/race/moods";
 import type { Lines, RaceView } from "@/lib/play/types";
 import {
-  bailFor, crateLoot, distAt, DUR, entZ, HEARTS, headStart, ITEMS, PLATES_FOR_TREAT, rng, RUNNER, speedAt, Street, thinkTime, THROWABLE,
+  bailFor, crateLoot, distAt, DUR, entZ, FINISH, HEARTS, headStart, ITEMS, PLATES_FOR_TREAT, rng, RUNNER, speedAt, Street, thinkTime, THROWABLE,
   startTrack, timeAt, TRACK, tracksFor, watchmanAt, xOf, type Ent, type ItemId,
 } from "@/lib/play/race/sim";
 
@@ -118,6 +118,8 @@ export type Options = {
   outs: string[];
   send: (m: Msg) => void;
   onOut: (dist: number) => void;
+  /** I am at the biryani. Where everybody else was when I got there. */
+  onMade: (dists: Record<string, number>) => void;
   onMissing: (id: string, dist: number) => void;
 };
 
@@ -144,6 +146,9 @@ export class Engine {
 
   private listeners = new Set<(e: GameEvent) => void>();
   private bail = 0;
+  /** I have crossed the line, and am waiting to hear whether I was first. */
+  made = false;
+  private told = 0;
   private spinCd = 0;
   private jumps = 0;
   private spins = 0;
@@ -721,6 +726,11 @@ export class Engine {
       return;
     }
     if (m.out || this.t < 0) return;
+    if (this.made) {
+      m.v += (9 - m.v) * Math.min(1, dt * 2);
+      m.d += m.v * dt;
+      return;
+    }
 
     if (this.quiz) return this.stepQuiz(m, dt);
 
@@ -737,6 +747,14 @@ export class Engine {
     const from = m.d;
     m.d += m.v * dt;
     this.touch(m, from, m.d);
+    if (m.d >= FINISH) {
+      this.made = true;
+      this.o.onMade(Object.fromEntries(this.alive.filter((r) => r !== m).map((r) => [r.id, Math.round(r.d)])));
+      return;
+    }
+    // How far it still is, said at the moments that matter.
+    const signs: [number, string][] = [[FINISH / 2, "Halfway to the biryani!"], [1000, "1 km to go!"], [400, "You can smell it. 400 m!"]];
+    for (let i = signs.length - 1; i >= 0; i -= 1) if (FINISH - m.d <= signs[i][0] && this.told <= i) { if (FINISH - from > signs[i][0]) this.note(signs[i][1], "good"); this.told = i + 1; break; }
 
     m.chaser = watchmanAt(this.t, this.bail);
     if (m.hearts <= 0 || m.chaser >= m.d - 0.9) this.stop(m);
@@ -901,7 +919,7 @@ export class Engine {
       if (f.done || this.t < f.t0 + DUR.flight) continue;
       f.done = true;
       const to = this.byId(f.to);
-      if (!to?.me || to.out || this.winner) continue;
+      if (!to?.me || to.out || this.winner || this.made) continue;
       let r: HitResult = "hit";
       if (this.quiz) r = "dodged";
       else if (ITEMS[f.item].dodge && to.spin > 0) r = "batted";

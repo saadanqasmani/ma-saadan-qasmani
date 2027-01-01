@@ -1,7 +1,7 @@
 import { Pace, warm } from "./power";
 import * as THREE from "three";
 import { BEKCI, castOf, SCALE, speech } from "@/lib/play/race/cast";
-import { DISTRICT, DUR, entZ, ITEMS, quarterAt, QUARTERS, rng, TRACK, xOf, type ItemId } from "@/lib/play/race/sim";
+import { DISTRICT, DUR, entZ, FINISH, ITEMS, quarterAt, QUARTERS, rng, TRACK, xOf, type ItemId } from "@/lib/play/race/sim";
 import { GRAVITY, type Engine, type GameEvent, type Runner } from "./engine";
 import { iconUrl } from "./icons";
 import {
@@ -208,6 +208,7 @@ export class World {
 
     this.buildStreet();
     this.buildThings();
+    this.buildFinish();
     this.buildPeople();
 
     this.post = new Post(r, this.scene, this.camera, new THREE.Vector3(-0.24, 0.07, -1), FEEL);
@@ -234,6 +235,43 @@ export class World {
     this.road.frustumCulled = false;
     this.scene.add(this.road);
     this.trash.push(geo, mat);
+  }
+
+  private finish = new THREE.Group();
+  /** An arch over the road with what everybody is running for on it, and a chequered line. */
+  private buildFinish() {
+    const c = document.createElement("canvas");
+    c.width = 1024; c.height = 256;
+    const x = c.getContext("2d")!;
+    const gr = x.createLinearGradient(0, 0, 0, 256);
+    gr.addColorStop(0, "#ffe14d"); gr.addColorStop(1, "#ff9a2e");
+    x.fillStyle = gr; x.fillRect(0, 0, 1024, 256);
+    for (let i = 0; i < 64; i += 1) for (const [row, y] of [[0, 0], [1, 16], [0, 224], [1, 240]]) { x.fillStyle = (i + row) % 2 ? "#12051f" : "#fff8ea"; x.fillRect(i * 16, y, 16, 16); }
+    x.fillStyle = "#12051f"; x.textAlign = "center"; x.textBaseline = "middle";
+    x.font = "900 132px system-ui, sans-serif";
+    x.fillText("🍛 BİRYANİ 🍛", 512, 134, 960);
+    const sign = new THREE.CanvasTexture(c);
+    sign.colorSpace = THREE.SRGBColorSpace; sign.anisotropy = 4;
+    const k = document.createElement("canvas");
+    k.width = 64; k.height = 8;
+    const y = k.getContext("2d")!;
+    for (let i = 0; i < 32; i += 1) for (let j = 0; j < 4; j += 1) { y.fillStyle = (i + j) % 2 ? "#12051f" : "#fff8ea"; y.fillRect(i * 2, j * 2, 2, 2); }
+    const line = new THREE.CanvasTexture(k);
+    line.colorSpace = THREE.SRGBColorSpace; line.magFilter = THREE.NearestFilter;
+    const w = this.wide, high = w * 0.17;
+    const signGeo = new THREE.PlaneGeometry(w + 1, high), lineGeo = new THREE.PlaneGeometry(w, w / 8), posts = new Shape();
+    for (const s of [-1, 1]) posts.box(0.5, 6 + high, 0.5, s * (w / 2 + 0.3), (6 + high) / 2, 0, 0xff3d9a, { glow: 0.3 });
+    const postGeo = posts.done();
+    lineGeo.rotateX(-Math.PI / 2);
+    const signMat = bendable(new THREE.MeshBasicMaterial({ map: sign, side: THREE.DoubleSide, fog: false })), lineMat = bendable(new THREE.MeshBasicMaterial({ map: line, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    const banner = new THREE.Mesh(signGeo, signMat), strip = new THREE.Mesh(lineGeo, lineMat), frame = new THREE.Mesh(postGeo, this.paint);
+    banner.position.set(0, 5.6 + high / 2, 0.3);
+    strip.position.y = 0.03;
+    for (const m of [banner, strip, frame]) { m.frustumCulled = false; this.finish.add(m); }
+    this.finish.position.z = -FINISH;
+    this.finish.visible = false;
+    this.scene.add(this.finish);
+    this.trash.push(sign, line, signGeo, lineGeo, postGeo, signMat, lineMat);
   }
 
   private pool(key: string, geos: THREE.BufferGeometry[], max: number, shadow = false, tinted = false, mat: THREE.Material = this.paint) {
@@ -580,9 +618,11 @@ export class World {
       }
     }
     for (let i = Math.max(1, Math.floor((base - 10) / DISTRICT)); i * DISTRICT < base + AHEAD; i += 1) {
-      this.pools.gate[0].put(0, 0, -i * DISTRICT);
+      // The biryani has an arch of its own.
+      if (Math.abs(i * DISTRICT - FINISH) > 30) this.pools.gate[0].put(0, 0, -i * DISTRICT);
       this.pools.sign[i % 3 === 0 ? 12 : (i * 5) % SIGNS.length].put(0, 8.95 + (this.wide - 7.2) * 0.12, -i * DISTRICT + 0.95, 1.5);
     }
+    this.finish.visible = base < FINISH + 40 && base + AHEAD > FINISH;
     const kerb = half + 1.55;
     for (let i = Math.floor((base - 20) / HOUSE); i * HOUSE < base + AHEAD + 8; i += 1) {
       for (const side of [0, 1]) {

@@ -776,8 +776,13 @@
 
 .race__danger { position: absolute; left: 50%; bottom: 158px; display: flex; flex-direction: column; align-items: center; pointer-events: none; font-size: 26px; text-shadow: 0 2px 0 var(--ink), 0 0 12px #ff2040; }
 .race__danger b { font-size: 13px; white-space: nowrap; }
+/* How far it still is. */
+.race__road { position: absolute; left: 118px; right: 14px; max-width: 340px; top: calc(48px + max(10px, env(safe-area-inset-top))); display: flex; align-items: center; gap: 8px; pointer-events: none; }
+.race__road span { flex: 1; height: 10px; border-radius: 99px; border: 2px solid var(--ink); background: rgba(18, 5, 31, 0.6); overflow: hidden; }
+.race__road i { display: block; height: 100%; background: linear-gradient(90deg, #ff8a1f, #ffd23f); }
+.race__road b { font-size: 13px; font-weight: 900; white-space: nowrap; text-shadow: 0 1px 0 var(--ink), 0 0 6px var(--ink); }
 /* In the sky, beside the portrait: never over the road. */
-.race__notes { position: absolute; left: 118px; right: 10px; top: calc(62px + max(10px, env(safe-area-inset-top))); max-width: 340px; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; pointer-events: none; }
+.race__notes { position: absolute; left: 118px; right: 10px; top: calc(74px + max(10px, env(safe-area-inset-top))); max-width: 340px; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; pointer-events: none; }
 .race__note { max-width: 100%; padding: 4px 10px; border: 2px solid var(--ink); border-radius: 10px; background: var(--paper); color: var(--ink); font-size: 12.5px; line-height: 1.2; font-weight: 900; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .race__note--info { border: 0; background: rgba(18, 5, 31, 0.62); color: var(--paper); font-size: 11.5px; font-weight: 700; }
 .race__note--good { background: var(--lime); }
@@ -813,7 +818,7 @@
 .race__slap span { font-size: 30px; line-height: 1; }
 .race__slap b { max-width: 62px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 1.2; }
 .race__slap kbd { position: absolute; top: -9px; padding: 1px 7px; border-radius: 6px; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); font-size: 11px; font-weight: 900; }
-.race__whisper { position: absolute; top: calc(62px + max(10px, env(safe-area-inset-top))); left: 118px; right: 10px; max-width: 330px; padding: 6px 8px; border-radius: 16px; border: 3px solid var(--ink); background: rgba(18, 5, 31, 0.86); text-align: center; font-size: 12px; line-height: 1.2; }
+.race__whisper { position: absolute; top: calc(74px + max(10px, env(safe-area-inset-top))); left: 118px; right: 10px; max-width: 330px; padding: 6px 8px; border-radius: 16px; border: 3px solid var(--ink); background: rgba(18, 5, 31, 0.86); text-align: center; font-size: 12px; line-height: 1.2; }
 .race__whisper div { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 5px 0 2px; }
 .race__whisper button { padding: 7px 6px; border-radius: 10px; border: 2px solid var(--ink); background: var(--yellow); color: var(--ink); font-weight: 900; font-size: 13px; line-height: 1.1; touch-action: none; }
 .race__whisper button + button { background: var(--cyan); }

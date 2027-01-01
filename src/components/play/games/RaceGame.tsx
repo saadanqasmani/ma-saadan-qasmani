@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { castOf } from "@/lib/play/race/cast";
 import type { Mood } from "@/lib/play/race/moods";
-import { DUR, HEARTS, ITEMS, PLATES_FOR_TREAT, type ItemId } from "@/lib/play/race/sim";
+import { DUR, FINISH, HEARTS, ITEMS, PLATES_FOR_TREAT, type ItemId } from "@/lib/play/race/sim";
 import { early, makeRescue, whatHappened, slowDriver } from "../race/power";
 import { clockOffset, realtimeClient, useKeys, type Realtime } from "../hooks";
 import { Engine, SHOUTS, type Flight, type Parcel, type Plea, type Msg, type Note, type Quiz } from "../race/engine";
@@ -29,6 +29,8 @@ type Hud = {
   raita: number;
   boost: number;
   lead: number;
+  /** How far whoever is on the screen has got. */
+  d: number;
   place: number;
   out: boolean;
   justOut: boolean;
@@ -60,6 +62,7 @@ function read(g: Engine): Hud {
     raita: g.raita,
     boost: m?.boost ?? 0,
     lead: g.lead,
+    d: g.focus.d,
     place: m ? 1 + live.filter((r) => r.d > m.d).length : 0,
     out: !m || m.out,
     justOut: Boolean(m?.out && g.t - m.outAt < 3.2),
@@ -133,6 +136,15 @@ export function RaceGame({ view, run, busy, isHost, realtime, onExit }: GameProp
             if (dead || now.round !== round || now.phase !== "race" || now.outs.some((o) => o.id === meId)) return;
             void live.current.run("out", { round, dist });
             setTimeout(tell, 3500);
+          };
+          tell();
+        },
+        onMade: (dists) => {
+          const tell = () => {
+            const now = live.current.race;
+            if (dead || now.round !== round || now.phase !== "race") return;
+            void live.current.run("made", { round, dists });
+            setTimeout(tell, 2500);
           };
           tell();
         },
@@ -293,6 +305,8 @@ export function RaceGame({ view, run, busy, isHost, realtime, onExit }: GameProp
             <button type="button" className="race__small" aria-label="Leave the race" onClick={() => setLeaving(true)}>✕</button>
           </div>
 
+          {!done && hud.t > 0 && <Road d={hud.d} />}
+
           {!hud.out && !done && (
             <>
               <div className="race__vitals">
@@ -362,8 +376,8 @@ export function RaceGame({ view, run, busy, isHost, realtime, onExit }: GameProp
       {done && hud && (
         <motion.div className="race__end" initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.7 }}>
           <Confetti fire={`${round}`} count={110} />
-          <h2 className="font-display stroke-text text-center text-4xl text-[color:var(--yellow)]">{iWon ? "YOU SURVIVED!" : `${winner?.name ?? "Nobody"} WINS!`}</h2>
-          <p className="text-center text-sm font-bold opacity-90">{winner?.lines?.win ? winner.lines.win : winner ? `${castOf(winner.look).name} is the last one on the street.` : "Everyone went home."}</p>
+          <h2 className="font-display stroke-text text-center text-4xl text-[color:var(--yellow)]">{race.order[0]?.how === "made" ? (iWon ? "THE BIRYANI IS YOURS!" : `${winner?.name ?? "Somebody"} GOT THE BIRYANI!`) : iWon ? "YOU SURVIVED!" : `${winner?.name ?? "Nobody"} WINS!`}</h2>
+          <p className="text-center text-sm font-bold opacity-90">{winner?.lines?.win ? winner.lines.win : winner ? race.order[0]?.how === "made" ? `${castOf(winner.look).name} ran all 4 km and got there first.` : `Everybody else got arrested. ${castOf(winner.look).name} is the last one on the street.` : "Everyone went home."}</p>
           <ol className="race__order">
             {race.order.map((o, i) => {
               const l = name(o.id);
@@ -373,7 +387,7 @@ export function RaceGame({ view, run, busy, isHost, realtime, onExit }: GameProp
                 <li key={o.id} style={{ borderColor: colorOf(l.color) }}>
                   <b className="font-display">{i + 1}</b>
                   <span className="flex-1 truncate">{l.name}</span>
-                  <span className="text-xs opacity-80">{i === 0 ? "still running" : `arrested at ${o.dist}m`}</span>
+                  <span className="text-xs opacity-80">{o.how === "made" ? "🍛 reached the biryani" : o.how === "short" ? `${(FINISH - o.dist).toLocaleString("en")} m short` : i === 0 ? "last one standing" : `🚔 arrested at ${o.dist} m`}</span>
                   {p && p.score > 0 && <span className="text-xs font-black">🏆 {p.score}</span>}
                 </li>
               );
@@ -403,6 +417,17 @@ export function RaceGame({ view, run, busy, isHost, realtime, onExit }: GameProp
   );
   // Outside the page's own sliding panels, which would trap a fixed box.
   return createPortal(body, document.body);
+}
+
+/** How much of the way is done, and what is at the end of it. */
+function Road({ d }: { d: number }) {
+  const left = Math.max(0, FINISH - d);
+  const say = left >= 1000 ? `${(left / 1000).toFixed(1)} km` : `${Math.ceil(left / 10) * 10} m`;
+  return (
+    <div className="race__road" role="progressbar" aria-label={`${say} to the biryani`} aria-valuemin={0} aria-valuemax={FINISH} aria-valuenow={Math.round(Math.min(d, FINISH))}>
+      <span><i style={{ width: `${Math.min(100, (d / FINISH) * 100)}%` }} /></span><b>{left > 0 ? `${say} to 🍛` : "🍛 You made it!"}</b>
+    </div>
+  );
 }
 
 /** One thing about you and one about the others, the newest of each. The road is for running on. */
@@ -467,7 +492,9 @@ function Countdown({ t }: { t: number }) {
         <motion.span key={text} initial={{ scale: 2.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 420, damping: 18 }} className="font-display race__count stroke-text">{text}</motion.span>
       ) : (
         <div className="race__how">
-          <b className="font-display text-xl text-[color:var(--yellow)]">Outrun the bekçi</b>
+          <b className="font-display text-xl text-[color:var(--yellow)]">First to the biryani wins! 🍛</b>
+          <span>It is 4 km away. The bekçi 👮 is right behind you.</span>
+          <span>Lose 3 hearts or get caught, and he asks you a question. Wrong answer: you&apos;re out.</span>
           {slowDriver() && <span>🐢 This browser is not using your graphics chip, so everything looks blocky. In its settings, search for &quot;graphics acceleration&quot; and turn it on.</span>}
           {keys ? (
             <>

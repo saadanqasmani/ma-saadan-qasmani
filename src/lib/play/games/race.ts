@@ -1,7 +1,8 @@
 import "server-only";
 import { loadFriends, personFor, pickAsks, type Ask } from "../friends";
 import { CAST, isCast } from "../race/cast";
-import { SAME_LOOK, type Lines, type RaceView } from "../types";
+import { FINISH } from "../race/sim";
+import { SAME_LOOK, type Lines, type Placed, type RaceView } from "../types";
 import { check, fail, savePlayer, saveRoom, type Ctx } from "../server";
 import { randomInt, shuffle } from "../util";
 
@@ -11,7 +12,8 @@ import { randomInt, shuffle } from "../util";
  * The running happens on the phones: each one steers its own runner down the
  * same seeded street and tells the others where it is over a broadcast
  * channel. The server keeps the three things that must not be argued about:
- * the seed and the starting gun, who is out and in what order, and who won.
+ * the seed and the starting gun, who is out and in what order, and who won:
+ * the first to reach the biryani, or the last one not arrested.
  *
  * Exits live in play_guesses, one row each, so two people falling in the same
  * second never overwrite one another.
@@ -23,6 +25,8 @@ const LEAD_MS = 7000;
 const GRACE_MS = 13000;
 /** The watchman has arrested all but one long before this. */
 const LONGEST_MS = 15 * 60 * 1000;
+/** Nobody gets there sooner than this, turbo and all. */
+const SOONEST_MS = 75 * 1000;
 
 type Racer = { id: string; name: string; color: number; look: string; lines?: Lines };
 type State = {
@@ -32,7 +36,7 @@ type State = {
   /** What the bekci can ask about the people here. */
   asks: Ask[];
   /** Set once, when it ends: first place first. */
-  order: { id: string; dist: number }[];
+  order: Placed[];
 };
 
 function state(ctx: Ctx): State {
@@ -113,19 +117,23 @@ export function abandoned(room: { phase: string; state: Record<string, unknown> 
   return room.phase === "race" && Date.now() - Number(room.state.startAt ?? 0) > LONGEST_MS;
 }
 
-/** Ends the race when one is left. Only the first caller gets through. */
-async function settle(ctx: Ctx) {
+/** Ends the race when one is left, or somebody has made it. Only the first caller gets through. */
+async function settle(ctx: Ctx, made?: { id: string; dists: Record<string, unknown> }) {
   if (ctx.room.phase !== "race") return;
   const s = state(ctx);
   const { outs } = await marks(ctx);
   const here = new Set(ctx.players.map((p) => p.id));
   const standing = s.lanes.filter((l) => here.has(l.id) && !outs.has(l.id));
-  if (standing.length > 1) return;
+  if (made ? !standing.some((l) => l.id === made.id) : standing.length > 1) return;
 
   // Everyone fell at once: the last to fall wins. Whoever walked out does not, however late.
-  const all = [...outs].map(([id, dist]) => ({ id, dist })).reverse();
+  const all: Placed[] = [...outs].map(([id, dist]) => ({ id, dist })).reverse();
   const fallen = [...all.filter((o) => here.has(o.id)), ...all.filter((o) => !here.has(o.id))];
-  const order = [...standing.map((l) => ({ id: l.id, dist: 0 })), ...fallen];
+  const far = (id: string) => Math.max(0, Math.min(FINISH - 1, Math.round(Number(made?.dists[id]) || 0)));
+  const up: Placed[] = made
+    ? [{ id: made.id, dist: FINISH, how: "made" }, ...standing.filter((l) => l.id !== made.id).map((l) => ({ id: l.id, dist: far(l.id), how: "short" as const })).sort((a, b) => b.dist - a.dist)]
+    : standing.map((l) => ({ id: l.id, dist: 0 }));
+  const order = [...up, ...fallen];
 
   const claimed = check(
     await ctx.db
@@ -145,7 +153,7 @@ async function settle(ctx: Ctx) {
 }
 
 export async function act(ctx: Ctx, op: string, body: Record<string, unknown>) {
-  if (op !== "out" && op !== "missing" && op !== "here") fail("op");
+  if (op !== "out" && op !== "missing" && op !== "here" && op !== "made") fail("op");
   // Late news about a race that is already over is not an error.
   if (ctx.room.phase !== "race" || Number(body.round) !== ctx.room.round) return;
   const s = state(ctx);
@@ -158,6 +166,11 @@ export async function act(ctx: Ctx, op: string, body: Record<string, unknown>) {
     const dist = Math.max(0, Math.min(99999, Math.round(Number(body.dist) || 0)));
     if (!outs.has(ctx.me.id)) await mark(ctx, ctx.me.id, { t: "out", dist });
     return settle(ctx);
+  }
+
+  if (op === "made") {
+    if (!racing(ctx.me.id) || outs.has(ctx.me.id) || Date.now() - s.startAt < SOONEST_MS) fail("phase");
+    return settle(ctx, { id: ctx.me.id, dists: body.dists && typeof body.dists === "object" ? (body.dists as Record<string, unknown>) : {} });
   }
 
   if (op === "here") {
