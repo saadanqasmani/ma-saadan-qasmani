@@ -234,15 +234,15 @@ export function RaceGame({ view, run, busy, isHost, realtime, onExit }: GameProp
   const drag = (e: React.PointerEvent) => {
     const t = touch.current;
     const g = engine.current;
-    if (!t || !g) return;
+    // One swipe, one move, however hard or far: the next one needs the finger off the glass.
+    if (!t || t.used || !g) return;
     const dx = e.clientX - t.x;
     const dy = e.clientY - t.y;
     if (Math.max(Math.abs(dx), Math.abs(dy)) < 26) return;
     if (Math.abs(dx) > Math.abs(dy)) g.move(dx > 0 ? 1 : -1);
     else if (dy < 0) g.jump();
     else g.slide();
-    // The same finger can go straight on to the next move.
-    touch.current = { x: e.clientX, y: e.clientY, at: t.at, used: true };
+    t.used = true;
   };
   const up = () => {
     const t = touch.current;

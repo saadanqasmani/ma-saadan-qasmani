@@ -71,8 +71,8 @@ export const DUR = {
 /* --- speed ---------------------------------------------------------------- */
 
 const V0 = 15;
-const V1 = 33;
-const TAU = 75;
+const V1 = 31;
+const TAU = 120;
 
 export function speedAt(t: number): number {
   return t <= 0 ? V0 : V1 - (V1 - V0) * Math.exp(-t / TAU);
@@ -96,15 +96,15 @@ export function timeAt(d: number): number {
 
 /**
  * The bekci, Istanbul's night watchman. He runs so many seconds behind the
- * reference runner, and after the first minute he starts to gain. Nobody
+ * reference runner, and after two minutes he starts to gain. Nobody
  * outruns him for ever: that is what guarantees a last one standing.
  *
  * `bail` is the head start a runner has earned by answering him correctly.
  */
 export function watchmanAt(t: number, bail: number): number {
-  let lag = 5.5;
-  if (t > 60) lag -= (Math.min(t, 110) - 60) * 0.045;
-  if (t > 110) lag -= (t - 110) * 0.16;
+  let lag = 6.5;
+  if (t > 120) lag -= (Math.min(t, 220) - 120) * 0.03;
+  if (t > 220) lag -= (t - 220) * 0.14;
   return distAt(t - lag - bail);
 }
 
@@ -115,7 +115,7 @@ export function bailFor(t: number, d: number, gap: number): number {
 }
 
 /** Each time he catches you he lets you go with less, and asks faster. */
-export const headStart = (caught: number) => Math.max(1.8, 4.8 - caught * 0.6);
+export const headStart = (caught: number) => Math.max(2.4, 6.2 - caught * 0.6);
 export const thinkTime = (caught: number) => Math.max(4, 9 - caught);
 
 /* --- the street ------------------------------------------------------------ */
@@ -219,7 +219,7 @@ export class Street {
 
   private addRow() {
     const r = this.r;
-    const hard = Math.min(1, this.t / 100);
+    const hard = Math.min(1, this.t / 220);
     const z = distAt(this.t);
     const v = speedAt(this.t);
     this.row += 1;
@@ -233,6 +233,8 @@ export class Street {
       const left = T - at;
       const n = left === 4 ? 2 : left === 5 ? (r() < 0.5 ? 2 : 3) : Math.min(3, left);
       const pick = () => at + Math.floor(r() * n);
+      // Plenty of it is simply open road, to run down and enjoy.
+      if (r() < 0.32 - hard * 0.15) { at += n; continue; }
       const roll = r();
       if (roll < 0.17) {
         // Crates, and sometimes a gas bottle hiding among them.
@@ -240,12 +242,12 @@ export class Street {
         const start = Math.floor(r() * n);
         for (let i = 0; i < many; i += 1) cells[at + ((start + i) % n)] = "crate";
         if (r() < 0.3 + hard * 0.35) cells[pick()] = "gas";
-      } else if (roll < 0.17 + 0.4 * (1 - hard * 0.75)) {
+      } else if (roll < 0.17 + 0.55 * (1 - hard * 0.5)) {
         cells[pick()] = r() < 0.45 ? "block" : low();
-      } else if (roll < 0.8) {
+      } else if (roll < 0.93) {
         const free = pick();
         for (let i = at; i < at + n; i += 1) if (i !== free) cells[i] = r() < 0.55 ? "block" : low();
-        if (r() < 0.25 + hard * 0.4) cells[free] = low();
+        if (r() < 0.1 + hard * 0.3) cells[free] = low();
       } else {
         // A wall: no free track, but always one you can get over or under.
         const way = pick();
@@ -271,7 +273,7 @@ export class Street {
       longest = Math.max(longest, half * 2);
     }
 
-    const gap = 1.22 - 0.44 * hard + r() * 0.22;
+    const gap = 1.7 - 0.5 * hard + r() * 0.3;
     const end = z + longest;
     const room = gap * v;
     const mid = end + room * 0.5;
@@ -293,7 +295,7 @@ export class Street {
       } else if (turn % 7 === 4) {
         this.push({ kind: "pad", look: 0, track, z: mid, half: 1.3, y: 0 });
       } else if (r() < 0.62) {
-        for (let i = 0; i < 5; i += 1) this.push({ kind: "plate", look: 0, track, z: end + room * 0.18 + i * room * 0.13, half: 0.4, y: 0 });
+        for (let i = 0; i < 7; i += 1) this.push({ kind: "plate", look: 0, track, z: end + room * 0.14 + i * room * 0.11, half: 0.4, y: 0 });
       }
     }
     // Kept in order of z, which window() relies on.
